@@ -1,0 +1,742 @@
+package com.bachatgat.app.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bachatgat.app.data.export.ReportGenerator
+import com.bachatgat.app.data.local.MemberEntity
+import com.bachatgat.app.data.local.SavingGroupEntity
+import com.bachatgat.app.data.local.TransactionEntity
+import com.bachatgat.app.data.model.MemberFinancials
+import com.bachatgat.app.data.model.MemberRole
+import com.bachatgat.app.data.model.TransactionType
+import com.bachatgat.app.ui.components.TransactionRowCard
+import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.FreshGreenAccent
+import com.bachatgat.app.ui.theme.FreshOrangeSecondary
+import com.bachatgat.app.ui.theme.FreshSkyBlue
+import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
+
+@Composable
+fun GroupFormDialog(
+    initialGroup: SavingGroupEntity?,
+    onDismiss: () -> Unit,
+    onSave: (name: String, monthlySaving: Double, interestRate: Double, lateFee: Double, bankName: String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var name by remember(initialGroup) {
+        mutableStateOf(initialGroup?.name ?: strings.defaultGroupName)
+    }
+    var monthlySaving by remember(initialGroup) {
+        mutableStateOf((initialGroup?.monthlySavingAmount ?: 500.0).let {
+            if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+        })
+    }
+    var interestRate by remember(initialGroup) {
+        mutableStateOf((initialGroup?.interestRatePercent ?: 2.0).toString())
+    }
+    var lateFee by remember(initialGroup) {
+        mutableStateOf((initialGroup?.lateFeeAmount ?: 50.0).let {
+            if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+        })
+    }
+    var bankName by remember(initialGroup) { mutableStateOf(initialGroup?.bankName.orEmpty()) }
+    var showError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = strings.editGroupSettings,
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        showError = false
+                    },
+                    label = { Text(strings.groupName) },
+                    isError = showError && name.isBlank(),
+                    supportingText = if (showError && name.isBlank()) {
+                        { Text(strings.requiredFieldError) }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("group_name_input")
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = monthlySaving,
+                        onValueChange = { monthlySaving = it },
+                        label = { Text(strings.monthlySavingDefault) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("group_monthly_saving_input")
+                    )
+                    OutlinedTextField(
+                        value = lateFee,
+                        onValueChange = { lateFee = it },
+                        label = { Text(strings.lateFeeDefault) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("group_late_fee_input")
+                    )
+                }
+
+                OutlinedTextField(
+                    value = interestRate,
+                    onValueChange = { interestRate = it },
+                    label = { Text(strings.interestRateDefault) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("group_interest_rate_input")
+                )
+
+                OutlinedTextField(
+                    value = bankName,
+                    onValueChange = { bankName = it },
+                    label = { Text(strings.bankNameOptional) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("group_bank_name_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (name.isBlank()) {
+                        showError = true
+                    } else {
+                        onSave(
+                            name,
+                            monthlySaving.toDoubleOrNull() ?: 0.0,
+                            interestRate.toDoubleOrNull() ?: 0.0,
+                            lateFee.toDoubleOrNull() ?: 0.0,
+                            bankName
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("group_save_button")
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("group_cancel_button")
+            ) {
+                Text(strings.cancel)
+            }
+        }
+    )
+}
+
+@Composable
+fun MemberFormDialog(
+    initialMember: MemberFinancials?,
+    onDismiss: () -> Unit,
+    onSave: (name: String, phone: String, role: MemberRole) -> Unit,
+    onDelete: (() -> Unit)? = null
+) {
+    val strings = LocalAppStrings.current
+    var name by remember(initialMember) { mutableStateOf(initialMember?.name.orEmpty()) }
+    var phone by remember(initialMember) { mutableStateOf(initialMember?.phone.orEmpty()) }
+    var role by remember(initialMember) { mutableStateOf(initialMember?.role ?: MemberRole.MEMBER) }
+    var showError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initialMember == null) strings.addMember else strings.editMember,
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        showError = false
+                    },
+                    label = { Text(strings.memberName) },
+                    isError = showError && name.isBlank(),
+                    supportingText = if (showError && name.isBlank()) {
+                        { Text(strings.requiredFieldError) }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("member_name_input")
+                )
+
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text(strings.phone) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("member_phone_input")
+                )
+
+                Text(
+                    text = strings.role,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MemberRole.entries.forEach { item ->
+                        FilterChip(
+                            selected = role == item,
+                            onClick = { role = item },
+                            label = { Text(strings.roleLabel(item)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        )
+                    }
+                }
+
+                if (onDelete != null) {
+                    TextButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("member_delete_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = strings.delete,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.delete,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (name.isBlank()) {
+                        showError = true
+                    } else {
+                        onSave(name, phone, role)
+                    }
+                },
+                modifier = Modifier.testTag("member_save_button")
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TransactionFormDialog(
+    activeGroup: SavingGroupEntity,
+    members: List<MemberEntity>,
+    initialTransaction: TransactionEntity?,
+    preselectedMemberId: String?,
+    onDismiss: () -> Unit,
+    onSave: (memberId: String?, type: TransactionType, amount: Double, dateMillis: Long, note: String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val initialType = initialTransaction?.let { BachatGatViewModel.parseTransactionType(it.type) }
+        ?: TransactionType.MONTHLY_SAVING
+
+    var selectedType by remember(initialTransaction) { mutableStateOf(initialType) }
+    var selectedMemberId by remember(initialTransaction, preselectedMemberId) {
+        mutableStateOf(
+            initialTransaction?.memberId
+                ?: preselectedMemberId
+                ?: if (initialType.requiresMember) members.firstOrNull()?.id else null
+        )
+    }
+    var amountText by remember(initialTransaction) {
+        val initialAmt = initialTransaction?.amount
+            ?: if (initialType == TransactionType.MONTHLY_SAVING && activeGroup.monthlySavingAmount > 0) {
+                activeGroup.monthlySavingAmount
+            } else null
+        mutableStateOf(
+            initialAmt?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }.orEmpty()
+        )
+    }
+    var dateMillis by remember(initialTransaction) {
+        mutableLongStateOf(initialTransaction?.dateMillis ?: System.currentTimeMillis())
+    }
+    var note by remember(initialTransaction) { mutableStateOf(initialTransaction?.note.orEmpty()) }
+    var memberDropdownOpen by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var amountError by remember { mutableStateOf(false) }
+
+    val selectedMemberName = members.firstOrNull { it.id == selectedMemberId }?.name
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { dateMillis = it }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text(strings.save)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(strings.cancel)
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initialTransaction == null) strings.addTransaction else strings.editTransaction,
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = strings.category,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TransactionType.entries.forEach { type ->
+                        FilterChip(
+                            selected = selectedType == type,
+                            onClick = {
+                                selectedType = type
+                                if (initialTransaction == null) {
+                                    when (type) {
+                                        TransactionType.MONTHLY_SAVING -> {
+                                            if (activeGroup.monthlySavingAmount > 0) {
+                                                val v = activeGroup.monthlySavingAmount
+                                                amountText = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
+                                            }
+                                        }
+                                        TransactionType.LATE_FEE -> {
+                                            if (activeGroup.lateFeeAmount > 0) {
+                                                val v = activeGroup.lateFeeAmount
+                                                amountText = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
+                                            }
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+                                if (!type.requiresMember) {
+                                    selectedMemberId = null
+                                } else if (selectedMemberId == null) {
+                                    selectedMemberId = members.firstOrNull()?.id
+                                }
+                            },
+                            label = { Text(strings.transactionTypeLabel(type)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.testTag("tx_type_${type.name.lowercase()}")
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = {
+                        amountText = it
+                        amountError = false
+                    },
+                    label = { Text(strings.amount) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = amountError,
+                    supportingText = if (amountError) {
+                        { Text(strings.invalidAmountError) }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tx_amount_input")
+                )
+
+                // Member Selector
+                if (members.isNotEmpty()) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = selectedMemberName ?: strings.noMemberSelected,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(strings.selectMember) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = strings.selectMember
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { memberDropdownOpen = true }
+                                .testTag("tx_member_dropdown")
+                        )
+                        // Transparent clickable overlay to ensure reliable taps on readOnly OutlinedTextField
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clickable { memberDropdownOpen = true }
+                        )
+                        DropdownMenu(
+                            expanded = memberDropdownOpen,
+                            onDismissRequest = { memberDropdownOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(strings.noMemberSelected) },
+                                onClick = {
+                                    selectedMemberId = null
+                                    memberDropdownOpen = false
+                                }
+                            )
+                            members.forEach { member ->
+                                DropdownMenuItem(
+                                    text = { Text(member.name) },
+                                    onClick = {
+                                        selectedMemberId = member.id
+                                        memberDropdownOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Date Selector
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("tx_date_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarToday,
+                        contentDescription = strings.date,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("${strings.date}: ${ReportGenerator.formatDate(dateMillis)}")
+                }
+
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text(strings.note) },
+                    placeholder = { Text(strings.noteHint) },
+                    maxLines = 2,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tx_note_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsed = amountText.toDoubleOrNull()
+                    if (parsed == null || parsed <= 0.0) {
+                        amountError = true
+                    } else {
+                        onSave(selectedMemberId, selectedType, parsed, dateMillis, note)
+                    }
+                },
+                modifier = Modifier.testTag("tx_save_button")
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MemberPassbookSheet(
+    member: MemberFinancials,
+    memberTransactions: List<TransactionEntity>,
+    onDismiss: () -> Unit,
+    onAddTransactionClick: () -> Unit,
+    onEditTransactionClick: (TransactionEntity) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = member.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = buildString {
+                            append(strings.roleLabel(member.role))
+                            if (member.phone.isNotBlank()) {
+                                append(" • ")
+                                append(member.phone)
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Button(
+                    onClick = onAddTransactionClick,
+                    modifier = Modifier.testTag("passbook_add_tx_button")
+                ) {
+                    Text(strings.recordForMember)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PassbookStatBox(
+                    label = strings.totalSavings,
+                    value = ReportGenerator.formatRupees(member.totalSavings),
+                    highlight = FreshGreenAccent,
+                    modifier = Modifier.weight(1f)
+                )
+                PassbookStatBox(
+                    label = strings.activeLoan,
+                    value = ReportGenerator.formatRupees(member.activeLoanBalance),
+                    highlight = FreshOrangeSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                PassbookStatBox(
+                    label = strings.interestPaid,
+                    value = ReportGenerator.formatRupees(member.totalInterestPaid),
+                    highlight = FreshSkyBlue,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "${strings.memberTransactions} (${memberTransactions.size})",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (memberTransactions.isEmpty()) {
+                Text(
+                    text = strings.noTransactionsYet,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(memberTransactions, key = { it.id }) { tx ->
+                        TransactionRowCard(
+                            transaction = tx,
+                            memberName = null,
+                            onClick = { onEditTransactionClick(tx) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PassbookStatBox(
+    label: String,
+    value: String,
+    highlight: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = highlight,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun ConfirmDeleteDialog(
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.confirmDeleteTitle) },
+        text = { Text(message) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("confirm_delete_button")
+            ) {
+                Text(strings.delete)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
+}

@@ -1,0 +1,402 @@
+package com.bachatgat.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.bachatgat.app.R
+import com.bachatgat.app.data.export.ReportGenerator
+import com.bachatgat.app.data.local.SavingGroupEntity
+import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.FreshBlueDeepText
+import com.bachatgat.app.ui.theme.FreshBlueLightContainer
+import com.bachatgat.app.ui.theme.FreshBluePrimary
+import com.bachatgat.app.ui.theme.FreshGreenAccent
+import com.bachatgat.app.ui.theme.FreshGreenContainer
+import com.bachatgat.app.ui.theme.FreshGreenDeepText
+import com.bachatgat.app.ui.theme.FreshOrangeContainer
+import com.bachatgat.app.ui.theme.FreshOrangeDeepText
+import com.bachatgat.app.ui.theme.FreshOrangeSecondary
+import com.bachatgat.app.ui.theme.FreshSkyBlue
+import com.bachatgat.app.ui.theme.FreshSkyContainer
+import com.bachatgat.app.ui.theme.FreshSkyDeepText
+import com.bachatgat.app.ui.theme.PureWhiteSurface
+import com.bachatgat.app.ui.theme.SoftGoldBorder
+import com.bachatgat.app.ui.theme.SoftGoldChampagne
+
+@Composable
+fun GroupsToolsScreen(
+    activeGroup: SavingGroupEntity,
+    onEditGroupSettingsClick: () -> Unit,
+    onExportPdfClick: () -> Unit,
+    onSharePdfClick: () -> Unit,
+    onExportExcelClick: () -> Unit,
+    onBackupClick: () -> Unit,
+    onRestoreClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Section 1: Dedicated Single Group Rules & Settings
+        item {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                border = BorderStroke(1.dp, SoftGoldBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.maratha_seva_sangh_logo),
+                            contentDescription = activeGroup.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.groupSettingsSection,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = FreshBluePrimary
+                            )
+                            Text(
+                                text = activeGroup.name,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = SoftGoldBorder.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RuleInfoChip(
+                            label = strings.monthlySavingDefault,
+                            value = ReportGenerator.formatRupees(activeGroup.monthlySavingAmount),
+                            bgColor = FreshGreenContainer,
+                            textColor = FreshGreenDeepText,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RuleInfoChip(
+                            label = strings.interestRateDefault,
+                            value = "${activeGroup.interestRatePercent}%",
+                            bgColor = FreshSkyContainer,
+                            textColor = FreshSkyDeepText,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RuleInfoChip(
+                            label = strings.lateFeeDefault,
+                            value = ReportGenerator.formatRupees(activeGroup.lateFeeAmount),
+                            bgColor = FreshOrangeContainer,
+                            textColor = FreshOrangeDeepText,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (activeGroup.bankName.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SoftGoldChampagne.copy(alpha = 0.7f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AccountBalance,
+                                    contentDescription = strings.bankNameOptional,
+                                    tint = FreshSkyBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = activeGroup.bankName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    FilledTonalButton(
+                        onClick = onEditGroupSettingsClick,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = FreshBlueLightContainer,
+                            contentColor = FreshBlueDeepText
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("edit_group_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = strings.editGroupSettings,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(strings.editGroupSettings)
+                    }
+                }
+            }
+        }
+
+        // Section 2: Export Reports (PDF & Excel)
+        item {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                border = BorderStroke(1.dp, SoftGoldBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = strings.reportsSection,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = strings.reportsSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onExportPdfClick,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FreshOrangeSecondary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("tools_export_pdf_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PictureAsPdf,
+                                contentDescription = strings.exportPdf,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.exportPdf,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = onSharePdfClick,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = FreshSkyContainer,
+                                contentColor = FreshSkyDeepText
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("tools_share_pdf_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = strings.sharePdf,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = onExportExcelClick,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = FreshGreenDeepText
+                        ),
+                        border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("tools_export_excel_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.TableChart,
+                            contentDescription = strings.exportExcel,
+                            tint = FreshGreenAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(strings.exportExcel)
+                    }
+                }
+            }
+        }
+
+        // Section 3: Backup & Restore
+        item {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                border = BorderStroke(1.dp, SoftGoldBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = strings.backupSection,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = strings.backupSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = onBackupClick,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = FreshSkyContainer,
+                                contentColor = FreshSkyDeepText
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("tools_backup_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Backup,
+                                contentDescription = strings.backupData,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.backupData,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onRestoreClick,
+                            border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("tools_restore_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Restore,
+                                contentDescription = strings.restoreData,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.restoreData,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuleInfoChip(
+    label: String,
+    value: String,
+    bgColor: androidx.compose.ui.graphics.Color,
+    textColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = bgColor
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = textColor,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = textColor.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

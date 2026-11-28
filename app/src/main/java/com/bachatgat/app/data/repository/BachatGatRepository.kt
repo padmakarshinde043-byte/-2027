@@ -1,0 +1,70 @@
+package com.bachatgat.app.data.repository
+
+import com.bachatgat.app.data.export.BackupPayload
+import com.bachatgat.app.data.export.BackupSerializer
+import com.bachatgat.app.data.local.BachatGatDao
+import com.bachatgat.app.data.local.MemberEntity
+import com.bachatgat.app.data.local.SavingGroupEntity
+import com.bachatgat.app.data.local.TransactionEntity
+import kotlinx.coroutines.flow.Flow
+
+class BachatGatRepository(private val dao: BachatGatDao) {
+
+    val allGroups: Flow<List<SavingGroupEntity>> = dao.observeAllGroups()
+
+    fun observeMembers(groupId: String): Flow<List<MemberEntity>> =
+        dao.observeMembersForGroup(groupId)
+
+    fun observeTransactions(groupId: String): Flow<List<TransactionEntity>> =
+        dao.observeTransactionsForGroup(groupId)
+
+    suspend fun saveGroup(group: SavingGroupEntity) {
+        dao.upsertGroup(group)
+    }
+
+    suspend fun deleteGroup(groupId: String) {
+        dao.deleteGroupById(groupId)
+    }
+
+    suspend fun saveMember(member: MemberEntity) {
+        dao.upsertMember(member)
+    }
+
+    suspend fun deleteMember(memberId: String) {
+        dao.deleteMemberById(memberId)
+    }
+
+    suspend fun saveTransaction(transaction: TransactionEntity) {
+        dao.upsertTransaction(transaction)
+    }
+
+    suspend fun deleteTransaction(transactionId: String) {
+        dao.deleteTransactionById(transactionId)
+    }
+
+    suspend fun exportBackupJson(): String {
+        val payload = BackupPayload(
+            schemaVersion = 1,
+            exportedAtMillis = System.currentTimeMillis(),
+            groups = dao.getAllGroupsSnapshot(),
+            members = dao.getAllMembersSnapshot(),
+            transactions = dao.getAllTransactionsSnapshot()
+        )
+        return BackupSerializer.encode(payload)
+    }
+
+    suspend fun restoreBackupJson(rawJson: String): Result<BackupPayload> {
+        return runCatching {
+            val payload = BackupSerializer.decode(rawJson)
+            val validGroupIds = payload.groups.map { it.id }.toSet()
+            val validMembers = payload.members.filter { it.groupId in validGroupIds }
+            val validTransactions = payload.transactions.filter { it.groupId in validGroupIds }
+            dao.restoreFullBackup(
+                groups = payload.groups,
+                members = validMembers,
+                transactions = validTransactions
+            )
+            payload
+        }
+    }
+}

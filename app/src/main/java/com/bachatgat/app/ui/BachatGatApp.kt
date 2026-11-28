@@ -1,0 +1,745 @@
+package com.bachatgat.app.ui
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bachatgat.app.R
+import com.bachatgat.app.data.local.TransactionEntity
+import com.bachatgat.app.data.model.MemberFinancials
+import com.bachatgat.app.ui.components.BrandTopHeader
+import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.i18n.MarathiBankingStrings
+import com.bachatgat.app.ui.screens.ConfirmDeleteDialog
+import com.bachatgat.app.ui.screens.GroupFormDialog
+import com.bachatgat.app.ui.screens.GroupsToolsScreen
+import com.bachatgat.app.ui.screens.MemberFormDialog
+import com.bachatgat.app.ui.screens.MemberPassbookSheet
+import com.bachatgat.app.ui.screens.MembersScreen
+import com.bachatgat.app.ui.screens.SummaryScreen
+import com.bachatgat.app.ui.screens.TransactionFormDialog
+import com.bachatgat.app.ui.screens.TransactionsScreen
+import com.bachatgat.app.ui.theme.FreshBlueLightContainer
+import com.bachatgat.app.ui.theme.FreshBluePrimary
+import com.bachatgat.app.ui.theme.FreshGreenAccent
+import com.bachatgat.app.ui.theme.FreshOrangeSecondary
+import com.bachatgat.app.ui.theme.FreshSkyBlue
+import com.bachatgat.app.ui.theme.FreshSkyContainer
+import com.bachatgat.app.ui.theme.PureWhiteSurface
+import com.bachatgat.app.ui.theme.SoftGoldBorder
+import com.bachatgat.app.ui.theme.SoftGoldChampagne
+import com.bachatgat.app.ui.theme.WarmGoldAccent
+import com.bachatgat.app.ui.theme.WarmWhiteGoldenBg
+import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private enum class MainTab(
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    SUMMARY(Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
+    TRANSACTIONS(Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+    MEMBERS(Icons.Filled.Groups, Icons.Outlined.Groups),
+    TOOLS(Icons.Filled.Tune, Icons.Outlined.Tune)
+}
+
+@Composable
+fun BachatGatApp(viewModel: BachatGatViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val strings = MarathiBankingStrings
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var showLaunchSplash by remember { mutableStateOf(true) }
+    var currentTab by remember { mutableStateOf(MainTab.SUMMARY) }
+
+    // Modal states
+    var showGroupSettingsDialog by remember { mutableStateOf(false) }
+
+    var showMemberDialog by remember { mutableStateOf(false) }
+    var editingMember by remember { mutableStateOf<MemberFinancials?>(null) }
+    var deletingMember by remember { mutableStateOf<MemberFinancials?>(null) }
+    var inspectingMemberId by remember { mutableStateOf<String?>(null) }
+
+    var showTransactionDialog by remember { mutableStateOf(false) }
+    var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var preselectedMemberId by remember { mutableStateOf<String?>(null) }
+    var deletingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    // File launchers (SAF - zero storage permissions required)
+    val exportPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) viewModel.exportPdfToUri(context, uri)
+    }
+
+    val exportExcelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.ms-excel")
+    ) { uri ->
+        if (uri != null) viewModel.exportExcelToUri(context, uri)
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) viewModel.exportBackupToUri(context, uri)
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.restoreBackupFromUri(context, uri)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    BackHandler(enabled = currentTab != MainTab.SUMMARY) {
+        currentTab = MainTab.SUMMARY
+    }
+
+    fun suggestedFileBase(): String {
+        val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        return "maratha_seva_sangh_bachat_gat_$stamp"
+    }
+
+    fun triggerSharePdf() {
+        viewModel.generateShareablePdf(context) { file ->
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, strings.sharePdf))
+        }
+    }
+
+    CompositionLocalProvider(LocalAppStrings provides strings) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val activeGroup = uiState.activeGroup
+            if (activeGroup == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = FreshBluePrimary)
+                }
+            } else {
+                val tabLabels = mapOf(
+                    MainTab.SUMMARY to strings.summaryTab,
+                    MainTab.TRANSACTIONS to strings.transactionsTab,
+                    MainTab.MEMBERS to strings.membersTab,
+                    MainTab.TOOLS to strings.toolsTab
+                )
+
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val useNavRail = maxWidth >= 600.dp
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        if (useNavRail) {
+                            NavigationRail(
+                                containerColor = PureWhiteSurface,
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                            ) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                MainTab.entries.forEach { tab ->
+                                    val selected = currentTab == tab
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { currentTab = tab },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tabLabels[tab]
+                                            )
+                                        },
+                                        label = { Text(tabLabels[tab].orEmpty()) },
+                                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+
+                        Scaffold(
+                            modifier = Modifier.weight(1f),
+                            containerColor = MaterialTheme.colorScheme.background,
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                            bottomBar = {
+                                if (!useNavRail) {
+                                    NavigationBar(
+                                        windowInsets = WindowInsets.navigationBars,
+                                        containerColor = PureWhiteSurface,
+                                        tonalElevation = 2.dp
+                                    ) {
+                                        MainTab.entries.forEach { tab ->
+                                            val selected = currentTab == tab
+                                            NavigationBarItem(
+                                                selected = selected,
+                                                onClick = { currentTab = tab },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                        contentDescription = tabLabels[tab]
+                                                    )
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = tabLabels[tab].orEmpty(),
+                                                        maxLines = 1
+                                                    )
+                                                },
+                                                colors = NavigationBarItemDefaults.colors(
+                                                    selectedIconColor = FreshBluePrimary,
+                                                    selectedTextColor = FreshBluePrimary,
+                                                    indicatorColor = FreshSkyContainer,
+                                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                                ),
+                                                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            floatingActionButton = {
+                                if (currentTab == MainTab.SUMMARY || currentTab == MainTab.TRANSACTIONS) {
+                                    ExtendedFloatingActionButton(
+                                        onClick = {
+                                            editingTransaction = null
+                                            preselectedMemberId = null
+                                            showTransactionDialog = true
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Add,
+                                                contentDescription = strings.addTransaction
+                                            )
+                                        },
+                                        text = { Text(strings.addTransaction) },
+                                        containerColor = FreshBluePrimary,
+                                        contentColor = Color.White,
+                                        modifier = Modifier.testTag("fab_add_transaction")
+                                    )
+                                }
+                            }
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .widthIn(max = 840.dp)
+                                        .statusBarsPadding()
+                                ) {
+                                    BrandTopHeader(activeGroup = activeGroup)
+
+                                    when (currentTab) {
+                                        MainTab.SUMMARY -> SummaryScreen(
+                                            uiState = uiState,
+                                            onSelectPeriod = viewModel::selectPeriod,
+                                            onTransactionClick = { tx ->
+                                                editingTransaction = tx
+                                                preselectedMemberId = tx.memberId
+                                                showTransactionDialog = true
+                                            },
+                                            onViewAllTransactions = { currentTab = MainTab.TRANSACTIONS },
+                                            onExportPdf = {
+                                                exportPdfLauncher.launch("${suggestedFileBase()}_report.pdf")
+                                            },
+                                            onExportExcel = {
+                                                exportExcelLauncher.launch("${suggestedFileBase()}_report.xls")
+                                            }
+                                        )
+
+                                        MainTab.TRANSACTIONS -> TransactionsScreen(
+                                            uiState = uiState,
+                                            onSelectPeriod = viewModel::selectPeriod,
+                                            onSelectCategory = viewModel::selectCategoryFilter,
+                                            onSearchQueryChange = viewModel::updateSearchQuery,
+                                            onEditTransaction = { tx ->
+                                                editingTransaction = tx
+                                                preselectedMemberId = tx.memberId
+                                                showTransactionDialog = true
+                                            },
+                                            onDeleteTransaction = { tx -> deletingTransaction = tx }
+                                        )
+
+                                        MainTab.MEMBERS -> MembersScreen(
+                                            uiState = uiState,
+                                            onAddMemberClick = {
+                                                editingMember = null
+                                                showMemberDialog = true
+                                            },
+                                            onMemberClick = { member ->
+                                                inspectingMemberId = member.memberId
+                                            },
+                                            onEditMemberClick = { member ->
+                                                editingMember = member
+                                                showMemberDialog = true
+                                            },
+                                            onQuickTransactionForMember = { memberId ->
+                                                editingTransaction = null
+                                                preselectedMemberId = memberId
+                                                showTransactionDialog = true
+                                            }
+                                        )
+
+                                        MainTab.TOOLS -> GroupsToolsScreen(
+                                            activeGroup = activeGroup,
+                                            onEditGroupSettingsClick = { showGroupSettingsDialog = true },
+                                            onExportPdfClick = {
+                                                exportPdfLauncher.launch("${suggestedFileBase()}_report.pdf")
+                                            },
+                                            onSharePdfClick = ::triggerSharePdf,
+                                            onExportExcelClick = {
+                                                exportExcelLauncher.launch("${suggestedFileBase()}_report.xls")
+                                            },
+                                            onBackupClick = {
+                                                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                                exportBackupLauncher.launch("maratha_seva_sangh_backup_$stamp.json")
+                                            },
+                                            onRestoreClick = {
+                                                restoreBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Single-group Settings Dialog
+                if (showGroupSettingsDialog) {
+                    GroupFormDialog(
+                        initialGroup = activeGroup,
+                        onDismiss = { showGroupSettingsDialog = false },
+                        onSave = { name, monthlySaving, interestRate, lateFee, bankName ->
+                            viewModel.updateGroupSettings(
+                                name = name,
+                                monthlySaving = monthlySaving,
+                                interestRate = interestRate,
+                                lateFee = lateFee,
+                                bankName = bankName
+                            )
+                            showGroupSettingsDialog = false
+                        }
+                    )
+                }
+
+                if (showMemberDialog) {
+                    MemberFormDialog(
+                        initialMember = editingMember,
+                        onDismiss = { showMemberDialog = false },
+                        onSave = { name, phone, role ->
+                            viewModel.saveMember(editingMember?.memberId, name, phone, role)
+                            showMemberDialog = false
+                        },
+                        onDelete = editingMember?.let { target ->
+                            {
+                                showMemberDialog = false
+                                deletingMember = target
+                            }
+                        }
+                    )
+                }
+
+                if (showTransactionDialog) {
+                    TransactionFormDialog(
+                        activeGroup = activeGroup,
+                        members = uiState.members,
+                        initialTransaction = editingTransaction,
+                        preselectedMemberId = preselectedMemberId,
+                        onDismiss = { showTransactionDialog = false },
+                        onSave = { memberId, type, amount, dateMillis, note ->
+                            viewModel.saveTransaction(
+                                existingId = editingTransaction?.id,
+                                memberId = memberId,
+                                type = type,
+                                amount = amount,
+                                dateMillis = dateMillis,
+                                note = note
+                            )
+                            showTransactionDialog = false
+                        }
+                    )
+                }
+
+                val inspectedMember = inspectingMemberId?.let { id ->
+                    uiState.memberFinancials.firstOrNull { it.memberId == id }
+                }
+                if (inspectedMember != null) {
+                    MemberPassbookSheet(
+                        member = inspectedMember,
+                        memberTransactions = uiState.allGroupTransactions.filter { it.memberId == inspectedMember.memberId },
+                        onDismiss = { inspectingMemberId = null },
+                        onAddTransactionClick = {
+                            val mId = inspectedMember.memberId
+                            inspectingMemberId = null
+                            editingTransaction = null
+                            preselectedMemberId = mId
+                            showTransactionDialog = true
+                        },
+                        onEditTransactionClick = { tx ->
+                            inspectingMemberId = null
+                            editingTransaction = tx
+                            preselectedMemberId = tx.memberId
+                            showTransactionDialog = true
+                        }
+                    )
+                }
+
+                deletingMember?.let { member ->
+                    ConfirmDeleteDialog(
+                        message = strings.confirmDeleteMemberMessage,
+                        onConfirm = {
+                            viewModel.deleteMember(member.memberId)
+                            deletingMember = null
+                        },
+                        onDismiss = { deletingMember = null }
+                    )
+                }
+
+                deletingTransaction?.let { tx ->
+                    ConfirmDeleteDialog(
+                        message = strings.confirmDeleteTransactionMessage,
+                        onConfirm = {
+                            viewModel.deleteTransaction(tx.id)
+                            deletingTransaction = null
+                        },
+                        onDismiss = { deletingTransaction = null }
+                    )
+                }
+            }
+
+            // Smooth Opening Splash Animation Overlay
+            AnimatedVisibility(
+                visible = showLaunchSplash,
+                exit = fadeOut(animationSpec = tween(420)) + scaleOut(
+                    targetScale = 1.05f,
+                    animationSpec = tween(420)
+                )
+            ) {
+                AppLaunchSplashOverlay(
+                    onAnimationComplete = { showLaunchSplash = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppLaunchSplashOverlay(
+    onAnimationComplete: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val logoScale = remember { Animatable(0.55f) }
+    val logoAlpha = remember { Animatable(0f) }
+    val ringExpand = remember { Animatable(0.4f) }
+    val textAlpha = remember { Animatable(0f) }
+    val textOffsetY = remember { Animatable(28f) }
+    val barProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        launch {
+            logoAlpha.animateTo(1f, animationSpec = tween(380))
+        }
+        launch {
+            logoScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessLow
+                )
+            )
+        }
+        launch {
+            ringExpand.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing)
+            )
+        }
+        delay(260)
+        launch {
+            textAlpha.animateTo(1f, animationSpec = tween(450))
+        }
+        launch {
+            textOffsetY.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(480, easing = FastOutSlowInEasing)
+            )
+        }
+        delay(180)
+        barProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
+        )
+        delay(260)
+        onAnimationComplete()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        PureWhiteSurface,
+                        WarmWhiteGoldenBg,
+                        SoftGoldChampagne
+                    )
+                )
+            )
+            .testTag("app_launch_splash"),
+        contentAlignment = Alignment.Center
+    ) {
+        // Soft expanding golden & sky decorative aura rings
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height * 0.44f)
+            val maxRadius = size.minDimension * 0.48f
+            val r1 = maxRadius * 0.62f * ringExpand.value
+            val r2 = maxRadius * 0.92f * ringExpand.value
+
+            drawCircle(
+                color = WarmGoldAccent.copy(alpha = 0.14f * (1.1f - ringExpand.value * 0.4f)),
+                radius = r1,
+                center = center,
+                style = Stroke(width = 3.dp.toPx())
+            )
+            drawCircle(
+                color = FreshSkyBlue.copy(alpha = 0.12f * (1.1f - ringExpand.value * 0.4f)),
+                radius = r2,
+                center = center,
+                style = Stroke(width = 2.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        SoftGoldChampagne.copy(alpha = 0.7f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = r2.coerceAtLeast(1f)
+                ),
+                radius = r2,
+                center = center
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 32.dp)
+                .widthIn(max = 380.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                shape = RoundedCornerShape(30.dp),
+                color = PureWhiteSurface,
+                border = BorderStroke(2.5.dp, SoftGoldBorder),
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .size(144.dp)
+                    .scale(logoScale.value)
+                    .alpha(logoAlpha.value)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.maratha_seva_sangh_logo),
+                        contentDescription = strings.organizationName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(24.dp))
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .graphicsLayer {
+                        alpha = textAlpha.value
+                        translationY = textOffsetY.value
+                    }
+            ) {
+                Text(
+                    text = strings.organizationName,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = FreshBluePrimary,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = FreshBlueLightContainer.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, FreshSkyBlue.copy(alpha = 0.3f))
+                ) {
+                    Text(
+                        text = strings.splashMotto,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(34.dp))
+
+            // Sleek animated 4-color fresh ribbon (Sky Blue, Blue, Saffron Orange, Green)
+            Row(
+                modifier = Modifier
+                    .width(180.dp)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(SoftGoldChampagne),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                val p = barProgress.value
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .alpha((p * 4f).coerceIn(0f, 1f))
+                        .background(FreshSkyBlue)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .alpha(((p - 0.2f) * 4f).coerceIn(0f, 1f))
+                        .background(FreshBluePrimary)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .alpha(((p - 0.4f) * 4f).coerceIn(0f, 1f))
+                        .background(FreshOrangeSecondary)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .alpha(((p - 0.6f) * 4f).coerceIn(0f, 1f))
+                        .background(FreshGreenAccent)
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "मराठा सेवा संघ बचत गट, माजलगाव",
+  "description": "मराठा सेवा संघ बचत गट, माजलगाव — Offline Self Help Group (बचत गट) manager for savings, loans, bank deposits, late fees, expenses, PDF/Excel reports, Marathi & English support, and backup/restore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
