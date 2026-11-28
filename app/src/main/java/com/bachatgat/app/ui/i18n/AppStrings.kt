@@ -1,5 +1,6 @@
 package com.bachatgat.app.ui.i18n
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.bachatgat.app.data.model.AppLanguage
 import com.bachatgat.app.data.model.LoanRiskLevel
@@ -8,283 +9,311 @@ import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.data.model.PeriodFilter
 import com.bachatgat.app.data.model.TransactionType
 
-data class AppStrings(
-    val appTitle: String,
-    val organizationName: String,
-    val splashMotto: String,
-    val defaultGroupName: String,
-    // Tabs
-    val summaryTab: String,
-    val transactionsTab: String,
-    val membersTab: String,
-    val toolsTab: String,
-    // Periods
-    val thisMonth: String,
-    val last3Months: String,
-    val thisYear: String,
-    val allTime: String,
-    // Summary Metrics
-    val financialSummary: String,
-    val totalCorpus: String,
-    val cashInHand: String,
-    val bankBalance: String,
-    val outstandingLoans: String,
-    val monthlySavings: String,
-    val loansDisbursed: String,
-    val loanRepayments: String,
-    val interestEarned: String,
-    val lateFees: String,
-    val bankDeposits: String,
-    val bankWithdrawals: String,
-    val otherExpenses: String,
-    val otherIncome: String,
-    val cashFlowBreakdown: String,
-    val inflow: String,
-    val outflow: String,
-    val recentTransactions: String,
-    val viewAll: String,
-    // Actions
-    val addTransaction: String,
-    val editTransaction: String,
-    val addMember: String,
-    val editMember: String,
-    val editGroupSettings: String,
-    val delete: String,
-    val save: String,
-    val cancel: String,
-    val confirmDeleteTitle: String,
-    val confirmDeleteMemberMessage: String,
-    val confirmDeleteTransactionMessage: String,
-    // Empty states
-    val noTransactionsYet: String,
-    val noTransactionsHint: String,
-    val noMembersYet: String,
-    val noMembersHint: String,
-    // Form labels
-    val groupName: String,
-    val monthlySavingDefault: String,
-    val interestRateDefault: String,
-    val secondaryInterestRateDefault: String,
-    val dueDayOfMonthLabel: String,
-    val dailyFineLabel: String,
-    val lateFeeDefault: String,
-    val bankNameOptional: String,
-    val memberName: String,
-    val phone: String,
-    val role: String,
-    val selectMember: String,
-    val noMemberSelected: String,
-    val category: String,
-    val amount: String,
-    val date: String,
-    val note: String,
-    val noteHint: String,
-    val searchPlaceholder: String,
-    val allCategories: String,
-    // Member details
-    val totalSavings: String,
-    val activeLoan: String,
-    val interestPaid: String,
-    val memberPassbook: String,
-    val memberTransactions: String,
-    val recordForMember: String,
-    // Roles
-    val rolePresident: String,
-    val roleSecretary: String,
-    val roleTreasurer: String,
-    val roleMember: String,
-    // Settings & Reports
-    val groupSettingsSection: String,
-    val groupSettingsSubtitle: String,
-    val reportsSection: String,
-    val reportsSubtitle: String,
-    val exportPdf: String,
-    val exportPdfShort: String,
-    val exportExcel: String,
-    val exportExcelShort: String,
-    val sharePdf: String,
-    val backupSection: String,
-    val backupSubtitle: String,
-    val backupData: String,
-    val restoreData: String,
-    // Report labels
-    val reportStatementTitle: String,
-    val generatedOn: String,
-    val memberAndNote: String,
-    val metric: String,
-    val direction: String,
-    // Status messages
-    val pdfExportSuccess: String,
-    val excelExportSuccess: String,
-    val backupSuccess: String,
-    val restoreSuccess: String,
-    val operationFailed: String,
-    val invalidAmountError: String,
-    val requiredFieldError: String,
-    val membersCountSuffix: String,
-    val entriesCountSuffix: String,
+/**
+ * Standard Maharashtra Cooperative Banking (सहकार व बँकिंग) Marathi terminology
+ * dedicated exclusively to Maratha Seva Sangh Bachat Gat, Majalgaon.
+ *
+ * Defined as a zero-arg @Immutable class (instead of a data class with 255+ constructor
+ * parameters) to stay safely within Android DEX's 255-argument invoke-range limit.
+ */
+@Immutable
+open class AppStrings {
+    open val appTitle: String = "मराठा सेवा संघ बचत गट, माजलगाव"
+    open val organizationName: String = "मराठा सेवा संघ बचत गट, माजलगाव"
+    open val splashMotto: String = "बहुजन हिताय, बहुजन सुखाय"
+    open val defaultGroupName: String = "मराठा सेवा संघ बचत गट, माजलगाव"
+
+    // मुख्य विभाग
+    open val summaryTab: String = "मुख्य पृष्ठ"
+    open val transactionsTab: String = "रोजकीर्द"
+    open val membersTab: String = "सभासद खाते"
+    open val toolsTab: String = "अहवाल व नियम"
+
+    // कालावधी
+    open val thisMonth: String = "चालू महिना"
+    open val last3Months: String = "तिमाही"
+    open val thisYear: String = "आर्थिक वर्ष"
+    open val allTime: String = "आजअखेर"
+
+    // आर्थिक विवरण व ताळेबंद संज्ञा
+    open val financialSummary: String = "आर्थिक गोषवारा"
+    open val totalCorpus: String = "एकूण संचित निधी"
+    open val cashInHand: String = "हाती शिल्लक"
+    open val bankBalance: String = "बँक शिल्लक"
+    open val outstandingLoans: String = "येणे कर्ज शिल्लक"
+    open val monthlySavings: String = "मासिक वर्गणी जमा"
+    open val loansDisbursed: String = "कर्ज वितरण"
+    open val loanRepayments: String = "कर्ज हप्ता वसुली"
+    open val interestEarned: String = "व्याज वसुली"
+    open val lateFees: String = "दंडनीय आकार"
+    open val bankDeposits: String = "बँक भरणा"
+    open val bankWithdrawals: String = "बँकेतून रक्कम काढणे"
+    open val otherExpenses: String = "मासिक इतर खर्च"
+    open val otherIncome: String = "मासिक इतर उत्पन्न"
+    open val cashFlowBreakdown: String = "कालावधीतील जमा-नावे तपशील"
+    open val inflow: String = "एकूण जमा"
+    open val outflow: String = "एकूण नावे"
+    open val recentTransactions: String = "अलीकडील नोंदी"
+    open val viewAll: String = "संपूर्ण रोजकीर्द"
+
+    // कृती
+    open val addTransaction: String = "नोंद करा"
+    open val editTransaction: String = "नोंद दुरुस्ती"
+    open val addMember: String = "नवीन सभासद"
+    open val editMember: String = "सभासद माहिती दुरुस्ती"
+    open val editGroupSettings: String = "नियम व तपशील बदला"
+    open val delete: String = "रद्द / हटवा"
+    open val save: String = "जतन करा"
+    open val cancel: String = "रद्द करा"
+    open val confirmDeleteTitle: String = "खात्री करा"
+    open val confirmDeleteMemberMessage: String = "हा सभासद खात्यातून कमी करायचा का? मागील रोजकीर्द नोंदी सुरक्षित राहतील."
+    open val confirmDeleteTransactionMessage: String = "ही आर्थिक नोंद रोजकीर्दीतून कायमची हटवायची का?"
+
+    // रिक्त अवस्था
+    open val noTransactionsYet: String = "या कालावधीत कोणतीही नोंद नाही"
+    open val noTransactionsHint: String = "वर्गणी, कर्ज वितरण, वसुली, बँक भरणा किंवा खर्च नोंदवण्यासाठी 'नोंद करा' बटण वापरा."
+    open val noMembersYet: String = "अद्याप सभासद नोंदवलेले नाहीत"
+    open val noMembersHint: String = "प्रत्येक सभासदाचे वैयक्तिक पासबुक व येणे कर्ज शिल्लक पाहण्यासाठी सभासद जोडा."
+
+    // अर्ज व तपशील संज्ञा
+    open val groupName: String = "बचत गटाचे नाव"
+    open val monthlySavingDefault: String = "मासिक बचत हप्ता (₹)"
+    open val interestRateDefault: String = "नियमित व्याजदर (%)"
+    open val secondaryInterestRateDefault: String = "अतिरिक्त व्याजदर (%)"
+    open val dueDayOfMonthLabel: String = "भरणा तारीख (प्रतिमहा)"
+    open val dailyFineLabel: String = "प्रतिदिवस दंड (₹)"
+    open val lateFeeDefault: String = "विलंब दंड आकार (₹)"
+    open val bankNameOptional: String = "संलग्न बँकेचे नाव (ऐच्छिक)"
+    open val memberName: String = "सभासदाचे पूर्ण नाव"
+    open val phone: String = "भ्रमणध्वनी क्रमांक"
+    open val role: String = "पदनाम"
+    open val selectMember: String = "सभासद खाते निवडा"
+    open val noMemberSelected: String = "गट खाते (थेट गटाचा व्यवहार)"
+    open val category: String = "खाते शीर्ष / प्रकार"
+    open val amount: String = "रक्कम (₹)"
+    open val date: String = "व्यवहार दिनांक"
+    open val note: String = "तपशील / पावती क्रमांक"
+    open val noteHint: String = "उदा., मासिक हप्ता पावती क्र. १०२, बँक चलन"
+    open val searchPlaceholder: String = "सभासदाचे नाव किंवा तपशील शोधा..."
+    open val allCategories: String = "सर्व नोंदी"
+
+    // सभासद पासबुक
+    open val totalSavings: String = "संचित बचत"
+    open val activeLoan: String = "बाकी कर्ज मुद्दल"
+    open val interestPaid: String = "भरलेले व्याज"
+    open val memberPassbook: String = "सभासद पासबुक"
+    open val memberTransactions: String = "खाते उतारा"
+    open val recordForMember: String = "नोंद करा"
+
+    // पदाधिकारी
+    open val rolePresident: String = "अध्यक्ष"
+    open val roleSecretary: String = "सचिव"
+    open val roleTreasurer: String = "खजिनदार"
+    open val roleMember: String = "सभासद"
+
+    // गट नियम व अहवाल
+    open val groupSettingsSection: String = "गट नियम व बँक तपशील"
+    open val groupSettingsSubtitle: String = "मासिक बचत हप्ता, १% व २% व्याजदर, भरणा तारीख आणि प्रतिदिवस दंड नियम अद्ययावत करा."
+    open val reportsSection: String = "आर्थिक अहवाल व उतारे"
+    open val reportsSubtitle: String = "निवडलेल्या कालावधीतील प्रमाणित खाते उतारा व आर्थिक पत्रक तयार करा."
+    open val exportPdf: String = "पीडीएफ उतारा जतन करा"
+    open val exportPdfShort: String = "पीडीएफ उतारा"
+    open val exportExcel: String = "एक्सेल पत्रक जतन करा"
+    open val exportExcelShort: String = "एक्सेल पत्रक"
+    open val sharePdf: String = "पीडीएफ पाठवा"
+    open val backupSection: String = "माहिती सुरक्षितता व पुनर्प्राप्ती"
+    open val backupSubtitle: String = "गटाची सर्व सभासद खाती, कर्जे व रोजकीर्द नोंदींची सुरक्षित प्रत मोबाईलवर जतन करा."
+    open val backupData: String = "बॅकअप जतन करा"
+    open val restoreData: String = "बॅकअप पुनर्प्राप्त करा"
+
+    // अहवाल शीर्षके
+    open val reportStatementTitle: String = "मराठा सेवा संघ बचत गट, माजलगाव • खाते उतारा"
+    open val generatedOn: String = "अहवाल दिनांक"
+    open val memberAndNote: String = "सभासद / तपशील"
+    open val metric: String = "आर्थिक बाब"
+    open val direction: String = "जमा / नावे"
+
+    // संदेश
+    open val pdfExportSuccess: String = "पीडीएफ खाते उतारा यशस्वीरित्या जतन झाला."
+    open val excelExportSuccess: String = "एक्सेल आर्थिक पत्रक यशस्वीरित्या जतन झाले."
+    open val backupSuccess: String = "माहितीचा सुरक्षित बॅकअप यशस्वीरित्या जतन झाला."
+    open val restoreSuccess: String = "बॅकअपमधून सर्व माहिती यशस्वीरित्या पुनर्प्राप्त झाली."
+    open val operationFailed: String = "क्रिया पूर्ण होऊ शकली नाही. कृपया पुन्हा प्रयत्न करा."
+    open val invalidAmountError: String = "कृपया शून्यापेक्षा मोठी योग्य रक्कम प्रविष्ट करा."
+    open val requiredFieldError: String = "ही माहिती भरणे आवश्यक आहे."
+    open val membersCountSuffix: String = "सभासद"
+    open val entriesCountSuffix: String = "नोंदी"
+
     // पदाधिकारी लॉगिन व सुरक्षा
-    val officerLoginButton: String,
-    val officerLoginTitle: String,
-    val officerSetupPasswordTitle: String,
-    val officerRoleSelectLabel: String,
-    val officerSectionTitle: String,
-    val officerSectionSubtitle: String,
-    val officerPermissionBannerTitle: String,
-    val officerPermissionBannerBody: String,
-    val officerReadOnlyHint: String,
-    val passwordLabel: String,
-    val currentPasswordLabel: String,
-    val newPasswordLabel: String,
-    val confirmPasswordLabel: String,
-    val passwordRuleHint: String,
-    val passwordSetupHint: String,
-    val passwordSetStatus: String,
-    val passwordNotSetStatus: String,
-    val createPasswordAction: String,
-    val loginAction: String,
-    val logoutAction: String,
-    val changePasswordAction: String,
-    val officerAccountTitle: String,
-    val loggedInAsPrefix: String,
-    val passwordTooShortError: String,
-    val passwordMismatchError: String,
-    val wrongPasswordError: String,
-    val loginLockedError: String,
-    val officerLoginRequiredMessage: String,
-    val passwordCreatedSuccess: String,
-    val passwordChangedSuccess: String,
-    val loginSuccessMessage: String,
-    val logoutSuccessMessage: String,
+    open val officerLoginButton: String = "पदाधिकारी लॉगिन"
+    open val officerLoginTitle: String = "पदाधिकारी प्रवेश (लॉगिन)"
+    open val officerSetupPasswordTitle: String = "पदाधिकारी पासवर्ड तयार करा"
+    open val officerRoleSelectLabel: String = "पदनाम निवडा (अधिकृत प्रवेश)"
+    open val officerSectionTitle: String = "पदाधिकारी सुरक्षा व प्रवेश नियंत्रण"
+    open val officerSectionSubtitle: String = "सभासद माहिती नोंदणी, कर्ज मंजुरी व खात्यातील बदल करण्याचा अधिकार केवळ अध्यक्ष व सचिव यांनाच आहे."
+    open val officerPermissionBannerTitle: String = "मर्यादित अधिकार (फक्त पाहण्यासाठी)"
+    open val officerPermissionBannerBody: String = "माहिती भरण्याचा किंवा बदलण्याचा अधिकार फक्त अध्यक्ष आणि सचिव यांनाच आहे. कृपया लॉगिन करा."
+    open val officerReadOnlyHint: String = "केवळ अध्यक्ष व सचिव बदल करू शकतात"
+    open val passwordLabel: String = "पासवर्ड प्रविष्ट करा"
+    open val currentPasswordLabel: String = "सध्याचा पासवर्ड"
+    open val newPasswordLabel: String = "नवीन पासवर्ड"
+    open val confirmPasswordLabel: String = "पासवर्डची पुष्टी करा"
+    open val passwordRuleHint: String = "किमान ४ अक्षरे किंवा अंक आवश्यक आहेत."
+    open val passwordSetupHint: String = "या पदनामासाठी अद्याप पासवर्ड तयार केलेला नाही. खाली नवीन पासवर्ड सेट करा."
+    open val passwordSetStatus: String = "पासवर्ड तयार आहे"
+    open val passwordNotSetStatus: String = "पासवर्ड सेट करावा"
+    open val createPasswordAction: String = "पासवर्ड जतन करा व प्रवेश घ्या"
+    open val loginAction: String = "प्रवेश करा"
+    open val logoutAction: String = "बाहेर पडा (लॉगआउट)"
+    open val changePasswordAction: String = "पासवर्ड बदला"
+    open val officerAccountTitle: String = "पदाधिकारी खाते"
+    open val loggedInAsPrefix: String = "अधिकृत प्रवेश:"
+    open val passwordTooShortError: String = "पासवर्ड किमान ४ अक्षरे किंवा अंकांचा असावा."
+    open val passwordMismatchError: String = "दोन्ही पासवर्ड जुळत नाहीत."
+    open val wrongPasswordError: String = "प्रविष्ट केलेला पासवर्ड चुकीचा आहे."
+    open val loginLockedError: String = "अनेक चुकीचे प्रयत्न झाले आहेत. कृपया ३० सेकंदांनी पुन्हा प्रयत्न करा."
+    open val officerLoginRequiredMessage: String = "ही कृती करण्यासाठी अध्यक्ष किंवा सचिव लॉगिन आवश्यक आहे."
+    open val passwordCreatedSuccess: String = "पासवर्ड यशस्वीरित्या तयार झाला आणि प्रवेश मिळाला."
+    open val passwordChangedSuccess: String = "पासवर्ड यशस्वीरित्या बदलला गेला."
+    open val loginSuccessMessage: String = "पदाधिकारी प्रवेश यशस्वी झाला."
+    open val logoutSuccessMessage: String = "तुम्ही सुरक्षितपणे बाहेर पडला आहात."
+
     // नवीन डॅशबोर्ड, बाकी यादी, कर्जवाटप, कर्ज मागणी व जोखीम संज्ञा
-    val viewInfoMode: String,
-    val enterDataMode: String,
-    val savingMonthPrefix: String,
-    val groupTotalCorpusStrip: String,
-    val perMemberShareStrip: String,
-    val groupBalanceStrip: String,
-    val groupTotalLoansStrip: String,
-    val selectedMemberLoanStrip: String,
-    val tileMemberLoanDetail: String,
-    val tileMonthlyLoanDisbursement: String,
-    val tilePendingSavings: String,
-    val tilePendingEmi: String,
-    val tileMonthlyOtherExpense: String,
-    val tileMonthlyOtherIncome: String,
-    val tileLoanRequestAndRisk: String,
-    val tileAllActiveLoans: String,
-    val tileGroupRulesNotices: String,
-    val tileMonthlyReportDownload: String,
-    val tileTotalMembers: String,
-    val enterDataPanelTitle: String,
-    val enterDataPanelSubtitle: String,
-    val quickCollectSaving: String,
-    val quickDisburseLoan: String,
-    val quickCollectEmi: String,
-    val quickOtherEntry: String,
-    val quickAddNotice: String,
+    open val viewInfoMode: String = "माहिती पहा"
+    open val enterDataMode: String = "माहिती टाका"
+    open val savingMonthPrefix: String = "बचत महिना:"
+    open val groupTotalCorpusStrip: String = "बचतगटाची एकूण रक्कम"
+    open val perMemberShareStrip: String = "बचतगटातील प्रत्येकी वाटा"
+    open val groupBalanceStrip: String = "बचतगटाची शिल्लक रक्कम"
+    open val groupTotalLoansStrip: String = "बचतगटाने दिलेले एकूण कर्ज"
+    open val selectedMemberLoanStrip: String = "निवडलेल्या सभासदाचे कर्ज"
+    open val tileMemberLoanDetail: String = "सभासद कर्ज तपशील"
+    open val tileMonthlyLoanDisbursement: String = "महिन्याची कर्जवाटप"
+    open val tilePendingSavings: String = "बचत येणे बाकी"
+    open val tilePendingEmi: String = "कर्जहप्ता येणे बाकी"
+    open val tileMonthlyOtherExpense: String = "मासिक इतर खर्च"
+    open val tileMonthlyOtherIncome: String = "मासिक इतर उत्पन्न"
+    open val tileLoanRequestAndRisk: String = "कर्ज मागणी व जोखीम"
+    open val tileAllActiveLoans: String = "सर्व कर्जवाटप"
+    open val tileGroupRulesNotices: String = "बचत गट नियम व सूचना"
+    open val tileMonthlyReportDownload: String = "मासिक अहवाल डाउनलोड"
+    open val tileTotalMembers: String = "एकूण सभासद खाते"
+    open val enterDataPanelTitle: String = "पदाधिकारी नोंदणी फलक"
+    open val enterDataPanelSubtitle: String = "निवडलेल्या महिन्यासाठी बचत जमा, नवीन कर्जवाटप, कर्जहप्ता वसुली व गट नोंदी येथे करा."
+    open val quickCollectSaving: String = "मासिक बचत जमा नोंद"
+    open val quickDisburseLoan: String = "नवीन कर्ज वाटप (१% / २%)"
+    open val quickCollectEmi: String = "कर्जहप्ता व व्याज वसुली"
+    open val quickOtherEntry: String = "इतर उत्पन्न / खर्च / बँक नोंद"
+    open val quickAddNotice: String = "नवीन नियम / सूचना जोडा"
+
     // तक्ता मथळे (Table Headers)
-    val colSrNo: String,
-    val colMember: String,
-    val colSaving: String,
-    val colFine: String,
-    val colLoan: String,
-    val colLoanAmount: String,
-    val colInterestRate: String,
-    val colRateShort: String,
-    val colInterest: String,
-    val colDueDate: String,
-    val colInstallment: String,
-    val colPaidInstallment: String,
-    val colSavingMonth: String,
-    val colRisk: String,
-    val colAction: String,
-    val colTotalRow: String,
+    open val colSrNo: String = "अ.क्र."
+    open val colMember: String = "सभासद"
+    open val colSaving: String = "बचत"
+    open val colFine: String = "दंड"
+    open val colLoan: String = "कर्ज"
+    open val colLoanAmount: String = "कर्ज रक्कम"
+    open val colInterestRate: String = "व्याजदर"
+    open val colRateShort: String = "%"
+    open val colInterest: String = "व्याज"
+    open val colDueDate: String = "भरणा तारीख"
+    open val colInstallment: String = "हप्ता"
+    open val colPaidInstallment: String = "भरलेला हप्ता"
+    open val colSavingMonth: String = "बचत महिना"
+    open val colRisk: String = "जोखीम"
+    open val colAction: String = "क्रिया"
+    open val colTotalRow: String = "एकूण"
+
     // नियम माहिती पट्ट्या
-    val currentSavingRulePrefix: String,
-    val currentDailyFinePrefix: String,
-    val currentDueDatePrefix: String,
-    val perMonthSuffix: String,
-    val perDaySuffix: String,
-    val dayOfMonthSuffix: String,
+    open val currentSavingRulePrefix: String = "सध्याचा बचतहप्ता:"
+    open val currentDailyFinePrefix: String = "सध्याचा दंड:"
+    open val currentDueDatePrefix: String = "सध्याची भरणा तारीख:"
+    open val perMonthSuffix: String = "प्रतिमहा"
+    open val perDaySuffix: String = "प्रतिदिवस"
+    open val dayOfMonthSuffix: String = "तारीख प्रतिमहा"
+
     // बचत व कर्जहप्ता बाकी स्क्रीन्स
-    val pendingSavingsSectionTitle: String,
-    val paidSavingsSectionTitle: String,
-    val pendingEmiSectionTitle: String,
-    val paidEmiSectionTitle: String,
-    val allSavingsCollectedEmpty: String,
-    val allEmisCollectedEmpty: String,
-    val noPaidEntriesThisMonth: String,
-    val collectNowAction: String,
+    open val pendingSavingsSectionTitle: String = "बचत येणे बाकी असलेले सभासद"
+    open val paidSavingsSectionTitle: String = "बचत जमा केलेले सभासद"
+    open val pendingEmiSectionTitle: String = "कर्जहप्ता येणे बाकी असलेले सभासद"
+    open val paidEmiSectionTitle: String = "कर्जहप्ता जमा केलेले सभासद"
+    open val allSavingsCollectedEmpty: String = "या महिन्याची सर्व सभासदांची बचत पूर्णपणे जमा झाली आहे."
+    open val allEmisCollectedEmpty: String = "या महिन्याचे सर्व सक्रिय कर्जहप्ते जमा झाले आहेत."
+    open val noPaidEntriesThisMonth: String = "या महिन्यात अद्याप कोणतीही जमा नोंद नाही."
+    open val collectNowAction: String = "जमा करा"
+
     // कर्ज तपशील व सर्व कर्जवाटप
-    val allActiveLoansTitle: String,
-    val allActiveLoansTableTitle: String,
-    val noActiveLoansEmpty: String,
-    val memberLoansTitle: String,
-    val takenLoansTableTitle: String,
-    val emiAndFineTableTitle: String,
-    val lastTenEmisTableTitle: String,
-    val noLoanHistoryEmpty: String,
-    val chooseMemberToInspect: String,
+    open val allActiveLoansTitle: String = "सध्याची सर्व कर्जवाटप"
+    open val allActiveLoansTableTitle: String = "बचतगटाची सध्याची सर्व कर्जवाटप"
+    open val noActiveLoansEmpty: String = "सध्या गटात कोणतेही चालू कर्ज बाकी नाही."
+    open val memberLoansTitle: String = "सभासदाने घेतलेले कर्ज"
+    open val takenLoansTableTitle: String = "घेतलेली कर्जे माहिती"
+    open val emiAndFineTableTitle: String = "कर्जहप्ता व दंड माहिती"
+    open val lastTenEmisTableTitle: String = "मागील १० कर्जहप्ते भरणे माहिती"
+    open val noLoanHistoryEmpty: String = "या सभासदाचे अद्याप कोणतेही कर्ज किंवा हप्ता नोंद नाही."
+    open val chooseMemberToInspect: String = "तपशील पाहण्यासाठी सभासद निवडा"
+
     // कर्ज मागणी व कर्ज जोखीम
-    val loanRequestAndRiskTitle: String,
-    val newLoanRequestTitle: String,
-    val submitLoanRequestAction: String,
-    val requestedMembersListTitle: String,
-    val noLoanRequestsEmpty: String,
-    val approveAndDisburseAction: String,
-    val rejectRequestAction: String,
-    val currentLoanRiskTitle: String,
-    val perMemberSharePrefix: String,
-    val riskNone: String,
-    val riskModerate: String,
-    val riskHigh: String,
-    val loanRequestSubmittedMsg: String,
-    val loanRequestApprovedMsg: String,
-    val loanRequestRejectedMsg: String,
-    val loanDisbursedSuccessMsg: String,
-    val emiRecordedSuccessMsg: String,
-    val savingRecordedSuccessMsg: String,
+    open val loanRequestAndRiskTitle: String = "कर्ज मागणी व कर्ज जोखीम"
+    open val newLoanRequestTitle: String = "नवीन कर्ज मागणी करा"
+    open val submitLoanRequestAction: String = "कर्ज मागणी विनंती जमा करा"
+    open val requestedMembersListTitle: String = "कर्ज मागणी केलेले सभासद यादी"
+    open val noLoanRequestsEmpty: String = "सध्या कोणतीही प्रलंबित कर्ज मागणी नाही."
+    open val approveAndDisburseAction: String = "मंजूर"
+    open val rejectRequestAction: String = "रद्द"
+    open val currentLoanRiskTitle: String = "सध्याचे कर्ज जोखीम प्रमाण"
+    open val perMemberSharePrefix: String = "प्रत्येकी बचतगटातील वाटा:"
+    open val riskNone: String = "नाही"
+    open val riskModerate: String = "थोडी"
+    open val riskHigh: String = "जास्त"
+    open val loanRequestSubmittedMsg: String = "कर्ज मागणी विनंती यशस्वीरित्या नोंदवली गेली."
+    open val loanRequestApprovedMsg: String = "कर्ज मागणी मंजूर करून कर्जवाटप नोंदवले गेले."
+    open val loanRequestRejectedMsg: String = "कर्ज मागणी रद्द करण्यात आली."
+    open val loanDisbursedSuccessMsg: String = "नवीन कर्जवाटप यशस्वीरित्या नोंदवले गेले."
+    open val emiRecordedSuccessMsg: String = "कर्जहप्ता व व्याज यशस्वीरित्या जमा झाले."
+    open val savingRecordedSuccessMsg: String = "मासिक बचत यशस्वीरित्या जमा झाली."
+
     // नियम व सूचना
-    val rulesAndNoticesTitle: String,
-    val activeRulesCardTitle: String,
-    val noticesBoardTitle: String,
-    val addNoticeAction: String,
-    val noticeTitleLabel: String,
-    val noticeContentLabel: String,
-    val noNoticesYet: String,
-    val noticeSavedMsg: String,
-    val regularRateLabel: String,
-    val extraRateLabel: String,
-    val backAction: String,
-    val recordLoanTitle: String,
-    val recordEmiTitle: String,
-    val principalRepayLabel: String,
-    val interestAmountLabel: String,
-    val fineAmountLabel: String,
-    val selectInterestRateLabel: String,
+    open val rulesAndNoticesTitle: String = "बचत गट नियम व सूचना"
+    open val activeRulesCardTitle: String = "बचत गटाचे सध्याचे नियम"
+    open val noticesBoardTitle: String = "महत्त्वाच्या सूचना व ठराव"
+    open val addNoticeAction: String = "नवीन सूचना जोडा"
+    open val noticeTitleLabel: String = "सूचनेचे शीर्षक"
+    open val noticeContentLabel: String = "सूचना / नियमाचा तपशील"
+    open val noNoticesYet: String = "अद्याप कोणत्याही अतिरिक्त सूचना नोंदवलेल्या नाहीत."
+    open val noticeSavedMsg: String = "नवीन सूचना यशस्वीरित्या जतन झाली."
+    open val regularRateLabel: String = "नियमित दर"
+    open val extraRateLabel: String = "अतिरिक्त दर"
+    open val backAction: String = "मागे जा"
+    open val recordLoanTitle: String = "नवीन कर्ज वाटप नोंद"
+    open val recordEmiTitle: String = "कर्जहप्ता व व्याज जमा"
+    open val principalRepayLabel: String = "कर्ज मुद्दल हप्ता (₹)"
+    open val interestAmountLabel: String = "व्याज रक्कम (₹)"
+    open val fineAmountLabel: String = "दंड रक्कम (₹)"
+    open val selectInterestRateLabel: String = "व्याजदर निवडा (%)"
+
     // क्लाउड सिंक व गुगल खाते (Firebase)
-    val cloudSignInTitle: String,
-    val cloudSignInSubtitle: String,
-    val cloudFeatureBackup: String,
-    val cloudFeatureQuotaSafe: String,
-    val cloudFeatureRoleProtection: String,
-    val googleSignInButton: String,
-    val cloudSigningInStatus: String,
-    val cloudPrivacyFooter: String,
-    val cloudSectionTitle: String,
-    val cloudSectionSubtitle: String,
-    val cloudQuotaSafeBadge: String,
-    val cloudSyncNowButton: String,
-    val cloudSyncingStatus: String,
-    val cloudSyncedStatus: String,
-    val cloudLocalOnlyStatus: String,
-    val cloudVersionPrefix: String,
-    val cloudSyncCooldownMsg: String,
-    val cloudSyncSuccessMsg: String,
-    val cloudUpToDateMsg: String,
-    val googleSignOutButton: String
-) {
+    open val cloudSignInTitle: String = "सुरक्षित क्लाउड प्रवेश (Firebase)"
+    open val cloudSignInSubtitle: String = "मराठा सेवा संघ बचत गटाची सर्व खाती, कर्जे व रोजकीर्द नोंदी क्लाउडवर सुरक्षित ठेवण्यासाठी आपल्या Google खात्याने प्रवेश करा."
+    open val cloudFeatureBackup: String = "सर्व नोंदी सुरक्षित क्लाउडवर (Firebase Firestore) जतन राहतात — मोबाईल बदलला तरी माहिती सुरक्षित राहते."
+    open val cloudFeatureQuotaSafe: String = "फ्री कोटा-सुरक्षित रचना: माहिती पाहताना ० क्लाउड रीड्स; केवळ बदल झाल्यावरच एकच डेल्टा सिंक होतो."
+    open val cloudFeatureRoleProtection: String = "माहिती भरण्याचा व बदलण्याचा अधिकार फक्त अध्यक्ष व सचिव पासवर्ड लॉगिनसाठीच सुरक्षित राहील."
+    open val googleSignInButton: String = "Google खात्याने प्रवेश करा"
+    open val cloudSigningInStatus: String = "Google खात्याने प्रवेश सुरू आहे..."
+    open val cloudPrivacyFooter: String = "फक्त आपल्या Google खात्यापुरतीच ही माहिती मर्यादित व कूटबद्ध (Zero-Trust) राहील."
+    open val cloudSectionTitle: String = "क्लाउड सिंक व Google खाते (Firebase)"
+    open val cloudSectionSubtitle: String = "फ्री कोटा सुरक्षित राहावा म्हणून सर्व वाचन स्थानिक कॅशेमधून होते व केवळ बदल झाल्यासच क्लाउडवर नोंद जाते."
+    open val cloudQuotaSafeBadge: String = "फ्री कोटा-सुरक्षित मोड सक्रिय"
+    open val cloudSyncNowButton: String = "क्लाउड सिंक तपासा"
+    open val cloudSyncingStatus: String = "क्लाउड सिंक सुरू आहे..."
+    open val cloudSyncedStatus: String = "क्लाउड अद्ययावत आहे"
+    open val cloudLocalOnlyStatus: String = "स्थानिक सुरक्षितता सक्रिय"
+    open val cloudVersionPrefix: String = "सिंक आवृत्ती:"
+    open val cloudSyncCooldownMsg: String = "फ्री कोटा वाचवण्यासाठी कृपया ३० सेकंदांनंतर पुन्हा सिंक तपासा."
+    open val cloudSyncSuccessMsg: String = "क्लाउडमधून ताजी माहिती यशस्वीरित्या सिंक झाली."
+    open val cloudUpToDateMsg: String = "सर्व माहिती आधीच अद्ययावत आहे (किमान कोटा वापर)."
+    open val googleSignOutButton: String = "Google खात्यातून बाहेर पडा"
+
     fun officerRoleLabel(role: OfficerRole): String = when (role) {
         OfficerRole.PRESIDENT -> rolePresident
         OfficerRole.SECRETARY -> roleSecretary
@@ -323,287 +352,7 @@ data class AppStrings(
     }
 }
 
-/**
- * Standard Maharashtra Cooperative Banking (सहकार व बँकिंग) Marathi terminology
- * dedicated exclusively to Maratha Seva Sangh Bachat Gat, Majalgaon.
- */
-val MarathiBankingStrings = AppStrings(
-    appTitle = "मराठा सेवा संघ बचत गट, माजलगाव",
-    organizationName = "मराठा सेवा संघ बचत गट, माजलगाव",
-    splashMotto = "बहुजन हिताय, बहुजन सुखाय",
-    defaultGroupName = "मराठा सेवा संघ बचत गट, माजलगाव",
-    // मुख्य विभाग
-    summaryTab = "मुख्य पृष्ठ",
-    transactionsTab = "रोजकीर्द",
-    membersTab = "सभासद खाते",
-    toolsTab = "अहवाल व नियम",
-    // कालावधी
-    thisMonth = "चालू महिना",
-    last3Months = "तिमाही",
-    thisYear = "आर्थिक वर्ष",
-    allTime = "आजअखेर",
-    // आर्थिक विवरण व ताळेबंद संज्ञा
-    financialSummary = "आर्थिक गोषवारा",
-    totalCorpus = "एकूण संचित निधी",
-    cashInHand = "हाती शिल्लक",
-    bankBalance = "बँक शिल्लक",
-    outstandingLoans = "येणे कर्ज शिल्लक",
-    monthlySavings = "मासिक वर्गणी जमा",
-    loansDisbursed = "कर्ज वितरण",
-    loanRepayments = "कर्ज हप्ता वसुली",
-    interestEarned = "व्याज वसुली",
-    lateFees = "दंडनीय आकार",
-    bankDeposits = "बँक भरणा",
-    bankWithdrawals = "बँकेतून रक्कम काढणे",
-    otherExpenses = "मासिक इतर खर्च",
-    otherIncome = "मासिक इतर उत्पन्न",
-    cashFlowBreakdown = "कालावधीतील जमा-नावे तपशील",
-    inflow = "एकूण जमा",
-    outflow = "एकूण नावे",
-    recentTransactions = "अलीकडील नोंदी",
-    viewAll = "संपूर्ण रोजकीर्द",
-    // कृती
-    addTransaction = "नोंद करा",
-    editTransaction = "नोंद दुरुस्ती",
-    addMember = "नवीन सभासद",
-    editMember = "सभासद माहिती दुरुस्ती",
-    editGroupSettings = "नियम व तपशील बदला",
-    delete = "रद्द / हटवा",
-    save = "जतन करा",
-    cancel = "रद्द करा",
-    confirmDeleteTitle = "खात्री करा",
-    confirmDeleteMemberMessage = "हा सभासद खात्यातून कमी करायचा का? मागील रोजकीर्द नोंदी सुरक्षित राहतील.",
-    confirmDeleteTransactionMessage = "ही आर्थिक नोंद रोजकीर्दीतून कायमची हटवायची का?",
-    // रिक्त अवस्था
-    noTransactionsYet = "या कालावधीत कोणतीही नोंद नाही",
-    noTransactionsHint = "वर्गणी, कर्ज वितरण, वसुली, बँक भरणा किंवा खर्च नोंदवण्यासाठी 'नोंद करा' बटण वापरा.",
-    noMembersYet = "अद्याप सभासद नोंदवलेले नाहीत",
-    noMembersHint = "प्रत्येक सभासदाचे वैयक्तिक पासबुक व येणे कर्ज शिल्लक पाहण्यासाठी सभासद जोडा.",
-    // अर्ज व तपशील संज्ञा
-    groupName = "बचत गटाचे नाव",
-    monthlySavingDefault = "मासिक बचत हप्ता (₹)",
-    interestRateDefault = "नियमित व्याजदर (%)",
-    secondaryInterestRateDefault = "अतिरिक्त व्याजदर (%)",
-    dueDayOfMonthLabel = "भरणा तारीख (प्रतिमहा)",
-    dailyFineLabel = "प्रतिदिवस दंड (₹)",
-    lateFeeDefault = "विलंब दंड आकार (₹)",
-    bankNameOptional = "संलग्न बँकेचे नाव (ऐच्छिक)",
-    memberName = "सभासदाचे पूर्ण नाव",
-    phone = "भ्रमणध्वनी क्रमांक",
-    role = "पदनाम",
-    selectMember = "सभासद खाते निवडा",
-    noMemberSelected = "गट खाते (थेट गटाचा व्यवहार)",
-    category = "खाते शीर्ष / प्रकार",
-    amount = "रक्कम (₹)",
-    date = "व्यवहार दिनांक",
-    note = "तपशील / पावती क्रमांक",
-    noteHint = "उदा., मासिक हप्ता पावती क्र. १०२, बँक चलन",
-    searchPlaceholder = "सभासदाचे नाव किंवा तपशील शोधा...",
-    allCategories = "सर्व नोंदी",
-    // सभासद पासबुक
-    totalSavings = "संचित बचत",
-    activeLoan = "बाकी कर्ज मुद्दल",
-    interestPaid = "भरलेले व्याज",
-    memberPassbook = "सभासद पासबुक",
-    memberTransactions = "खाते उतारा",
-    recordForMember = "नोंद करा",
-    // पदाधिकारी
-    rolePresident = "अध्यक्ष",
-    roleSecretary = "सचिव",
-    roleTreasurer = "खजिनदार",
-    roleMember = "सभासद",
-    // गट नियम व अहवाल
-    groupSettingsSection = "गट नियम व बँक तपशील",
-    groupSettingsSubtitle = "मासिक बचत हप्ता, १% व २% व्याजदर, भरणा तारीख आणि प्रतिदिवस दंड नियम अद्ययावत करा.",
-    reportsSection = "आर्थिक अहवाल व उतारे",
-    reportsSubtitle = "निवडलेल्या कालावधीतील प्रमाणित खाते उतारा व आर्थिक पत्रक तयार करा.",
-    exportPdf = "पीडीएफ उतारा जतन करा",
-    exportPdfShort = "पीडीएफ उतारा",
-    exportExcel = "एक्सेल पत्रक जतन करा",
-    exportExcelShort = "एक्सेल पत्रक",
-    sharePdf = "पीडीएफ पाठवा",
-    backupSection = "माहिती सुरक्षितता व पुनर्प्राप्ती",
-    backupSubtitle = "गटाची सर्व सभासद खाती, कर्जे व रोजकीर्द नोंदींची सुरक्षित प्रत मोबाईलवर जतन करा.",
-    backupData = "बॅकअप जतन करा",
-    restoreData = "बॅकअप पुनर्प्राप्त करा",
-    // अहवाल शीर्षके
-    reportStatementTitle = "मराठा सेवा संघ बचत गट, माजलगाव • खाते उतारा",
-    generatedOn = "अहवाल दिनांक",
-    memberAndNote = "सभासद / तपशील",
-    metric = "आर्थिक बाब",
-    direction = "जमा / नावे",
-    // संदेश
-    pdfExportSuccess = "पीडीएफ खाते उतारा यशस्वीरित्या जतन झाला.",
-    excelExportSuccess = "एक्सेल आर्थिक पत्रक यशस्वीरित्या जतन झाले.",
-    backupSuccess = "माहितीचा सुरक्षित बॅकअप यशस्वीरित्या जतन झाला.",
-    restoreSuccess = "बॅकअपमधून सर्व माहिती यशस्वीरित्या पुनर्प्राप्त झाली.",
-    operationFailed = "क्रिया पूर्ण होऊ शकली नाही. कृपया पुन्हा प्रयत्न करा.",
-    invalidAmountError = "कृपया शून्यापेक्षा मोठी योग्य रक्कम प्रविष्ट करा.",
-    requiredFieldError = "ही माहिती भरणे आवश्यक आहे.",
-    membersCountSuffix = "सभासद",
-    entriesCountSuffix = "नोंदी",
-    // पदाधिकारी लॉगिन व सुरक्षा
-    officerLoginButton = "पदाधिकारी लॉगिन",
-    officerLoginTitle = "पदाधिकारी प्रवेश (लॉगिन)",
-    officerSetupPasswordTitle = "पदाधिकारी पासवर्ड तयार करा",
-    officerRoleSelectLabel = "पदनाम निवडा (अधिकृत प्रवेश)",
-    officerSectionTitle = "पदाधिकारी सुरक्षा व प्रवेश नियंत्रण",
-    officerSectionSubtitle = "सभासद माहिती नोंदणी, कर्ज मंजुरी व खात्यातील बदल करण्याचा अधिकार केवळ अध्यक्ष व सचिव यांनाच आहे.",
-    officerPermissionBannerTitle = "मर्यादित अधिकार (फक्त पाहण्यासाठी)",
-    officerPermissionBannerBody = "माहिती भरण्याचा किंवा बदलण्याचा अधिकार फक्त अध्यक्ष आणि सचिव यांनाच आहे. कृपया लॉगिन करा.",
-    officerReadOnlyHint = "केवळ अध्यक्ष व सचिव बदल करू शकतात",
-    passwordLabel = "पासवर्ड प्रविष्ट करा",
-    currentPasswordLabel = "सध्याचा पासवर्ड",
-    newPasswordLabel = "नवीन पासवर्ड",
-    confirmPasswordLabel = "पासवर्डची पुष्टी करा",
-    passwordRuleHint = "किमान ४ अक्षरे किंवा अंक आवश्यक आहेत.",
-    passwordSetupHint = "या पदनामासाठी अद्याप पासवर्ड तयार केलेला नाही. खाली नवीन पासवर्ड सेट करा.",
-    passwordSetStatus = "पासवर्ड तयार आहे",
-    passwordNotSetStatus = "पासवर्ड सेट करावा",
-    createPasswordAction = "पासवर्ड जतन करा व प्रवेश घ्या",
-    loginAction = "प्रवेश करा",
-    logoutAction = "बाहेर पडा (लॉगआउट)",
-    changePasswordAction = "पासवर्ड बदला",
-    officerAccountTitle = "पदाधिकारी खाते",
-    loggedInAsPrefix = "अधिकृत प्रवेश:",
-    passwordTooShortError = "पासवर्ड किमान ४ अक्षरे किंवा अंकांचा असावा.",
-    passwordMismatchError = "दोन्ही पासवर्ड जुळत नाहीत.",
-    wrongPasswordError = "प्रविष्ट केलेला पासवर्ड चुकीचा आहे.",
-    loginLockedError = "अनेक चुकीचे प्रयत्न झाले आहेत. कृपया ३० सेकंदांनी पुन्हा प्रयत्न करा.",
-    officerLoginRequiredMessage = "ही कृती करण्यासाठी अध्यक्ष किंवा सचिव लॉगिन आवश्यक आहे.",
-    passwordCreatedSuccess = "पासवर्ड यशस्वीरित्या तयार झाला आणि प्रवेश मिळाला.",
-    passwordChangedSuccess = "पासवर्ड यशस्वीरित्या बदलला गेला.",
-    loginSuccessMessage = "पदाधिकारी प्रवेश यशस्वी झाला.",
-    logoutSuccessMessage = "तुम्ही सुरक्षितपणे बाहेर पडला आहात.",
-    // नवीन डॅशबोर्ड, बाकी यादी, कर्जवाटप, कर्ज मागणी व जोखीम संज्ञा
-    viewInfoMode = "माहिती पहा",
-    enterDataMode = "माहिती टाका",
-    savingMonthPrefix = "बचत महिना:",
-    groupTotalCorpusStrip = "बचतगटाची एकूण रक्कम",
-    perMemberShareStrip = "बचतगटातील प्रत्येकी वाटा",
-    groupBalanceStrip = "बचतगटाची शिल्लक रक्कम",
-    groupTotalLoansStrip = "बचतगटाने दिलेले एकूण कर्ज",
-    selectedMemberLoanStrip = "निवडलेल्या सभासदाचे कर्ज",
-    tileMemberLoanDetail = "सभासद कर्ज तपशील",
-    tileMonthlyLoanDisbursement = "महिन्याची कर्जवाटप",
-    tilePendingSavings = "बचत येणे बाकी",
-    tilePendingEmi = "कर्जहप्ता येणे बाकी",
-    tileMonthlyOtherExpense = "मासिक इतर खर्च",
-    tileMonthlyOtherIncome = "मासिक इतर उत्पन्न",
-    tileLoanRequestAndRisk = "कर्ज मागणी व जोखीम",
-    tileAllActiveLoans = "सर्व कर्जवाटप",
-    tileGroupRulesNotices = "बचत गट नियम व सूचना",
-    tileMonthlyReportDownload = "मासिक अहवाल डाउनलोड",
-    tileTotalMembers = "एकूण सभासद खाते",
-    enterDataPanelTitle = "पदाधिकारी नोंदणी फलक",
-    enterDataPanelSubtitle = "निवडलेल्या महिन्यासाठी बचत जमा, नवीन कर्जवाटप, कर्जहप्ता वसुली व गट नोंदी येथे करा.",
-    quickCollectSaving = "मासिक बचत जमा नोंद",
-    quickDisburseLoan = "नवीन कर्ज वाटप (१% / २%)",
-    quickCollectEmi = "कर्जहप्ता व व्याज वसुली",
-    quickOtherEntry = "इतर उत्पन्न / खर्च / बँक नोंद",
-    quickAddNotice = "नवीन नियम / सूचना जोडा",
-    // तक्ता मथळे
-    colSrNo = "अ.क्र.",
-    colMember = "सभासद",
-    colSaving = "बचत",
-    colFine = "दंड",
-    colLoan = "कर्ज",
-    colLoanAmount = "कर्ज रक्कम",
-    colInterestRate = "व्याजदर",
-    colRateShort = "%",
-    colInterest = "व्याज",
-    colDueDate = "भरणा तारीख",
-    colInstallment = "हप्ता",
-    colPaidInstallment = "भरलेला हप्ता",
-    colSavingMonth = "बचत महिना",
-    colRisk = "जोखीम",
-    colAction = "क्रिया",
-    colTotalRow = "एकूण",
-    // नियम माहिती पट्ट्या
-    currentSavingRulePrefix = "सध्याचा बचतहप्ता:",
-    currentDailyFinePrefix = "सध्याचा दंड:",
-    currentDueDatePrefix = "सध्याची भरणा तारीख:",
-    perMonthSuffix = "प्रतिमहा",
-    perDaySuffix = "प्रतिदिवस",
-    dayOfMonthSuffix = "तारीख प्रतिमहा",
-    // बचत व कर्जहप्ता बाकी स्क्रीन्स
-    pendingSavingsSectionTitle = "बचत येणे बाकी असलेले सभासद",
-    paidSavingsSectionTitle = "बचत जमा केलेले सभासद",
-    pendingEmiSectionTitle = "कर्जहप्ता येणे बाकी असलेले सभासद",
-    paidEmiSectionTitle = "कर्जहप्ता जमा केलेले सभासद",
-    allSavingsCollectedEmpty = "या महिन्याची सर्व सभासदांची बचत पूर्णपणे जमा झाली आहे.",
-    allEmisCollectedEmpty = "या महिन्याचे सर्व सक्रिय कर्जहप्ते जमा झाले आहेत.",
-    noPaidEntriesThisMonth = "या महिन्यात अद्याप कोणतीही जमा नोंद नाही.",
-    collectNowAction = "जमा करा",
-    // कर्ज तपशील व सर्व कर्जवाटप
-    allActiveLoansTitle = "सध्याची सर्व कर्जवाटप",
-    allActiveLoansTableTitle = "बचतगटाची सध्याची सर्व कर्जवाटप",
-    noActiveLoansEmpty = "सध्या गटात कोणतेही चालू कर्ज बाकी नाही.",
-    memberLoansTitle = "सभासदाने घेतलेले कर्ज",
-    takenLoansTableTitle = "घेतलेली कर्जे माहिती",
-    emiAndFineTableTitle = "कर्जहप्ता व दंड माहिती",
-    lastTenEmisTableTitle = "मागील १० कर्जहप्ते भरणे माहिती",
-    noLoanHistoryEmpty = "या सभासदाचे अद्याप कोणतेही कर्ज किंवा हप्ता नोंद नाही.",
-    chooseMemberToInspect = "तपशील पाहण्यासाठी सभासद निवडा",
-    // कर्ज मागणी व कर्ज जोखीम
-    loanRequestAndRiskTitle = "कर्ज मागणी व कर्ज जोखीम",
-    newLoanRequestTitle = "नवीन कर्ज मागणी करा",
-    submitLoanRequestAction = "कर्ज मागणी विनंती जमा करा",
-    requestedMembersListTitle = "कर्ज मागणी केलेले सभासद यादी",
-    noLoanRequestsEmpty = "सध्या कोणतीही प्रलंबित कर्ज मागणी नाही.",
-    approveAndDisburseAction = "मंजूर",
-    rejectRequestAction = "रद्द",
-    currentLoanRiskTitle = "सध्याचे कर्ज जोखीम प्रमाण",
-    perMemberSharePrefix = "प्रत्येकी बचतगटातील वाटा:",
-    riskNone = "नाही",
-    riskModerate = "थोडी",
-    riskHigh = "जास्त",
-    loanRequestSubmittedMsg = "कर्ज मागणी विनंती यशस्वीरित्या नोंदवली गेली.",
-    loanRequestApprovedMsg = "कर्ज मागणी मंजूर करून कर्जवाटप नोंदवले गेले.",
-    loanRequestRejectedMsg = "कर्ज मागणी रद्द करण्यात आली.",
-    loanDisbursedSuccessMsg = "नवीन कर्जवाटप यशस्वीरित्या नोंदवले गेले.",
-    emiRecordedSuccessMsg = "कर्जहप्ता व व्याज यशस्वीरित्या जमा झाले.",
-    savingRecordedSuccessMsg = "मासिक बचत यशस्वीरित्या जमा झाली.",
-    // नियम व सूचना
-    rulesAndNoticesTitle = "बचत गट नियम व सूचना",
-    activeRulesCardTitle = "बचत गटाचे सध्याचे नियम",
-    noticesBoardTitle = "महत्त्वाच्या सूचना व ठराव",
-    addNoticeAction = "नवीन सूचना जोडा",
-    noticeTitleLabel = "सूचनेचे शीर्षक",
-    noticeContentLabel = "सूचना / नियमाचा तपशील",
-    noNoticesYet = "अद्याप कोणत्याही अतिरिक्त सूचना नोंदवलेल्या नाहीत.",
-    noticeSavedMsg = "नवीन सूचना यशस्वीरित्या जतन झाली.",
-    regularRateLabel = "नियमित दर",
-    extraRateLabel = "अतिरिक्त दर",
-    backAction = "मागे जा",
-    recordLoanTitle = "नवीन कर्ज वाटप नोंद",
-    recordEmiTitle = "कर्जहप्ता व व्याज जमा",
-    principalRepayLabel = "कर्ज मुद्दल हप्ता (₹)",
-    interestAmountLabel = "व्याज रक्कम (₹)",
-    fineAmountLabel = "दंड रक्कम (₹)",
-    selectInterestRateLabel = "व्याजदर निवडा (%)",
-    // क्लाउड सिंक व गुगल खाते (Firebase)
-    cloudSignInTitle = "सुरक्षित क्लाउड प्रवेश (Firebase)",
-    cloudSignInSubtitle = "मराठा सेवा संघ बचत गटाची सर्व खाती, कर्जे व रोजकीर्द नोंदी क्लाउडवर सुरक्षित ठेवण्यासाठी आपल्या Google खात्याने प्रवेश करा.",
-    cloudFeatureBackup = "सर्व नोंदी सुरक्षित क्लाउडवर (Firebase Firestore) जतन राहतात — मोबाईल बदलला तरी माहिती सुरक्षित राहते.",
-    cloudFeatureQuotaSafe = "फ्री कोटा-सुरक्षित रचना: माहिती पाहताना ० क्लाउड रीड्स; केवळ बदल झाल्यावरच एकच डेल्टा सिंक होतो.",
-    cloudFeatureRoleProtection = "माहिती भरण्याचा व बदलण्याचा अधिकार फक्त अध्यक्ष व सचिव पासवर्ड लॉगिनसाठीच सुरक्षित राहील.",
-    googleSignInButton = "Google खात्याने प्रवेश करा",
-    cloudSigningInStatus = "Google खात्याने प्रवेश सुरू आहे...",
-    cloudPrivacyFooter = "फक्त आपल्या Google खात्यापुरतीच ही माहिती मर्यादित व कूटबद्ध (Zero-Trust) राहील.",
-    cloudSectionTitle = "क्लाउड सिंक व Google खाते (Firebase)",
-    cloudSectionSubtitle = "फ्री कोटा सुरक्षित राहावा म्हणून सर्व वाचन स्थानिक कॅशेमधून होते व केवळ बदल झाल्यासच क्लाउडवर नोंद जाते.",
-    cloudQuotaSafeBadge = "फ्री कोटा-सुरक्षित मोड सक्रिय",
-    cloudSyncNowButton = "क्लाउड सिंक तपासा",
-    cloudSyncingStatus = "क्लाउड सिंक सुरू आहे...",
-    cloudSyncedStatus = "क्लाउड अद्ययावत आहे",
-    cloudLocalOnlyStatus = "स्थानिक सुरक्षितता सक्रिय",
-    cloudVersionPrefix = "सिंक आवृत्ती:",
-    cloudSyncCooldownMsg = "फ्री कोटा वाचवण्यासाठी कृपया ३० सेकंदांनंतर पुन्हा सिंक तपासा.",
-    cloudSyncSuccessMsg = "क्लाउडमधून ताजी माहिती यशस्वीरित्या सिंक झाली.",
-    cloudUpToDateMsg = "सर्व माहिती आधीच अद्ययावत आहे (किमान कोटा वापर).",
-    googleSignOutButton = "Google खात्यातून बाहेर पडा"
-)
+val MarathiBankingStrings: AppStrings = AppStrings()
 
 fun stringsForLanguage(@Suppress("UNUSED_PARAMETER") language: AppLanguage): AppStrings =
     MarathiBankingStrings

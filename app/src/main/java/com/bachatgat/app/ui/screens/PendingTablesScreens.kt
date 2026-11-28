@@ -178,7 +178,7 @@ fun RowScope.TableHeaderCell(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
         color = Color.White,
         textAlign = align,
         maxLines = 2,
@@ -231,7 +231,7 @@ fun RowScope.TableDataCell(
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall.copy(
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
+            fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Bold
         ),
         color = color,
         textAlign = align,
@@ -263,13 +263,13 @@ fun RulesSummaryStrip(
             if (showMonthlySaving) {
                 Text(
                     text = "${strings.currentSavingRulePrefix} ${ReportGenerator.formatRupees(activeGroup.monthlySavingAmount)} ${strings.perMonthSuffix}",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                     color = FreshSkyDeepText
                 )
             }
             Text(
                 text = "${strings.currentDailyFinePrefix} ${ReportGenerator.formatRupees(activeGroup.dailyFineAmount)} ${strings.perDaySuffix}  •  ${strings.currentDueDatePrefix} ${activeGroup.dueDayOfMonth} ${strings.dayOfMonthSuffix}",
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 color = FreshBlueDeepText,
                 textAlign = TextAlign.Center
             )
@@ -346,14 +346,14 @@ fun PendingSavingsScreen(
                     }
                     dash.pendingSavings.forEachIndexed { idx, row ->
                         TableDataRow(index = idx) {
-                            TableDataCell("${idx + 1}", 0.55f)
-                            TableDataCell(row.memberName, 1.9f, TextAlign.Start, bold = true)
-                            TableDataCell(ReportGenerator.formatRupees(row.expectedAmount), 0.9f)
+                            TableDataCell("${idx + 1}", 0.55f, bold = true)
+                            TableDataCell(row.memberName, 1.9f, TextAlign.Start)
+                            TableDataCell(ReportGenerator.formatRupees(row.expectedAmount), 0.9f, bold = true)
                             TableDataCell(
                                 text = ReportGenerator.formatRupees(row.calculatedFine),
                                 weight = 0.75f,
                                 color = if (row.calculatedFine > 0) FreshOrangeDeepText else MaterialTheme.colorScheme.onSurface,
-                                bold = row.calculatedFine > 0
+                                bold = true
                             )
                             if (uiState.canEdit) {
                                 Box(
@@ -412,15 +412,15 @@ fun PendingSavingsScreen(
                     }
                     dash.paidSavings.forEachIndexed { idx, row ->
                         TableDataRow(index = idx) {
-                            TableDataCell("${idx + 1}", 0.55f)
-                            TableDataCell(row.memberName, 2.2f, TextAlign.Start, bold = true)
+                            TableDataCell("${idx + 1}", 0.55f, bold = true)
+                            TableDataCell(row.memberName, 2.2f, TextAlign.Start)
                             TableDataCell(
                                 ReportGenerator.formatRupees(row.amountPaid),
                                 1.0f,
                                 color = FreshGreenDeepText,
                                 bold = true
                             )
-                            TableDataCell(ReportGenerator.formatRupees(row.finePaid), 0.85f)
+                            TableDataCell(ReportGenerator.formatRupees(row.finePaid), 0.85f, bold = true)
                         }
                     }
                     TableFooterRow {
@@ -515,10 +515,10 @@ fun PendingEmiScreen(
                     }
                     dash.pendingEmis.forEachIndexed { idx, row ->
                         TableDataRow(index = idx) {
-                            TableDataCell("${idx + 1}", 0.45f)
-                            TableDataCell(row.memberName, 1.5f, TextAlign.Start, bold = true)
-                            TableDataCell(ReportGenerator.formatRupees(row.remainingLoan), 0.9f)
-                            TableDataCell(BachatGatViewModel.formatRate(row.interestRatePercent), 0.55f)
+                            TableDataCell("${idx + 1}", 0.45f, bold = true)
+                            TableDataCell(row.memberName, 1.5f, TextAlign.Start)
+                            TableDataCell(ReportGenerator.formatRupees(row.remainingLoan), 0.9f, bold = true)
+                            TableDataCell(BachatGatViewModel.formatRate(row.interestRatePercent), 0.55f, bold = true)
                             TableDataCell(
                                 ReportGenerator.formatRupees(row.expectedInterest),
                                 0.75f,
@@ -529,7 +529,7 @@ fun PendingEmiScreen(
                                 ReportGenerator.formatRupees(row.calculatedFine),
                                 0.65f,
                                 color = if (row.calculatedFine > 0) FreshOrangeDeepText else MaterialTheme.colorScheme.onSurface,
-                                bold = row.calculatedFine > 0
+                                bold = true
                             )
                             if (uiState.canEdit) {
                                 Box(
@@ -590,8 +590,8 @@ fun PendingEmiScreen(
                     }
                     dash.paidEmis.forEachIndexed { idx, row ->
                         TableDataRow(index = idx) {
-                            TableDataCell("${idx + 1}", 0.45f)
-                            TableDataCell(row.memberName, 1.85f, TextAlign.Start, bold = true)
+                            TableDataCell("${idx + 1}", 0.45f, bold = true)
+                            TableDataCell(row.memberName, 1.85f, TextAlign.Start)
                             TableDataCell(
                                 ReportGenerator.formatRupees(row.principalPaid),
                                 0.9f,
@@ -604,7 +604,7 @@ fun PendingEmiScreen(
                                 color = FreshBlueDeepText,
                                 bold = true
                             )
-                            TableDataCell(ReportGenerator.formatRupees(row.finePaid), 0.7f)
+                            TableDataCell(ReportGenerator.formatRupees(row.finePaid), 0.7f, bold = true)
                         }
                     }
                     TableFooterRow {

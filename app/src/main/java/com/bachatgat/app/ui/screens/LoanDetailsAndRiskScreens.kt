@@ -120,12 +120,12 @@ fun AllActiveLoansScreen(
                 ) {
                     Text(
                         text = "${strings.groupBalanceStrip}: ${ReportGenerator.formatRupees(dash.availableBalance)}",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = FreshGreenDeepText
                     )
                     Text(
                         text = "${strings.allActiveLoansTitle}: ${ReportGenerator.formatRupees(dash.totalActiveLoansAmount)} (${dash.activeLoansCount})",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = FreshBlueDeepText
                     )
                 }
@@ -163,13 +163,13 @@ fun AllActiveLoansScreen(
                             TableDataRow(index = memberIndex) {
                                 TableDataCell(
                                     text = if (loanIdx == 0) "${memberIndex + 1}" else "",
-                                    weight = 0.55f
+                                    weight = 0.55f,
+                                    bold = true
                                 )
                                 TableDataCell(
                                     text = if (loanIdx == 0) loan.memberName else "",
                                     weight = 2.1f,
-                                    align = TextAlign.Start,
-                                    bold = true
+                                    align = TextAlign.Start
                                 )
                                 TableDataCell(
                                     text = ReportGenerator.formatRupees(loan.remainingPrincipal),
@@ -322,14 +322,14 @@ fun MemberLoanDetailScreen(
                     memberLoans.forEachIndexed { idx, loan ->
                         TableDataRow(index = idx) {
                             TableDataCell(ReportGenerator.formatRupees(loan.remainingPrincipal), 1.15f, bold = true)
-                            TableDataCell(BachatGatViewModel.formatRate(loan.interestRatePercent), 0.75f)
+                            TableDataCell(BachatGatViewModel.formatRate(loan.interestRatePercent), 0.75f, bold = true)
                             TableDataCell(
                                 ReportGenerator.formatRupees(loan.expectedMonthlyInterest),
                                 0.9f,
                                 color = FreshOrangeDeepText,
                                 bold = true
                             )
-                            TableDataCell(loan.dueDateLabel, 1.15f)
+                            TableDataCell(loan.dueDateLabel, 1.15f, bold = true)
                         }
                     }
                     TableFooterRow {
@@ -392,14 +392,16 @@ fun MemberLoanDetailScreen(
                             TableDataCell(
                                 ReportGenerator.formatRupees(paidHapta),
                                 0.95f,
-                                color = if (paidHapta > 0) FreshGreenDeepText else MaterialTheme.colorScheme.onSurface
+                                color = if (paidHapta > 0) FreshGreenDeepText else MaterialTheme.colorScheme.onSurface,
+                                bold = true
                             )
                             TableDataCell(
                                 ReportGenerator.formatRupees(fineAmt),
                                 0.75f,
-                                color = if (fineAmt > 0) FreshOrangeDeepText else MaterialTheme.colorScheme.onSurface
+                                color = if (fineAmt > 0) FreshOrangeDeepText else MaterialTheme.colorScheme.onSurface,
+                                bold = true
                             )
-                            TableDataCell(loan.dueDateLabel, 1.15f)
+                            TableDataCell(loan.dueDateLabel, 1.15f, bold = true)
                         }
                     }
                     TableFooterRow {
@@ -458,17 +460,17 @@ fun MemberLoanDetailScreen(
                     }
                     memberLoanHistory.forEachIndexed { idx, row ->
                         TableDataRow(index = idx) {
-                            TableDataCell(row.monthLabel, 1.25f, TextAlign.Start, bold = true)
-                            TableDataCell(ReportGenerator.formatRupees(row.loanAmountRef), 0.9f)
+                            TableDataCell(row.monthLabel, 1.25f, TextAlign.Start)
+                            TableDataCell(ReportGenerator.formatRupees(row.loanAmountRef), 0.9f, bold = true)
                             TableDataCell(
                                 ReportGenerator.formatRupees(row.principalPaid),
                                 0.85f,
                                 color = FreshGreenDeepText,
-                                bold = row.principalPaid > 0
+                                bold = true
                             )
-                            TableDataCell(BachatGatViewModel.formatRate(row.interestRatePercent), 0.5f)
-                            TableDataCell(ReportGenerator.formatRupees(row.interestPaid), 0.75f)
-                            TableDataCell(ReportGenerator.formatRupees(row.finePaid), 0.6f)
+                            TableDataCell(BachatGatViewModel.formatRate(row.interestRatePercent), 0.5f, bold = true)
+                            TableDataCell(ReportGenerator.formatRupees(row.interestPaid), 0.75f, bold = true)
+                            TableDataCell(ReportGenerator.formatRupees(row.finePaid), 0.6f, bold = true)
                         }
                     }
                 }
@@ -684,7 +686,7 @@ fun LoanRequestRiskScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "मंजुरी / रद्द फक्त अध्यक्ष व सचिव करू शकतात",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = FreshOrangeDeepText
                                 )
                             }
@@ -717,10 +719,10 @@ fun LoanRequestRiskScreen(
                     }
                     dash.pendingLoanRequests.forEachIndexed { idx, req ->
                         TableDataRow(index = idx) {
-                            TableDataCell("${idx + 1}", 0.45f)
-                            TableDataCell(req.memberName, 1.7f, TextAlign.Start, bold = true)
+                            TableDataCell("${idx + 1}", 0.45f, bold = true)
+                            TableDataCell(req.memberName, 1.7f, TextAlign.Start)
                             TableDataCell(ReportGenerator.formatRupees(req.requestedAmount), 0.9f, bold = true)
-                            TableDataCell(BachatGatViewModel.formatRate(req.interestRatePercent), 0.55f)
+                            TableDataCell(BachatGatViewModel.formatRate(req.interestRatePercent), 0.55f, bold = true)
                             if (uiState.canEdit) {
                                 Row(
                                     modifier = Modifier.weight(1.05f),
@@ -817,9 +819,9 @@ fun LoanRequestRiskScreen(
                             LoanRiskLevel.HIGH -> FreshOrangeContainer to FreshOrangeDeepText
                         }
                         TableDataRow(index = idx) {
-                            TableDataCell("${idx + 1}", 0.45f)
-                            TableDataCell(row.memberName, 1.75f, TextAlign.Start, bold = true)
-                            TableDataCell(ReportGenerator.formatRupees(row.totalActiveLoan), 0.95f)
+                            TableDataCell("${idx + 1}", 0.45f, bold = true)
+                            TableDataCell(row.memberName, 1.75f, TextAlign.Start)
+                            TableDataCell(ReportGenerator.formatRupees(row.totalActiveLoan), 0.95f, bold = true)
                             TableDataCell(
                                 text = "${row.riskPercent.roundToInt()}%",
                                 weight = 0.65f,

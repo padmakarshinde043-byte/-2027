@@ -321,7 +321,7 @@ private fun MemberCard(
                     )
                     Text(
                         text = ReportGenerator.formatRupees(member.totalSavings),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = FreshGreenAccent
                     )
                 }
@@ -334,7 +334,7 @@ private fun MemberCard(
                     )
                     Text(
                         text = ReportGenerator.formatRupees(member.activeLoanBalance),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = if (member.activeLoanBalance > 0) {
                             FreshOrangeSecondary
                         } else {
@@ -351,7 +351,7 @@ private fun MemberCard(
                     )
                     Text(
                         text = ReportGenerator.formatRupees(member.totalLateFees),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = FreshSkyBlue
                     )
                 }

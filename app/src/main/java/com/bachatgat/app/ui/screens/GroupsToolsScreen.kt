@@ -174,7 +174,7 @@ fun GroupsToolsScreen(
                                 if (googleUserName.isNotBlank()) {
                                     Text(
                                         text = googleUserName,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = FreshBlueDeepText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -790,7 +790,7 @@ private fun RuleInfoChip(
         Column(modifier = Modifier.padding(10.dp)) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                 color = textColor,
                 maxLines = 1
             )

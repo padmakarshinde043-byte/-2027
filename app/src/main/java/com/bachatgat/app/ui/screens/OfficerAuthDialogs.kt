@@ -232,7 +232,7 @@ fun OfficerAuthDialog(
                 if (errorMessage != null) {
                     Text(
                         text = errorMessage!!,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                         color = FreshOrangeDeepText
                     )
                 }
@@ -483,7 +483,7 @@ fun ChangePasswordDialog(
                 if (errorMessage != null) {
                     Text(
                         text = errorMessage!!,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                         color = FreshOrangeDeepText
                     )
                 }

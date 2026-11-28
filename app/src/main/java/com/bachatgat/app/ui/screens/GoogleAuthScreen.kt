@@ -157,7 +157,7 @@ fun GoogleAuthScreen(
             ) {
                 Text(
                     text = strings.splashMotto,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = FreshOrangeDeepText,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )

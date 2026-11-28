@@ -175,7 +175,7 @@ fun BrandTopHeader(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = strings.splashMotto,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = FreshOrangeDeepText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -311,7 +311,7 @@ fun CashFlowBreakdownCard(
                 ) {
                     Text(
                         text = "${summary.transactionCount} ${strings.entriesCountSuffix}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = FreshSkyBlue,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -400,7 +400,7 @@ fun CashFlowBreakdownCard(
                         )
                         Text(
                             text = ReportGenerator.formatRupees(summary.totalInflow),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = FreshGreenAccent
                         )
                     }
@@ -415,7 +415,7 @@ fun CashFlowBreakdownCard(
                         )
                         Text(
                             text = ReportGenerator.formatRupees(summary.totalOutflow),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = FreshOrangeSecondary
                         )
                     }
@@ -526,7 +526,7 @@ fun TransactionRowCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "$prefix${ReportGenerator.formatRupees(transaction.amount)}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = amountColor
                 )
             }

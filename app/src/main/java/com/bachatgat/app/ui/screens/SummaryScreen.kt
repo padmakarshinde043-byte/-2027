@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.model.DashboardDetailPage
 import com.bachatgat.app.data.model.DashboardMode
@@ -433,7 +434,7 @@ fun SummaryScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = strings.tileTotalMembers,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -443,7 +444,7 @@ fun SummaryScreen(
                             ) {
                                 Text(
                                     text = "${uiState.members.size} ${strings.membersCountSuffix}",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                                     color = FreshBlueDeepText,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
@@ -653,7 +654,7 @@ private fun FinancialSummaryStripRow(
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -662,7 +663,10 @@ private fun FinancialSummaryStripRow(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp
+                ),
                 color = valueColor,
                 maxLines = 1
             )
@@ -723,7 +727,7 @@ private fun DashboardFeatureTile(
                     ) {
                         Text(
                             text = badgeText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                             color = badgeContent,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             maxLines = 1
@@ -734,7 +738,7 @@ private fun DashboardFeatureTile(
 
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -745,7 +749,10 @@ private fun DashboardFeatureTile(
 
             Text(
                 text = primaryValue,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 17.sp
+                ),
                 color = accentColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -935,7 +942,7 @@ private fun OfficerEnterDataPanel(
             ) {
                 Text(
                     text = "${strings.tilePendingEmi} तक्ता उघडा (थेट वसुली)",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = FreshBlueDeepText
                 )
                 Surface(
@@ -944,7 +951,7 @@ private fun OfficerEnterDataPanel(
                 ) {
                     Text(
                         text = "$pendingEmiCount बाकी",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = FreshOrangeDeepText,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
