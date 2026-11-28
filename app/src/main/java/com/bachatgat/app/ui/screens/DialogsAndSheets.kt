@@ -72,22 +72,41 @@ import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
 fun GroupFormDialog(
     initialGroup: SavingGroupEntity?,
     onDismiss: () -> Unit,
-    onSave: (name: String, monthlySaving: Double, interestRate: Double, lateFee: Double, bankName: String) -> Unit
+    onSave: (
+        name: String,
+        monthlySaving: Double,
+        interestRate: Double,
+        secondaryInterestRate: Double,
+        dueDayOfMonth: Int,
+        dailyFineAmount: Double,
+        lateFee: Double,
+        bankName: String
+    ) -> Unit
 ) {
     val strings = LocalAppStrings.current
     var name by remember(initialGroup) {
         mutableStateOf(initialGroup?.name ?: strings.defaultGroupName)
     }
     var monthlySaving by remember(initialGroup) {
-        mutableStateOf((initialGroup?.monthlySavingAmount ?: 500.0).let {
+        mutableStateOf((initialGroup?.monthlySavingAmount ?: 1000.0).let {
             if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
         })
     }
     var interestRate by remember(initialGroup) {
-        mutableStateOf((initialGroup?.interestRatePercent ?: 2.0).toString())
+        mutableStateOf((initialGroup?.interestRatePercent ?: 1.0).let {
+            if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+        })
     }
-    var lateFee by remember(initialGroup) {
-        mutableStateOf((initialGroup?.lateFeeAmount ?: 50.0).let {
+    var secondaryInterestRate by remember(initialGroup) {
+        mutableStateOf((initialGroup?.secondaryInterestRatePercent ?: 2.0).let {
+            if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+        })
+    }
+    var dueDay by remember(initialGroup) {
+        mutableStateOf((initialGroup?.dueDayOfMonth ?: 3).toString())
+    }
+    var dailyFine by remember(initialGroup) {
+        mutableStateOf((initialGroup?.dailyFineAmount ?: 5.0).let {
             if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
         })
     }
@@ -124,39 +143,62 @@ fun GroupFormDialog(
                         .testTag("group_name_input")
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = monthlySaving,
-                        onValueChange = { monthlySaving = it },
-                        label = { Text(strings.monthlySavingDefault) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("group_monthly_saving_input")
-                    )
-                    OutlinedTextField(
-                        value = lateFee,
-                        onValueChange = { lateFee = it },
-                        label = { Text(strings.lateFeeDefault) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("group_late_fee_input")
-                    )
-                }
-
                 OutlinedTextField(
-                    value = interestRate,
-                    onValueChange = { interestRate = it },
-                    label = { Text(strings.interestRateDefault) },
+                    value = monthlySaving,
+                    onValueChange = { monthlySaving = it },
+                    label = { Text(strings.monthlySavingDefault) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("group_interest_rate_input")
+                        .testTag("group_monthly_saving_input")
                 )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = interestRate,
+                        onValueChange = { interestRate = it },
+                        label = { Text(strings.interestRateDefault) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("group_interest_rate_input")
+                    )
+                    OutlinedTextField(
+                        value = secondaryInterestRate,
+                        onValueChange = { secondaryInterestRate = it },
+                        label = { Text(strings.secondaryInterestRateDefault) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("group_secondary_interest_rate_input")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = dueDay,
+                        onValueChange = { dueDay = it },
+                        label = { Text(strings.dueDayOfMonthLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("group_due_day_input")
+                    )
+                    OutlinedTextField(
+                        value = dailyFine,
+                        onValueChange = { dailyFine = it },
+                        label = { Text(strings.dailyFineLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("group_daily_fine_input")
+                    )
+                }
 
                 OutlinedTextField(
                     value = bankName,
@@ -175,11 +217,15 @@ fun GroupFormDialog(
                     if (name.isBlank()) {
                         showError = true
                     } else {
+                        val parsedDailyFine = dailyFine.toDoubleOrNull() ?: 5.0
                         onSave(
                             name,
                             monthlySaving.toDoubleOrNull() ?: 0.0,
-                            interestRate.toDoubleOrNull() ?: 0.0,
-                            lateFee.toDoubleOrNull() ?: 0.0,
+                            interestRate.toDoubleOrNull() ?: 1.0,
+                            secondaryInterestRate.toDoubleOrNull() ?: 2.0,
+                            (dueDay.toIntOrNull() ?: 3).coerceIn(1, 28),
+                            parsedDailyFine,
+                            initialGroup?.lateFeeAmount ?: parsedDailyFine,
                             bankName
                         )
                     }

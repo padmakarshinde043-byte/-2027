@@ -89,20 +89,34 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bachatgat.app.R
 import com.bachatgat.app.data.local.TransactionEntity
+import com.bachatgat.app.data.model.DashboardDetailPage
+import com.bachatgat.app.data.model.DashboardMode
 import com.bachatgat.app.data.model.MemberFinancials
 import com.bachatgat.app.data.model.OfficerRole
+import com.bachatgat.app.data.model.PendingEmiRow
+import com.bachatgat.app.data.model.PendingSavingRow
 import com.bachatgat.app.ui.components.BrandTopHeader
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
+import com.bachatgat.app.ui.screens.AddNoticeDialog
+import com.bachatgat.app.ui.screens.AllActiveLoansScreen
 import com.bachatgat.app.ui.screens.ChangePasswordDialog
+import com.bachatgat.app.ui.screens.CollectEmiDialog
+import com.bachatgat.app.ui.screens.CollectSavingDialog
 import com.bachatgat.app.ui.screens.ConfirmDeleteDialog
+import com.bachatgat.app.ui.screens.DisburseLoanDialog
 import com.bachatgat.app.ui.screens.GroupFormDialog
+import com.bachatgat.app.ui.screens.GroupRulesNoticesScreen
 import com.bachatgat.app.ui.screens.GroupsToolsScreen
+import com.bachatgat.app.ui.screens.LoanRequestRiskScreen
 import com.bachatgat.app.ui.screens.MemberFormDialog
+import com.bachatgat.app.ui.screens.MemberLoanDetailScreen
 import com.bachatgat.app.ui.screens.MemberPassbookSheet
 import com.bachatgat.app.ui.screens.MembersScreen
 import com.bachatgat.app.ui.screens.OfficerAccountDialog
 import com.bachatgat.app.ui.screens.OfficerAuthDialog
+import com.bachatgat.app.ui.screens.PendingEmiScreen
+import com.bachatgat.app.ui.screens.PendingSavingsScreen
 import com.bachatgat.app.ui.screens.SummaryScreen
 import com.bachatgat.app.ui.screens.TransactionFormDialog
 import com.bachatgat.app.ui.screens.TransactionsScreen
@@ -118,6 +132,7 @@ import com.bachatgat.app.ui.theme.SoftGoldChampagne
 import com.bachatgat.app.ui.theme.WarmGoldAccent
 import com.bachatgat.app.ui.theme.WarmWhiteGoldenBg
 import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
+import com.bachatgat.app.ui.viewmodel.OfficerAuthResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -143,6 +158,9 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
 
     var showLaunchSplash by remember { mutableStateOf(true) }
     var currentTab by remember { mutableStateOf(MainTab.SUMMARY) }
+    var dashboardMode by remember { mutableStateOf(DashboardMode.VIEW_INFO) }
+    var activeDetailPage by remember { mutableStateOf<DashboardDetailPage?>(null) }
+    var pendingEnterModeAfterLogin by remember { mutableStateOf(false) }
 
     // Modal states
     var showOfficerAuthDialog by remember { mutableStateOf(false) }
@@ -162,9 +180,25 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
     var preselectedMemberId by remember { mutableStateOf<String?>(null) }
     var deletingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    fun openOfficerAuth(role: OfficerRole = OfficerRole.PRESIDENT) {
+    // Specialized Dialogs
+    var showDisburseLoanDialog by remember { mutableStateOf(false) }
+    var showCollectSavingDialog by remember { mutableStateOf(false) }
+    var preselectedPendingSaving by remember { mutableStateOf<PendingSavingRow?>(null) }
+    var showCollectEmiDialog by remember { mutableStateOf(false) }
+    var preselectedPendingEmi by remember { mutableStateOf<PendingEmiRow?>(null) }
+    var showAddNoticeDialog by remember { mutableStateOf(false) }
+
+    fun openOfficerAuth(role: OfficerRole = OfficerRole.PRESIDENT, switchToEnterMode: Boolean = false) {
         authDialogInitialRole = role
+        pendingEnterModeAfterLogin = switchToEnterMode
         showOfficerAuthDialog = true
+    }
+
+    // Reset to View Info mode automatically if officer logs out
+    LaunchedEffect(uiState.canEdit) {
+        if (!uiState.canEdit && dashboardMode == DashboardMode.ENTER_DATA) {
+            dashboardMode = DashboardMode.VIEW_INFO
+        }
     }
 
     // File launchers (SAF - zero storage permissions required)
@@ -198,7 +232,7 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
         }
     }
 
-    BackHandler(enabled = currentTab != MainTab.SUMMARY) {
+    BackHandler(enabled = activeDetailPage == null && currentTab != MainTab.SUMMARY) {
         currentTab = MainTab.SUMMARY
     }
 
@@ -263,7 +297,10 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                     val selected = currentTab == tab
                                     NavigationRailItem(
                                         selected = selected,
-                                        onClick = { currentTab = tab },
+                                        onClick = {
+                                            activeDetailPage = null
+                                            currentTab = tab
+                                        },
                                         icon = {
                                             Icon(
                                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -292,7 +329,10 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                             val selected = currentTab == tab
                                             NavigationBarItem(
                                                 selected = selected,
-                                                onClick = { currentTab = tab },
+                                                onClick = {
+                                                    activeDetailPage = null
+                                                    currentTab = tab
+                                                },
                                                 icon = {
                                                     Icon(
                                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -319,7 +359,7 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                 }
                             },
                             floatingActionButton = {
-                                if (uiState.canEdit && (currentTab == MainTab.SUMMARY || currentTab == MainTab.TRANSACTIONS)) {
+                                if (uiState.canEdit && activeDetailPage == null && currentTab == MainTab.TRANSACTIONS) {
                                     ExtendedFloatingActionButton(
                                         onClick = {
                                             editingTransaction = null
@@ -364,27 +404,133 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                         }
                                     )
 
-                                    when (currentTab) {
-                                        MainTab.SUMMARY -> SummaryScreen(
+                                    when {
+                                        currentTab == MainTab.SUMMARY && activeDetailPage != null -> {
+                                            when (activeDetailPage!!) {
+                                                DashboardDetailPage.PENDING_SAVINGS -> PendingSavingsScreen(
+                                                    uiState = uiState,
+                                                    onPreviousMonth = viewModel::selectPreviousMonth,
+                                                    onNextMonth = viewModel::selectNextMonth,
+                                                    onQuickCollectPendingSaving = { row ->
+                                                        if (uiState.canEdit) {
+                                                            preselectedPendingSaving = row
+                                                            showCollectSavingDialog = true
+                                                        } else {
+                                                            openOfficerAuth(OfficerRole.PRESIDENT)
+                                                        }
+                                                    },
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.PENDING_EMI -> PendingEmiScreen(
+                                                    uiState = uiState,
+                                                    onPreviousMonth = viewModel::selectPreviousMonth,
+                                                    onNextMonth = viewModel::selectNextMonth,
+                                                    onQuickCollectPendingEmi = { row ->
+                                                        if (uiState.canEdit) {
+                                                            preselectedPendingEmi = row
+                                                            showCollectEmiDialog = true
+                                                        } else {
+                                                            openOfficerAuth(OfficerRole.PRESIDENT)
+                                                        }
+                                                    },
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.ALL_ACTIVE_LOANS -> AllActiveLoansScreen(
+                                                    uiState = uiState,
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.MEMBER_LOANS -> {
+                                                    val memberId = uiState.selectedMemberForLoanViewId.orEmpty()
+                                                    val history = remember(memberId, uiState.allGroupTransactions, uiState.loanAccounts) {
+                                                        if (memberId.isNotBlank()) viewModel.buildMemberLoanHistory(memberId) else emptyList()
+                                                    }
+                                                    MemberLoanDetailScreen(
+                                                        uiState = uiState,
+                                                        memberLoanHistory = history,
+                                                        onSelectMember = viewModel::selectMemberForLoanInspection,
+                                                        onPreviousMonth = viewModel::selectPreviousMonth,
+                                                        onNextMonth = viewModel::selectNextMonth,
+                                                        onBack = { activeDetailPage = null }
+                                                    )
+                                                }
+
+                                                DashboardDetailPage.LOAN_REQUEST_RISK -> LoanRequestRiskScreen(
+                                                    uiState = uiState,
+                                                    onSubmitLoanRequest = viewModel::submitLoanRequest,
+                                                    onApproveRequest = viewModel::approveLoanRequest,
+                                                    onRejectRequest = viewModel::rejectLoanRequest,
+                                                    onOfficerLoginClick = { openOfficerAuth(OfficerRole.PRESIDENT) },
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.GROUP_RULES_NOTICES -> GroupRulesNoticesScreen(
+                                                    uiState = uiState,
+                                                    onEditGroupSettings = {
+                                                        if (uiState.canEdit) {
+                                                            showGroupSettingsDialog = true
+                                                        } else {
+                                                            openOfficerAuth(OfficerRole.PRESIDENT)
+                                                        }
+                                                    },
+                                                    onAddNoticeClick = {
+                                                        if (uiState.canEdit) {
+                                                            showAddNoticeDialog = true
+                                                        } else {
+                                                            openOfficerAuth(OfficerRole.PRESIDENT)
+                                                        }
+                                                    },
+                                                    onDeleteNotice = viewModel::deleteGroupNotice,
+                                                    onBack = { activeDetailPage = null }
+                                                )
+                                            }
+                                        }
+
+                                        currentTab == MainTab.SUMMARY -> SummaryScreen(
                                             uiState = uiState,
-                                            onSelectPeriod = viewModel::selectPeriod,
-                                            onTransactionClick = { tx ->
-                                                if (uiState.canEdit) {
-                                                    editingTransaction = tx
-                                                    preselectedMemberId = tx.memberId
-                                                    showTransactionDialog = true
+                                            dashboardMode = dashboardMode,
+                                            onSelectDashboardMode = { targetMode ->
+                                                if (targetMode == DashboardMode.ENTER_DATA && !uiState.canEdit) {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT, switchToEnterMode = true)
+                                                } else {
+                                                    dashboardMode = targetMode
                                                 }
                                             },
-                                            onViewAllTransactions = { currentTab = MainTab.TRANSACTIONS },
+                                            onPreviousMonth = viewModel::selectPreviousMonth,
+                                            onNextMonth = viewModel::selectNextMonth,
+                                            onOpenDetailPage = { page -> activeDetailPage = page },
+                                            onOpenLedgerFiltered = { category ->
+                                                viewModel.selectCategoryFilter(category)
+                                                currentTab = MainTab.TRANSACTIONS
+                                            },
+                                            onOpenMembersTab = { currentTab = MainTab.MEMBERS },
                                             onExportPdf = {
                                                 exportPdfLauncher.launch("${suggestedFileBase()}_report.pdf")
                                             },
-                                            onExportExcel = {
-                                                exportExcelLauncher.launch("${suggestedFileBase()}_report.xls")
-                                            }
+                                            onQuickCollectSaving = {
+                                                preselectedPendingSaving = uiState.monthlyDashboard.pendingSavings.firstOrNull()
+                                                showCollectSavingDialog = true
+                                            },
+                                            onQuickDisburseLoan = { showDisburseLoanDialog = true },
+                                            onQuickCollectEmi = {
+                                                preselectedPendingEmi = uiState.monthlyDashboard.pendingEmis.firstOrNull()
+                                                showCollectEmiDialog = true
+                                            },
+                                            onQuickOtherTransaction = {
+                                                editingTransaction = null
+                                                preselectedMemberId = null
+                                                showTransactionDialog = true
+                                            },
+                                            onQuickAddMember = {
+                                                editingMember = null
+                                                showMemberDialog = true
+                                            },
+                                            onQuickAddNotice = { showAddNoticeDialog = true }
                                         )
 
-                                        MainTab.TRANSACTIONS -> TransactionsScreen(
+                                        currentTab == MainTab.TRANSACTIONS -> TransactionsScreen(
                                             uiState = uiState,
                                             onSelectPeriod = viewModel::selectPeriod,
                                             onSelectCategory = viewModel::selectCategoryFilter,
@@ -403,7 +549,7 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                             }
                                         )
 
-                                        MainTab.MEMBERS -> MembersScreen(
+                                        currentTab == MainTab.MEMBERS -> MembersScreen(
                                             uiState = uiState,
                                             onAddMemberClick = {
                                                 if (uiState.canEdit) {
@@ -436,7 +582,7 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                             }
                                         )
 
-                                        MainTab.TOOLS -> GroupsToolsScreen(
+                                        currentTab == MainTab.TOOLS -> GroupsToolsScreen(
                                             activeGroup = activeGroup,
                                             loggedInOfficer = uiState.loggedInOfficer,
                                             hasPresidentPassword = uiState.hasPresidentPassword,
@@ -489,9 +635,26 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                         initialRole = authDialogInitialRole,
                         hasPresidentPassword = uiState.hasPresidentPassword,
                         hasSecretaryPassword = uiState.hasSecretaryPassword,
-                        onSetupPassword = viewModel::setupOfficerPassword,
-                        onLogin = viewModel::loginOfficer,
-                        onDismiss = { showOfficerAuthDialog = false }
+                        onSetupPassword = { role, pwd, confirm ->
+                            val result = viewModel.setupOfficerPassword(role, pwd, confirm)
+                            if (result is OfficerAuthResult.Success && pendingEnterModeAfterLogin) {
+                                dashboardMode = DashboardMode.ENTER_DATA
+                                pendingEnterModeAfterLogin = false
+                            }
+                            result
+                        },
+                        onLogin = { role, pwd ->
+                            val result = viewModel.loginOfficer(role, pwd)
+                            if (result is OfficerAuthResult.Success && pendingEnterModeAfterLogin) {
+                                dashboardMode = DashboardMode.ENTER_DATA
+                                pendingEnterModeAfterLogin = false
+                            }
+                            result
+                        },
+                        onDismiss = {
+                            pendingEnterModeAfterLogin = false
+                            showOfficerAuthDialog = false
+                        }
                     )
                 }
 
@@ -518,15 +681,88 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                     GroupFormDialog(
                         initialGroup = activeGroup,
                         onDismiss = { showGroupSettingsDialog = false },
-                        onSave = { name, monthlySaving, interestRate, lateFee, bankName ->
+                        onSave = { name, monthlySaving, interestRate, secondaryInterestRate, dueDay, dailyFine, lateFee, bankName ->
                             viewModel.updateGroupSettings(
                                 name = name,
                                 monthlySaving = monthlySaving,
                                 interestRate = interestRate,
+                                secondaryInterestRate = secondaryInterestRate,
+                                dueDayOfMonth = dueDay,
+                                dailyFineAmount = dailyFine,
                                 lateFee = lateFee,
                                 bankName = bankName
                             )
                             showGroupSettingsDialog = false
+                        }
+                    )
+                }
+
+                if (showDisburseLoanDialog) {
+                    DisburseLoanDialog(
+                        activeGroup = activeGroup,
+                        members = uiState.members,
+                        onDismiss = { showDisburseLoanDialog = false },
+                        onConfirm = { memberId, amount, rate, dateMillis, note ->
+                            viewModel.disburseNewLoan(memberId, amount, rate, dateMillis, note)
+                            showDisburseLoanDialog = false
+                        }
+                    )
+                }
+
+                if (showCollectSavingDialog) {
+                    CollectSavingDialog(
+                        activeGroup = activeGroup,
+                        members = uiState.members,
+                        monthLabel = uiState.monthlyDashboard.marathiMonthYearLabel,
+                        preselectedRow = preselectedPendingSaving,
+                        onDismiss = {
+                            showCollectSavingDialog = false
+                            preselectedPendingSaving = null
+                        },
+                        onConfirm = { memberId, savingAmt, fineAmt, note ->
+                            viewModel.recordMonthlySaving(
+                                memberId = memberId,
+                                savingAmount = savingAmt,
+                                fineAmount = fineAmt,
+                                billingYearMonth = uiState.monthlyDashboard.yearMonthKey,
+                                note = note
+                            )
+                            showCollectSavingDialog = false
+                            preselectedPendingSaving = null
+                        }
+                    )
+                }
+
+                if (showCollectEmiDialog) {
+                    CollectEmiDialog(
+                        activeLoans = uiState.monthlyDashboard.allActiveLoans,
+                        monthLabel = uiState.monthlyDashboard.marathiMonthYearLabel,
+                        preselectedRow = preselectedPendingEmi,
+                        onDismiss = {
+                            showCollectEmiDialog = false
+                            preselectedPendingEmi = null
+                        },
+                        onConfirm = { loanId, principal, interest, fine, note ->
+                            viewModel.recordLoanEmiPayment(
+                                loanId = loanId,
+                                principalPaid = principal,
+                                interestPaid = interest,
+                                finePaid = fine,
+                                billingYearMonth = uiState.monthlyDashboard.yearMonthKey,
+                                note = note
+                            )
+                            showCollectEmiDialog = false
+                            preselectedPendingEmi = null
+                        }
+                    )
+                }
+
+                if (showAddNoticeDialog) {
+                    AddNoticeDialog(
+                        onDismiss = { showAddNoticeDialog = false },
+                        onSave = { title, content ->
+                            viewModel.saveGroupNotice(title, content)
+                            showAddNoticeDialog = false
                         }
                     )
                 }

@@ -47,6 +47,26 @@ enum class OfficerRole {
     SECRETARY
 }
 
+enum class DashboardMode {
+    VIEW_INFO,
+    ENTER_DATA
+}
+
+enum class DashboardDetailPage {
+    PENDING_SAVINGS,
+    PENDING_EMI,
+    ALL_ACTIVE_LOANS,
+    MEMBER_LOANS,
+    LOAN_REQUEST_RISK,
+    GROUP_RULES_NOTICES
+}
+
+enum class LoanRiskLevel {
+    NONE,
+    MODERATE,
+    HIGH
+}
+
 data class PeriodSummary(
     val totalSavings: Double = 0.0,
     val totalLoansDisbursed: Double = 0.0,
@@ -99,3 +119,107 @@ data class MemberFinancials(
     val activeLoanBalance: Double
         get() = (totalLoanTaken - totalLoanRepaid).coerceAtLeast(0.0)
 }
+
+data class ActiveLoanItem(
+    val loanId: String,
+    val memberId: String,
+    val memberName: String,
+    val originalPrincipal: Double,
+    val remainingPrincipal: Double,
+    val interestRatePercent: Double,
+    val expectedMonthlyInterest: Double,
+    val disbursedAtMillis: Long,
+    val dueDateLabel: String
+)
+
+data class PendingSavingRow(
+    val memberId: String,
+    val memberName: String,
+    val expectedAmount: Double,
+    val calculatedFine: Double,
+    val daysLate: Int
+)
+
+data class PaidSavingRow(
+    val memberId: String,
+    val memberName: String,
+    val amountPaid: Double,
+    val finePaid: Double,
+    val dateMillis: Long
+)
+
+data class PendingEmiRow(
+    val loanId: String,
+    val memberId: String,
+    val memberName: String,
+    val remainingLoan: Double,
+    val interestRatePercent: Double,
+    val expectedInterest: Double,
+    val calculatedFine: Double,
+    val daysLate: Int
+)
+
+data class PaidEmiRow(
+    val loanId: String?,
+    val memberId: String,
+    val memberName: String,
+    val principalPaid: Double,
+    val interestPaid: Double,
+    val finePaid: Double,
+    val interestRatePercent: Double,
+    val dateMillis: Long
+)
+
+data class MemberLoanHistoryRow(
+    val id: String,
+    val monthLabel: String,
+    val loanAmountRef: Double,
+    val principalPaid: Double,
+    val interestRatePercent: Double,
+    val interestPaid: Double,
+    val finePaid: Double,
+    val dateMillis: Long
+)
+
+data class MemberLoanRiskRow(
+    val memberId: String,
+    val memberName: String,
+    val totalActiveLoan: Double,
+    val riskPercent: Double,
+    val riskLevel: LoanRiskLevel
+)
+
+data class PendingLoanRequestItem(
+    val requestId: String,
+    val memberId: String,
+    val memberName: String,
+    val requestedAmount: Double,
+    val interestRatePercent: Double,
+    val requestedAtMillis: Long,
+    val note: String
+)
+
+data class MonthlyDashboardSnapshot(
+    val year: Int = 2026,
+    val monthIndex: Int = 0, // 0..11
+    val yearMonthKey: String = "",
+    val marathiMonthYearLabel: String = "",
+    val totalGroupCorpus: Double = 0.0,
+    val perMemberShare: Double = 0.0,
+    val availableBalance: Double = 0.0,
+    val totalActiveLoansAmount: Double = 0.0,
+    val activeLoansCount: Int = 0,
+    val monthlyDisbursedAmount: Double = 0.0,
+    val monthlyDisbursedCount: Int = 0,
+    val monthlyExpenseAmount: Double = 0.0,
+    val monthlyExpenseCount: Int = 0,
+    val monthlyIncomeAmount: Double = 0.0,
+    val monthlyIncomeCount: Int = 0,
+    val pendingSavings: List<PendingSavingRow> = emptyList(),
+    val paidSavings: List<PaidSavingRow> = emptyList(),
+    val pendingEmis: List<PendingEmiRow> = emptyList(),
+    val paidEmis: List<PaidEmiRow> = emptyList(),
+    val allActiveLoans: List<ActiveLoanItem> = emptyList(),
+    val pendingLoanRequests: List<PendingLoanRequestItem> = emptyList(),
+    val riskRows: List<MemberLoanRiskRow> = emptyList()
+)

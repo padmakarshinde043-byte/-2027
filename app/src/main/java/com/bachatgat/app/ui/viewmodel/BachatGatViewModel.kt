@@ -8,13 +8,26 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.bachatgat.app.R
 import com.bachatgat.app.data.export.ReportGenerator
+import com.bachatgat.app.data.local.GroupNoticeEntity
+import com.bachatgat.app.data.local.LoanAccountEntity
+import com.bachatgat.app.data.local.LoanRequestEntity
 import com.bachatgat.app.data.local.MemberEntity
 import com.bachatgat.app.data.local.SavingGroupEntity
 import com.bachatgat.app.data.local.TransactionEntity
+import com.bachatgat.app.data.model.ActiveLoanItem
 import com.bachatgat.app.data.model.AppLanguage
+import com.bachatgat.app.data.model.LoanRiskLevel
 import com.bachatgat.app.data.model.MemberFinancials
+import com.bachatgat.app.data.model.MemberLoanHistoryRow
+import com.bachatgat.app.data.model.MemberLoanRiskRow
 import com.bachatgat.app.data.model.MemberRole
+import com.bachatgat.app.data.model.MonthlyDashboardSnapshot
 import com.bachatgat.app.data.model.OfficerRole
+import com.bachatgat.app.data.model.PaidEmiRow
+import com.bachatgat.app.data.model.PaidSavingRow
+import com.bachatgat.app.data.model.PendingEmiRow
+import com.bachatgat.app.data.model.PendingLoanRequestItem
+import com.bachatgat.app.data.model.PendingSavingRow
 import com.bachatgat.app.data.model.PeriodFilter
 import com.bachatgat.app.data.model.PeriodSummary
 import com.bachatgat.app.data.model.TransactionType
@@ -41,7 +54,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 data class BachatGatUiState(
     val isLoading: Boolean = true,
@@ -51,6 +66,11 @@ data class BachatGatUiState(
     val allGroupTransactions: List<TransactionEntity> = emptyList(),
     val periodTransactions: List<TransactionEntity> = emptyList(),
     val filteredTransactions: List<TransactionEntity> = emptyList(),
+    val loanAccounts: List<LoanAccountEntity> = emptyList(),
+    val loanRequests: List<LoanRequestEntity> = emptyList(),
+    val groupNotices: List<GroupNoticeEntity> = emptyList(),
+    val monthlyDashboard: MonthlyDashboardSnapshot = MonthlyDashboardSnapshot(),
+    val selectedMemberForLoanViewId: String? = null,
     val periodSummary: PeriodSummary = PeriodSummary(),
     val overallSummary: PeriodSummary = PeriodSummary(),
     val selectedPeriod: PeriodFilter = PeriodFilter.THIS_MONTH,
@@ -81,6 +101,11 @@ class BachatGatViewModel(
     private val preferences: UserPreferencesRepository
 ) : ViewModel() {
 
+    private val initialCal = Calendar.getInstance()
+    private val _selectedYearMonth = MutableStateFlow(
+        initialCal.get(Calendar.YEAR) to initialCal.get(Calendar.MONTH)
+    )
+    private val _selectedMemberForLoanView = MutableStateFlow<String?>(null)
     private val _selectedPeriod = MutableStateFlow(PeriodFilter.THIS_MONTH)
     private val _selectedCategory = MutableStateFlow<TransactionType?>(null)
     private val _searchQuery = MutableStateFlow("")
@@ -89,7 +114,7 @@ class BachatGatViewModel(
     private var consecutiveFailedAttempts = 0
     private var lockoutUntilMillis = 0L
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     init {
@@ -99,9 +124,12 @@ class BachatGatViewModel(
                 val defaultGroup = SavingGroupEntity(
                     id = SINGLE_GROUP_ID,
                     name = MarathiBankingStrings.defaultGroupName,
-                    monthlySavingAmount = 500.0,
-                    interestRatePercent = 2.0,
+                    monthlySavingAmount = 1000.0,
+                    interestRatePercent = 1.0,
+                    secondaryInterestRatePercent = 2.0,
                     lateFeeAmount = 50.0,
+                    dueDayOfMonth = 3,
+                    dailyFineAmount = 5.0,
                     bankName = ""
                 )
                 repository.saveGroup(defaultGroup)
@@ -122,29 +150,58 @@ class BachatGatViewModel(
         if (group == null) flowOf(emptyList()) else repository.observeTransactions(group.id)
     }
 
-    private val authStateFlow = combine(
+    private val loanAccountsFlow = activeGroupFlow.flatMapLatest { group ->
+        if (group == null) flowOf(emptyList()) else repository.observeLoanAccounts(group.id)
+    }
+
+    private val loanRequestsFlow = activeGroupFlow.flatMapLatest { group ->
+        if (group == null) flowOf(emptyList()) else repository.observeLoanRequests(group.id)
+    }
+
+    private val noticesFlow = activeGroupFlow.flatMapLatest { group ->
+        if (group == null) flowOf(emptyList()) else repository.observeGroupNotices(group.id)
+    }
+
+    private val groupLedgerDataFlow = combine(
+        activeGroupFlow,
+        membersFlow,
+        transactionsFlow,
+        loanAccountsFlow,
+        loanRequestsFlow
+    ) { group, members, txs, loans, requests ->
+        GroupLedgerData(group, members, txs, loans, requests)
+    }
+
+    private val authAndNoticesFlow = combine(
         _loggedInOfficer,
         preferences.hasPresidentPassword,
-        preferences.hasSecretaryPassword
-    ) { officer, hasPres, hasSec ->
-        OfficerAuthSnapshot(officer, hasPres, hasSec)
+        preferences.hasSecretaryPassword,
+        noticesFlow
+    ) { officer, hasPres, hasSec, notices ->
+        AuthAndNoticesSnapshot(officer, hasPres, hasSec, notices)
     }
 
     private val filtersFlow = combine(
         _selectedPeriod,
         _selectedCategory,
-        _searchQuery
-    ) { period, category, query ->
-        FilterParams(period, category, query)
+        _searchQuery,
+        _selectedYearMonth,
+        _selectedMemberForLoanView
+    ) { period, category, query, ym, selectedMemberId ->
+        FilterParams(period, category, query, ym.first, ym.second, selectedMemberId)
     }
 
     val uiState: StateFlow<BachatGatUiState> = combine(
-        activeGroupFlow,
-        membersFlow,
-        transactionsFlow,
+        groupLedgerDataFlow,
         filtersFlow,
-        authStateFlow
-    ) { activeGroup, members, allTx, filters, auth ->
+        authAndNoticesFlow
+    ) { ledger, filters, authAndNotices ->
+        val activeGroup = ledger.group
+        val members = ledger.members
+        val allTx = ledger.transactions
+        val loanAccounts = ledger.loanAccounts
+        val loanRequests = ledger.loanRequests
+
         val memberMap = members.associateBy { it.id }
         val periodStart = periodStartMillis(filters.period)
         val periodTx = if (periodStart == null) {
@@ -198,6 +255,32 @@ class BachatGatViewModel(
             )
         }
 
+        val overallSummary = computeSummary(allTx)
+        val monthlySnapshot = if (activeGroup != null) {
+            computeMonthlyDashboardSnapshot(
+                group = activeGroup,
+                members = members,
+                memberFinancials = memberFinancials,
+                allTx = allTx,
+                loanAccounts = loanAccounts,
+                loanRequests = loanRequests,
+                overallSummary = overallSummary,
+                year = filters.year,
+                monthIndex = filters.monthIndex
+            )
+        } else {
+            MonthlyDashboardSnapshot(
+                year = filters.year,
+                monthIndex = filters.monthIndex,
+                yearMonthKey = formatYearMonthKey(filters.year, filters.monthIndex),
+                marathiMonthYearLabel = formatMarathiMonthYear(filters.year, filters.monthIndex)
+            )
+        }
+
+        val resolvedSelectedMemberId = filters.selectedMemberForLoanViewId
+            ?.takeIf { id -> members.any { it.id == id } }
+            ?: members.firstOrNull()?.id
+
         BachatGatUiState(
             isLoading = activeGroup == null,
             activeGroup = activeGroup,
@@ -206,21 +289,94 @@ class BachatGatViewModel(
             allGroupTransactions = allTx,
             periodTransactions = periodTx,
             filteredTransactions = filteredTx,
+            loanAccounts = loanAccounts,
+            loanRequests = loanRequests,
+            groupNotices = authAndNotices.notices,
+            monthlyDashboard = monthlySnapshot,
+            selectedMemberForLoanViewId = resolvedSelectedMemberId,
             periodSummary = computeSummary(periodTx),
-            overallSummary = computeSummary(allTx),
+            overallSummary = overallSummary,
             selectedPeriod = filters.period,
             selectedCategoryFilter = filters.category,
             searchQuery = filters.query,
             language = AppLanguage.MARATHI,
-            loggedInOfficer = auth.loggedInOfficer,
-            hasPresidentPassword = auth.hasPresidentPassword,
-            hasSecretaryPassword = auth.hasSecretaryPassword
+            loggedInOfficer = authAndNotices.loggedInOfficer,
+            hasPresidentPassword = authAndNotices.hasPresidentPassword,
+            hasSecretaryPassword = authAndNotices.hasSecretaryPassword
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = BachatGatUiState()
     )
+
+    // --- Month Navigation & Inspection ---
+
+    fun selectPreviousMonth() {
+        val (y, m) = _selectedYearMonth.value
+        _selectedYearMonth.value = if (m == 0) (y - 1) to 11 else y to (m - 1)
+    }
+
+    fun selectNextMonth() {
+        val (y, m) = _selectedYearMonth.value
+        _selectedYearMonth.value = if (m == 11) (y + 1) to 0 else y to (m + 1)
+    }
+
+    fun selectMemberForLoanInspection(memberId: String) {
+        _selectedMemberForLoanView.value = memberId
+    }
+
+    fun buildMemberLoanHistory(memberId: String): List<MemberLoanHistoryRow> {
+        val state = uiState.value
+        val loanById = state.loanAccounts.associateBy { it.id }
+        val relevant = state.allGroupTransactions.filter { tx ->
+            tx.memberId == memberId && when (parseTransactionType(tx.type)) {
+                TransactionType.LOAN_REPAYMENT,
+                TransactionType.LOAN_INTEREST,
+                TransactionType.LATE_FEE -> tx.loanId != null || parseTransactionType(tx.type) != TransactionType.LATE_FEE
+                else -> false
+            }
+        }
+        val grouped = relevant.groupBy { tx ->
+            val ym = tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)
+            val lid = tx.loanId ?: "general"
+            "$ym|$lid"
+        }
+
+        return grouped.entries.map { (key, txs) ->
+            val ym = key.substringBefore("|")
+            val lid = key.substringAfter("|")
+            val loan = loanById[lid]
+            var principalPaid = 0.0
+            var interestPaid = 0.0
+            var finePaid = 0.0
+            var latestDate = 0L
+            var rate = loan?.interestRatePercent ?: state.activeGroup?.interestRatePercent ?: 1.0
+            txs.forEach { tx ->
+                if (tx.dateMillis > latestDate) latestDate = tx.dateMillis
+                tx.interestRatePercent?.let { rate = it }
+                when (parseTransactionType(tx.type)) {
+                    TransactionType.LOAN_REPAYMENT -> principalPaid += tx.amount
+                    TransactionType.LOAN_INTEREST -> interestPaid += tx.amount
+                    TransactionType.LATE_FEE -> finePaid += tx.amount
+                    else -> Unit
+                }
+            }
+            val loanAmountRef = loan?.principalAmount
+                ?: state.memberFinancials.firstOrNull { it.memberId == memberId }?.totalLoanTaken
+                ?: 0.0
+            MemberLoanHistoryRow(
+                id = key,
+                monthLabel = formatMarathiMonthYearFromKey(ym),
+                loanAmountRef = loanAmountRef,
+                principalPaid = principalPaid,
+                interestRatePercent = rate,
+                interestPaid = interestPaid,
+                finePaid = finePaid,
+                dateMillis = latestDate
+            )
+        }.sortedByDescending { it.dateMillis }.take(10)
+    }
 
     // --- Officer Authentication (President / Secretary) ---
 
@@ -345,7 +501,7 @@ class BachatGatViewModel(
     }
 
     private fun requireOfficerAuthorized(): Boolean {
-        if (uiState.value.canEdit) return true
+        if (_loggedInOfficer.value != null) return true
         viewModelScope.launch {
             _messages.emit(MarathiBankingStrings.officerLoginRequiredMessage)
         }
@@ -366,12 +522,301 @@ class BachatGatViewModel(
         _searchQuery.value = query
     }
 
+    // --- Open Member Action: Submit Loan Request (Approved only by President/Secretary) ---
+
+    fun submitLoanRequest(
+        memberId: String,
+        requestedAmount: Double,
+        interestRatePercent: Double,
+        note: String = ""
+    ) {
+        val state = uiState.value
+        val groupId = state.activeGroup?.id ?: return
+        if (state.members.none { it.id == memberId }) return
+        if (requestedAmount <= 0.0 || requestedAmount > 10_000_000.0) return
+        val safeRate = interestRatePercent.coerceIn(0.0, 25.0)
+        val safeNote = note.trim().take(120)
+        viewModelScope.launch {
+            repository.saveLoanRequest(
+                LoanRequestEntity(
+                    id = UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    memberId = memberId,
+                    requestedAmount = requestedAmount,
+                    interestRatePercent = safeRate,
+                    requestedAtMillis = System.currentTimeMillis(),
+                    status = LoanRequestEntity.STATUS_PENDING,
+                    note = safeNote
+                )
+            )
+            _messages.emit(MarathiBankingStrings.loanRequestSubmittedMsg)
+        }
+    }
+
     // --- Protected Data Mutations (President & Secretary Only) ---
+
+    fun approveLoanRequest(requestId: String) {
+        if (!requireOfficerAuthorized()) return
+        val state = uiState.value
+        val groupId = state.activeGroup?.id ?: return
+        val req = state.loanRequests.firstOrNull {
+            it.id == requestId && it.status == LoanRequestEntity.STATUS_PENDING
+        } ?: return
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val loanId = UUID.randomUUID().toString()
+            val ymKey = state.monthlyDashboard.yearMonthKey.ifBlank { yearMonthFromMillis(now) }
+            val loan = LoanAccountEntity(
+                id = loanId,
+                groupId = groupId,
+                memberId = req.memberId,
+                principalAmount = req.requestedAmount,
+                remainingPrincipal = req.requestedAmount,
+                interestRatePercent = req.interestRatePercent,
+                disbursedAtMillis = now,
+                status = LoanAccountEntity.STATUS_ACTIVE,
+                note = req.note
+            )
+            repository.saveLoanAccount(loan)
+            repository.saveTransaction(
+                TransactionEntity(
+                    id = UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    memberId = req.memberId,
+                    type = TransactionType.LOAN_DISBURSED.name,
+                    amount = req.requestedAmount,
+                    dateMillis = now,
+                    note = req.note.ifBlank { "${formatRate(req.interestRatePercent)} कर्जवाटप (मागणी मंजूर)" },
+                    loanId = loanId,
+                    interestRatePercent = req.interestRatePercent,
+                    billingYearMonth = ymKey
+                )
+            )
+            repository.saveLoanRequest(req.copy(status = LoanRequestEntity.STATUS_APPROVED))
+            _messages.emit(MarathiBankingStrings.loanRequestApprovedMsg)
+        }
+    }
+
+    fun rejectLoanRequest(requestId: String) {
+        if (!requireOfficerAuthorized()) return
+        viewModelScope.launch {
+            repository.deleteLoanRequest(requestId)
+            _messages.emit(MarathiBankingStrings.loanRequestRejectedMsg)
+        }
+    }
+
+    fun disburseNewLoan(
+        memberId: String,
+        amount: Double,
+        interestRatePercent: Double,
+        dateMillis: Long,
+        note: String
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val groupId = uiState.value.activeGroup?.id ?: return
+        if (amount <= 0.0) return
+        val safeRate = interestRatePercent.coerceIn(0.0, 25.0)
+        viewModelScope.launch {
+            val loanId = UUID.randomUUID().toString()
+            val ymKey = yearMonthFromMillis(dateMillis)
+            repository.saveLoanAccount(
+                LoanAccountEntity(
+                    id = loanId,
+                    groupId = groupId,
+                    memberId = memberId,
+                    principalAmount = amount,
+                    remainingPrincipal = amount,
+                    interestRatePercent = safeRate,
+                    disbursedAtMillis = dateMillis,
+                    status = LoanAccountEntity.STATUS_ACTIVE,
+                    note = note.trim().take(120)
+                )
+            )
+            repository.saveTransaction(
+                TransactionEntity(
+                    id = UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    memberId = memberId,
+                    type = TransactionType.LOAN_DISBURSED.name,
+                    amount = amount,
+                    dateMillis = dateMillis,
+                    note = note.trim().ifBlank { "${formatRate(safeRate)} कर्जवाटप" },
+                    loanId = loanId,
+                    interestRatePercent = safeRate,
+                    billingYearMonth = ymKey
+                )
+            )
+            _messages.emit(MarathiBankingStrings.loanDisbursedSuccessMsg)
+        }
+    }
+
+    fun recordMonthlySaving(
+        memberId: String,
+        savingAmount: Double,
+        fineAmount: Double,
+        dateMillis: Long = System.currentTimeMillis(),
+        billingYearMonth: String = uiState.value.monthlyDashboard.yearMonthKey,
+        note: String = ""
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val groupId = uiState.value.activeGroup?.id ?: return
+        if (savingAmount <= 0.0) return
+        viewModelScope.launch {
+            val ym = billingYearMonth.ifBlank { yearMonthFromMillis(dateMillis) }
+            repository.saveTransaction(
+                TransactionEntity(
+                    id = UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    memberId = memberId,
+                    type = TransactionType.MONTHLY_SAVING.name,
+                    amount = savingAmount,
+                    dateMillis = dateMillis,
+                    note = note.trim().ifBlank { "${formatMarathiMonthYearFromKey(ym)} बचत जमा" },
+                    billingYearMonth = ym
+                )
+            )
+            if (fineAmount > 0.0) {
+                repository.saveTransaction(
+                    TransactionEntity(
+                        id = UUID.randomUUID().toString(),
+                        groupId = groupId,
+                        memberId = memberId,
+                        type = TransactionType.LATE_FEE.name,
+                        amount = fineAmount,
+                        dateMillis = dateMillis,
+                        note = "${formatMarathiMonthYearFromKey(ym)} बचत विलंब दंड",
+                        billingYearMonth = ym
+                    )
+                )
+            }
+            _messages.emit(MarathiBankingStrings.savingRecordedSuccessMsg)
+        }
+    }
+
+    fun recordLoanEmiPayment(
+        loanId: String,
+        principalPaid: Double,
+        interestPaid: Double,
+        finePaid: Double,
+        dateMillis: Long = System.currentTimeMillis(),
+        billingYearMonth: String = uiState.value.monthlyDashboard.yearMonthKey,
+        note: String = ""
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val groupId = uiState.value.activeGroup?.id ?: return
+        val safePrincipal = principalPaid.coerceAtLeast(0.0)
+        val safeInterest = interestPaid.coerceAtLeast(0.0)
+        val safeFine = finePaid.coerceAtLeast(0.0)
+        if (safePrincipal + safeInterest + safeFine <= 0.0) return
+
+        viewModelScope.launch {
+            val loan = repository.getLoanAccountById(loanId) ?: return@launch
+            val ym = billingYearMonth.ifBlank { yearMonthFromMillis(dateMillis) }
+            val newRemaining = (loan.remainingPrincipal - safePrincipal).coerceAtLeast(0.0)
+            val newStatus = if (newRemaining <= 0.01) {
+                LoanAccountEntity.STATUS_CLOSED
+            } else {
+                LoanAccountEntity.STATUS_ACTIVE
+            }
+            repository.saveLoanAccount(
+                loan.copy(
+                    remainingPrincipal = if (newRemaining <= 0.01) 0.0 else newRemaining,
+                    status = newStatus
+                )
+            )
+
+            val rateLabel = formatRate(loan.interestRatePercent)
+            val monthLabel = formatMarathiMonthYearFromKey(ym)
+
+            if (safePrincipal > 0.0) {
+                repository.saveTransaction(
+                    TransactionEntity(
+                        id = UUID.randomUUID().toString(),
+                        groupId = groupId,
+                        memberId = loan.memberId,
+                        type = TransactionType.LOAN_REPAYMENT.name,
+                        amount = safePrincipal,
+                        dateMillis = dateMillis,
+                        note = note.trim().ifBlank { "$monthLabel कर्जहप्ता ($rateLabel)" },
+                        loanId = loan.id,
+                        interestRatePercent = loan.interestRatePercent,
+                        billingYearMonth = ym
+                    )
+                )
+            }
+            if (safeInterest > 0.0) {
+                repository.saveTransaction(
+                    TransactionEntity(
+                        id = UUID.randomUUID().toString(),
+                        groupId = groupId,
+                        memberId = loan.memberId,
+                        type = TransactionType.LOAN_INTEREST.name,
+                        amount = safeInterest,
+                        dateMillis = dateMillis,
+                        note = note.trim().ifBlank { "$monthLabel कर्ज व्याज ($rateLabel)" },
+                        loanId = loan.id,
+                        interestRatePercent = loan.interestRatePercent,
+                        billingYearMonth = ym
+                    )
+                )
+            }
+            if (safeFine > 0.0) {
+                repository.saveTransaction(
+                    TransactionEntity(
+                        id = UUID.randomUUID().toString(),
+                        groupId = groupId,
+                        memberId = loan.memberId,
+                        type = TransactionType.LATE_FEE.name,
+                        amount = safeFine,
+                        dateMillis = dateMillis,
+                        note = "$monthLabel कर्जहप्ता विलंब दंड",
+                        loanId = loan.id,
+                        interestRatePercent = loan.interestRatePercent,
+                        billingYearMonth = ym
+                    )
+                )
+            }
+            _messages.emit(MarathiBankingStrings.emiRecordedSuccessMsg)
+        }
+    }
+
+    fun saveGroupNotice(title: String, content: String) {
+        if (!requireOfficerAuthorized()) return
+        val groupId = uiState.value.activeGroup?.id ?: return
+        val trimmedTitle = title.trim().take(100)
+        val trimmedContent = content.trim().take(600)
+        if (trimmedTitle.isEmpty() || trimmedContent.isEmpty()) return
+        val roleLabel = _loggedInOfficer.value?.let { MarathiBankingStrings.officerRoleLabel(it) }.orEmpty()
+        viewModelScope.launch {
+            repository.saveGroupNotice(
+                GroupNoticeEntity(
+                    id = UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    title = trimmedTitle,
+                    content = trimmedContent,
+                    createdAtMillis = System.currentTimeMillis(),
+                    createdByRole = roleLabel
+                )
+            )
+            _messages.emit(MarathiBankingStrings.noticeSavedMsg)
+        }
+    }
+
+    fun deleteGroupNotice(noticeId: String) {
+        if (!requireOfficerAuthorized()) return
+        viewModelScope.launch {
+            repository.deleteGroupNotice(noticeId)
+        }
+    }
 
     fun updateGroupSettings(
         name: String,
         monthlySaving: Double,
         interestRate: Double,
+        secondaryInterestRate: Double,
+        dueDayOfMonth: Int,
+        dailyFineAmount: Double,
         lateFee: Double,
         bankName: String
     ) {
@@ -382,7 +827,10 @@ class BachatGatViewModel(
             val updated = current.copy(
                 name = trimmed,
                 monthlySavingAmount = monthlySaving.coerceAtLeast(0.0),
-                interestRatePercent = interestRate.coerceAtLeast(0.0),
+                interestRatePercent = interestRate.coerceIn(0.0, 25.0),
+                secondaryInterestRatePercent = secondaryInterestRate.coerceIn(0.0, 25.0),
+                dueDayOfMonth = dueDayOfMonth.coerceIn(1, 28),
+                dailyFineAmount = dailyFineAmount.coerceAtLeast(0.0),
                 lateFeeAmount = lateFee.coerceAtLeast(0.0),
                 bankName = bankName.trim()
             )
@@ -430,19 +878,46 @@ class BachatGatViewModel(
         note: String
     ) {
         if (!requireOfficerAuthorized()) return
-        val groupId = uiState.value.activeGroup?.id ?: return
+        val activeGroup = uiState.value.activeGroup ?: return
         if (amount <= 0.0) return
         viewModelScope.launch {
             val existing = uiState.value.allGroupTransactions.firstOrNull { it.id == existingId }
+            val ymKey = existing?.billingYearMonth ?: yearMonthFromMillis(dateMillis)
+            var linkedLoanId = existing?.loanId
+            var linkedRate = existing?.interestRatePercent
+
+            // Keep LoanAccountEntity synchronized when a new Loan Disbursement is entered via generic form
+            if (existingId == null && type == TransactionType.LOAN_DISBURSED && memberId != null) {
+                val newLoanId = UUID.randomUUID().toString()
+                linkedLoanId = newLoanId
+                linkedRate = activeGroup.interestRatePercent
+                repository.saveLoanAccount(
+                    LoanAccountEntity(
+                        id = newLoanId,
+                        groupId = activeGroup.id,
+                        memberId = memberId,
+                        principalAmount = amount,
+                        remainingPrincipal = amount,
+                        interestRatePercent = activeGroup.interestRatePercent,
+                        disbursedAtMillis = dateMillis,
+                        status = LoanAccountEntity.STATUS_ACTIVE,
+                        note = note.trim()
+                    )
+                )
+            }
+
             val entity = TransactionEntity(
                 id = existingId ?: UUID.randomUUID().toString(),
-                groupId = groupId,
+                groupId = activeGroup.id,
                 memberId = memberId,
                 type = type.name,
                 amount = amount,
                 dateMillis = dateMillis,
                 note = note.trim(),
-                createdAt = existing?.createdAt ?: System.currentTimeMillis()
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                loanId = linkedLoanId,
+                interestRatePercent = linkedRate,
+                billingYearMonth = ymKey
             )
             repository.saveTransaction(entity)
         }
@@ -472,7 +947,9 @@ class BachatGatViewModel(
                         ReportGenerator.writePdfReport(
                             outputStream = out,
                             group = group,
-                            periodLabel = strings.periodLabel(state.selectedPeriod),
+                            periodLabel = state.monthlyDashboard.marathiMonthYearLabel.ifBlank {
+                                strings.periodLabel(state.selectedPeriod)
+                            },
                             summary = state.periodSummary,
                             members = state.memberFinancials,
                             transactions = state.periodTransactions,
@@ -504,7 +981,9 @@ class BachatGatViewModel(
                         ReportGenerator.writePdfReport(
                             outputStream = out,
                             group = group,
-                            periodLabel = strings.periodLabel(state.selectedPeriod),
+                            periodLabel = state.monthlyDashboard.marathiMonthYearLabel.ifBlank {
+                                strings.periodLabel(state.selectedPeriod)
+                            },
                             summary = state.periodSummary,
                             members = state.memberFinancials,
                             transactions = state.periodTransactions,
@@ -530,7 +1009,9 @@ class BachatGatViewModel(
                 runCatching {
                     val xml = ReportGenerator.generateExcelWorkbookXml(
                         group = group,
-                        periodLabel = strings.periodLabel(state.selectedPeriod),
+                        periodLabel = state.monthlyDashboard.marathiMonthYearLabel.ifBlank {
+                            strings.periodLabel(state.selectedPeriod)
+                        },
                         summary = state.periodSummary,
                         members = state.memberFinancials,
                         transactions = state.periodTransactions,
@@ -586,6 +1067,246 @@ class BachatGatViewModel(
                 _messages.emit(strings.operationFailed)
             }
         }
+    }
+
+    // --- Monthly Snapshot, Daily Fine, Multi-Rate Loans & Risk Engine ---
+
+    private fun computeMonthlyDashboardSnapshot(
+        group: SavingGroupEntity,
+        members: List<MemberEntity>,
+        memberFinancials: List<MemberFinancials>,
+        allTx: List<TransactionEntity>,
+        loanAccounts: List<LoanAccountEntity>,
+        loanRequests: List<LoanRequestEntity>,
+        overallSummary: PeriodSummary,
+        year: Int,
+        monthIndex: Int
+    ): MonthlyDashboardSnapshot {
+        val ymKey = formatYearMonthKey(year, monthIndex)
+        val monthLabel = formatMarathiMonthYear(year, monthIndex)
+        val memberMap = members.associateBy { it.id }
+        val finMap = memberFinancials.associateBy { it.memberId }
+
+        val monthTx = allTx.filter { tx ->
+            (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) == ymKey
+        }
+
+        val daysLate = computeDaysLateForMonth(year, monthIndex, group.dueDayOfMonth)
+        val autoFine = (daysLate * group.dailyFineAmount).coerceAtLeast(0.0)
+        val dueDateLabel = formatDueDateForMonth(year, monthIndex, group.dueDayOfMonth)
+
+        // Monthly Saving: Pending vs Paid
+        val pendingSavings = mutableListOf<PendingSavingRow>()
+        val paidSavings = mutableListOf<PaidSavingRow>()
+        members.forEach { member ->
+            val mMonthTx = monthTx.filter { it.memberId == member.id }
+            val savingTx = mMonthTx.filter { parseTransactionType(it.type) == TransactionType.MONTHLY_SAVING }
+            val savingFineTx = mMonthTx.filter {
+                parseTransactionType(it.type) == TransactionType.LATE_FEE && it.loanId == null
+            }
+            if (savingTx.isNotEmpty()) {
+                paidSavings += PaidSavingRow(
+                    memberId = member.id,
+                    memberName = member.name,
+                    amountPaid = savingTx.sumOf { it.amount },
+                    finePaid = savingFineTx.sumOf { it.amount },
+                    dateMillis = savingTx.maxOf { it.dateMillis }
+                )
+            } else {
+                pendingSavings += PendingSavingRow(
+                    memberId = member.id,
+                    memberName = member.name,
+                    expectedAmount = group.monthlySavingAmount,
+                    calculatedFine = autoFine,
+                    daysLate = daysLate
+                )
+            }
+        }
+
+        // Active Loan Accounts (supports multiple loans at 1%, 2%, etc. per member)
+        val activeLoansEntities = loanAccounts.filter {
+            it.status == LoanAccountEntity.STATUS_ACTIVE && it.remainingPrincipal > 0.01
+        }
+        val activeLoanItems = activeLoansEntities.mapNotNull { loan ->
+            val mName = memberMap[loan.memberId]?.name ?: return@mapNotNull null
+            val expectedInt = ((loan.remainingPrincipal * loan.interestRatePercent) / 100.0).roundToInt().toDouble()
+            ActiveLoanItem(
+                loanId = loan.id,
+                memberId = loan.memberId,
+                memberName = mName,
+                originalPrincipal = loan.principalAmount,
+                remainingPrincipal = loan.remainingPrincipal,
+                interestRatePercent = loan.interestRatePercent,
+                expectedMonthlyInterest = expectedInt,
+                disbursedAtMillis = loan.disbursedAtMillis,
+                dueDateLabel = dueDateLabel
+            )
+        }.sortedWith(compareBy({ it.memberName }, { it.interestRatePercent }))
+
+        // Monthly Loan EMI: Pending vs Paid
+        val monthEndMillis = endOfMonthMillis(year, monthIndex)
+        val pendingEmis = mutableListOf<PendingEmiRow>()
+        val paidEmis = mutableListOf<PaidEmiRow>()
+
+        val emiEligibleLoans = loanAccounts.filter { loan ->
+            loan.disbursedAtMillis <= monthEndMillis &&
+                (loan.status == LoanAccountEntity.STATUS_ACTIVE && loan.remainingPrincipal > 0.01 ||
+                    monthTx.any { it.loanId == loan.id && (parseTransactionType(it.type) == TransactionType.LOAN_REPAYMENT || parseTransactionType(it.type) == TransactionType.LOAN_INTEREST) })
+        }.sortedWith(compareBy({ memberMap[it.memberId]?.name.orEmpty() }, { it.interestRatePercent }))
+
+        emiEligibleLoans.forEach { loan ->
+            val mName = memberMap[loan.memberId]?.name ?: return@forEach
+            val lMonthTx = monthTx.filter { it.loanId == loan.id }
+            val repaySum = lMonthTx.filter { parseTransactionType(it.type) == TransactionType.LOAN_REPAYMENT }.sumOf { it.amount }
+            val intSum = lMonthTx.filter { parseTransactionType(it.type) == TransactionType.LOAN_INTEREST }.sumOf { it.amount }
+            val fineSum = lMonthTx.filter { parseTransactionType(it.type) == TransactionType.LATE_FEE }.sumOf { it.amount }
+            if (repaySum > 0.0 || intSum > 0.0) {
+                paidEmis += PaidEmiRow(
+                    loanId = loan.id,
+                    memberId = loan.memberId,
+                    memberName = mName,
+                    principalPaid = repaySum,
+                    interestPaid = intSum,
+                    finePaid = fineSum,
+                    interestRatePercent = loan.interestRatePercent,
+                    dateMillis = lMonthTx.maxOf { it.dateMillis }
+                )
+            } else if (loan.remainingPrincipal > 0.01) {
+                val expectedInt = ((loan.remainingPrincipal * loan.interestRatePercent) / 100.0).roundToInt().toDouble()
+                pendingEmis += PendingEmiRow(
+                    loanId = loan.id,
+                    memberId = loan.memberId,
+                    memberName = mName,
+                    remainingLoan = loan.remainingPrincipal,
+                    interestRatePercent = loan.interestRatePercent,
+                    expectedInterest = expectedInt,
+                    calculatedFine = autoFine,
+                    daysLate = daysLate
+                )
+            }
+        }
+
+        // Monthly summary tiles
+        val monthlyDisbursedTx = monthTx.filter { parseTransactionType(it.type) == TransactionType.LOAN_DISBURSED }
+        val monthlyExpenseTx = monthTx.filter { parseTransactionType(it.type) == TransactionType.OTHER_EXPENSE }
+        val monthlyIncomeTx = monthTx.filter { parseTransactionType(it.type) == TransactionType.OTHER_INCOME }
+
+        // Group corpus & per-member share
+        val totalActiveLoansAmt = if (activeLoanItems.isNotEmpty()) {
+            activeLoanItems.sumOf { it.remainingPrincipal }
+        } else {
+            overallSummary.outstandingLoans
+        }
+        val availableBalance = overallSummary.totalLiquidFunds
+        val totalCorpus = availableBalance + totalActiveLoansAmt
+        val perMemberShare = if (members.isNotEmpty()) totalCorpus / members.size else 0.0
+
+        // Pending Loan Requests
+        val pendingRequests = loanRequests
+            .filter { it.status == LoanRequestEntity.STATUS_PENDING }
+            .mapNotNull { req ->
+                val mName = memberMap[req.memberId]?.name ?: return@mapNotNull null
+                PendingLoanRequestItem(
+                    requestId = req.id,
+                    memberId = req.memberId,
+                    memberName = mName,
+                    requestedAmount = req.requestedAmount,
+                    interestRatePercent = req.interestRatePercent,
+                    requestedAtMillis = req.requestedAtMillis,
+                    note = req.note
+                )
+            }
+
+        // Loan Risk Meter per Member (vs Per-Member Share)
+        val riskRows = members.map { member ->
+            val fromAccounts = activeLoanItems
+                .filter { it.memberId == member.id }
+                .sumOf { it.remainingPrincipal }
+            val memberLoan = if (fromAccounts > 0.0) {
+                fromAccounts
+            } else {
+                finMap[member.id]?.activeLoanBalance ?: 0.0
+            }
+            val percent = if (perMemberShare > 0.0) {
+                (memberLoan / perMemberShare) * 100.0
+            } else if (memberLoan > 0.0) {
+                100.0
+            } else {
+                0.0
+            }
+            val level = when {
+                percent > 100.0 -> LoanRiskLevel.HIGH
+                percent > 80.0 -> LoanRiskLevel.MODERATE
+                else -> LoanRiskLevel.NONE
+            }
+            MemberLoanRiskRow(
+                memberId = member.id,
+                memberName = member.name,
+                totalActiveLoan = memberLoan,
+                riskPercent = percent,
+                riskLevel = level
+            )
+        }
+
+        return MonthlyDashboardSnapshot(
+            year = year,
+            monthIndex = monthIndex,
+            yearMonthKey = ymKey,
+            marathiMonthYearLabel = monthLabel,
+            totalGroupCorpus = totalCorpus,
+            perMemberShare = perMemberShare,
+            availableBalance = availableBalance,
+            totalActiveLoansAmount = totalActiveLoansAmt,
+            activeLoansCount = activeLoanItems.size,
+            monthlyDisbursedAmount = monthlyDisbursedTx.sumOf { it.amount },
+            monthlyDisbursedCount = monthlyDisbursedTx.size,
+            monthlyExpenseAmount = monthlyExpenseTx.sumOf { it.amount },
+            monthlyExpenseCount = monthlyExpenseTx.size,
+            monthlyIncomeAmount = monthlyIncomeTx.sumOf { it.amount },
+            monthlyIncomeCount = monthlyIncomeTx.size,
+            pendingSavings = pendingSavings,
+            paidSavings = paidSavings,
+            pendingEmis = pendingEmis,
+            paidEmis = paidEmis,
+            allActiveLoans = activeLoanItems,
+            pendingLoanRequests = pendingRequests,
+            riskRows = riskRows
+        )
+    }
+
+    private fun computeDaysLateForMonth(year: Int, monthIndex: Int, dueDay: Int): Int {
+        val safeDueDay = dueDay.coerceIn(1, 28)
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val due = Calendar.getInstance().apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, monthIndex)
+            set(Calendar.DAY_OF_MONTH, safeDueDay)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diffMillis = today.timeInMillis - due.timeInMillis
+        if (diffMillis <= 0L) return 0
+        val days = (diffMillis / 86_400_000L).toInt()
+        return days.coerceIn(0, 365)
+    }
+
+    private fun endOfMonthMillis(year: Int, monthIndex: Int): Long {
+        return Calendar.getInstance().apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, monthIndex)
+            set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
     }
 
     private fun computeSummary(transactions: List<TransactionEntity>): PeriodSummary {
@@ -649,16 +1370,28 @@ class BachatGatViewModel(
         return cal.timeInMillis
     }
 
+    private data class GroupLedgerData(
+        val group: SavingGroupEntity?,
+        val members: List<MemberEntity>,
+        val transactions: List<TransactionEntity>,
+        val loanAccounts: List<LoanAccountEntity>,
+        val loanRequests: List<LoanRequestEntity>
+    )
+
     private data class FilterParams(
         val period: PeriodFilter,
         val category: TransactionType?,
-        val query: String
+        val query: String,
+        val year: Int,
+        val monthIndex: Int,
+        val selectedMemberForLoanViewId: String?
     )
 
-    private data class OfficerAuthSnapshot(
+    private data class AuthAndNoticesSnapshot(
         val loggedInOfficer: OfficerRole?,
         val hasPresidentPassword: Boolean,
-        val hasSecretaryPassword: Boolean
+        val hasSecretaryPassword: Boolean,
+        val notices: List<GroupNoticeEntity>
     )
 
     companion object {
@@ -666,6 +1399,41 @@ class BachatGatViewModel(
         private const val MIN_PASSWORD_LENGTH = 4
         private const val MAX_FAILED_ATTEMPTS = 5
         private const val LOCKOUT_DURATION_MS = 30_000L
+
+        private val MARATHI_MONTHS = listOf(
+            "जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
+            "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"
+        )
+
+        fun formatYearMonthKey(year: Int, monthIndex: Int): String =
+            String.format(Locale.US, "%04d-%02d", year, (monthIndex + 1).coerceIn(1, 12))
+
+        fun yearMonthFromMillis(millis: Long): String {
+            val cal = Calendar.getInstance().apply { timeInMillis = millis }
+            return formatYearMonthKey(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH))
+        }
+
+        fun formatMarathiMonthYear(year: Int, monthIndex: Int): String {
+            val mName = MARATHI_MONTHS.getOrElse(monthIndex.coerceIn(0, 11)) { "जानेवारी" }
+            return "$mName $year"
+        }
+
+        fun formatMarathiMonthYearFromKey(yearMonthKey: String): String {
+            val parts = yearMonthKey.split("-")
+            if (parts.size != 2) return yearMonthKey
+            val y = parts[0].toIntOrNull() ?: return yearMonthKey
+            val m = (parts[1].toIntOrNull() ?: 1) - 1
+            return formatMarathiMonthYear(y, m)
+        }
+
+        fun formatDueDateForMonth(year: Int, monthIndex: Int, dueDay: Int): String {
+            val safeDay = dueDay.coerceIn(1, 28)
+            return String.format(Locale.US, "%02d-%02d-%04d", safeDay, monthIndex + 1, year)
+        }
+
+        fun formatRate(rate: Double): String {
+            return if (rate % 1.0 == 0.0) "${rate.toInt()}%" else "$rate%"
+        }
 
         fun parseTransactionType(raw: String): TransactionType =
             runCatching { TransactionType.valueOf(raw) }.getOrDefault(TransactionType.MONTHLY_SAVING)

@@ -3,6 +3,9 @@ package com.bachatgat.app.data.repository
 import com.bachatgat.app.data.export.BackupPayload
 import com.bachatgat.app.data.export.BackupSerializer
 import com.bachatgat.app.data.local.BachatGatDao
+import com.bachatgat.app.data.local.GroupNoticeEntity
+import com.bachatgat.app.data.local.LoanAccountEntity
+import com.bachatgat.app.data.local.LoanRequestEntity
 import com.bachatgat.app.data.local.MemberEntity
 import com.bachatgat.app.data.local.SavingGroupEntity
 import com.bachatgat.app.data.local.TransactionEntity
@@ -17,6 +20,15 @@ class BachatGatRepository(private val dao: BachatGatDao) {
 
     fun observeTransactions(groupId: String): Flow<List<TransactionEntity>> =
         dao.observeTransactionsForGroup(groupId)
+
+    fun observeLoanAccounts(groupId: String): Flow<List<LoanAccountEntity>> =
+        dao.observeLoanAccountsForGroup(groupId)
+
+    fun observeLoanRequests(groupId: String): Flow<List<LoanRequestEntity>> =
+        dao.observeLoanRequestsForGroup(groupId)
+
+    fun observeGroupNotices(groupId: String): Flow<List<GroupNoticeEntity>> =
+        dao.observeGroupNotices(groupId)
 
     suspend fun saveGroup(group: SavingGroupEntity) {
         dao.upsertGroup(group)
@@ -42,13 +54,43 @@ class BachatGatRepository(private val dao: BachatGatDao) {
         dao.deleteTransactionById(transactionId)
     }
 
+    suspend fun getLoanAccountById(loanId: String): LoanAccountEntity? =
+        dao.getLoanAccountById(loanId)
+
+    suspend fun saveLoanAccount(loan: LoanAccountEntity) {
+        dao.upsertLoanAccount(loan)
+    }
+
+    suspend fun deleteLoanAccount(loanId: String) {
+        dao.deleteLoanAccountById(loanId)
+    }
+
+    suspend fun saveLoanRequest(request: LoanRequestEntity) {
+        dao.upsertLoanRequest(request)
+    }
+
+    suspend fun deleteLoanRequest(requestId: String) {
+        dao.deleteLoanRequestById(requestId)
+    }
+
+    suspend fun saveGroupNotice(notice: GroupNoticeEntity) {
+        dao.upsertGroupNotice(notice)
+    }
+
+    suspend fun deleteGroupNotice(noticeId: String) {
+        dao.deleteGroupNoticeById(noticeId)
+    }
+
     suspend fun exportBackupJson(): String {
         val payload = BackupPayload(
-            schemaVersion = 1,
+            schemaVersion = 2,
             exportedAtMillis = System.currentTimeMillis(),
             groups = dao.getAllGroupsSnapshot(),
             members = dao.getAllMembersSnapshot(),
-            transactions = dao.getAllTransactionsSnapshot()
+            transactions = dao.getAllTransactionsSnapshot(),
+            loanAccounts = dao.getAllLoanAccountsSnapshot(),
+            loanRequests = dao.getAllLoanRequestsSnapshot(),
+            groupNotices = dao.getAllGroupNoticesSnapshot()
         )
         return BackupSerializer.encode(payload)
     }
@@ -59,10 +101,16 @@ class BachatGatRepository(private val dao: BachatGatDao) {
             val validGroupIds = payload.groups.map { it.id }.toSet()
             val validMembers = payload.members.filter { it.groupId in validGroupIds }
             val validTransactions = payload.transactions.filter { it.groupId in validGroupIds }
+            val validLoans = payload.loanAccounts.filter { it.groupId in validGroupIds }
+            val validRequests = payload.loanRequests.filter { it.groupId in validGroupIds }
+            val validNotices = payload.groupNotices.filter { it.groupId in validGroupIds }
             dao.restoreFullBackup(
                 groups = payload.groups,
                 members = validMembers,
-                transactions = validTransactions
+                transactions = validTransactions,
+                loanAccounts = validLoans,
+                loanRequests = validRequests,
+                groupNotices = validNotices
             )
             payload
         }

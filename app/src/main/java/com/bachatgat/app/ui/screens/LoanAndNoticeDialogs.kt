@@ -1,0 +1,547 @@
+package com.bachatgat.app.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bachatgat.app.data.export.ReportGenerator
+import com.bachatgat.app.data.local.MemberEntity
+import com.bachatgat.app.data.local.SavingGroupEntity
+import com.bachatgat.app.data.model.ActiveLoanItem
+import com.bachatgat.app.data.model.PendingEmiRow
+import com.bachatgat.app.data.model.PendingSavingRow
+import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.FreshBlueDeepText
+import com.bachatgat.app.ui.theme.FreshSkyContainer
+import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DisburseLoanDialog(
+    activeGroup: SavingGroupEntity,
+    members: List<MemberEntity>,
+    onDismiss: () -> Unit,
+    onConfirm: (memberId: String, amount: Double, rate: Double, dateMillis: Long, note: String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var selectedMemberId by remember { mutableStateOf(members.firstOrNull()?.id.orEmpty()) }
+    var memberMenuOpen by remember { mutableStateOf(false) }
+    var amountText by remember { mutableStateOf("") }
+    var selectedRateText by remember { mutableStateOf(formatNum(activeGroup.interestRatePercent)) }
+    var dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    var showError by remember { mutableStateOf(false) }
+
+    val selectedMemberName = members.firstOrNull { it.id == selectedMemberId }?.name ?: strings.selectMember
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { dateMillis = it }
+                    showDatePicker = false
+                }) { Text(strings.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.recordLoanTitle, style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (members.isEmpty()) {
+                    Text(strings.noMembersYet)
+                } else {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = selectedMemberName,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(strings.selectMember) },
+                            trailingIcon = {
+                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = strings.selectMember)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Box(modifier = Modifier.matchParentSize().clickable { memberMenuOpen = true })
+                        DropdownMenu(expanded = memberMenuOpen, onDismissRequest = { memberMenuOpen = false }) {
+                            members.forEach { m ->
+                                DropdownMenuItem(
+                                    text = { Text(m.name) },
+                                    onClick = {
+                                        selectedMemberId = m.id
+                                        memberMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = {
+                            amountText = it
+                            showError = false
+                        },
+                        label = { Text(strings.colLoanAmount) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = showError,
+                        supportingText = if (showError) {
+                            { Text(strings.invalidAmountError) }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("disburse_loan_amount_input")
+                    )
+
+                    Text(
+                        text = strings.selectInterestRateLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            activeGroup.interestRatePercent to strings.regularRateLabel,
+                            activeGroup.secondaryInterestRatePercent to strings.extraRateLabel
+                        ).distinctBy { it.first }.forEach { (rate, label) ->
+                            val rateStr = formatNum(rate)
+                            FilterChip(
+                                selected = selectedRateText == rateStr,
+                                onClick = { selectedRateText = rateStr },
+                                label = { Text("${BachatGatViewModel.formatRate(rate)} ($label)") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = FreshSkyContainer,
+                                    selectedLabelColor = FreshBlueDeepText
+                                )
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = selectedRateText,
+                        onValueChange = { selectedRateText = it },
+                        label = { Text(strings.colInterestRate) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedButton(
+                        onClick = { showDatePicker = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Outlined.CalendarToday, contentDescription = strings.date, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("${strings.date}: ${ReportGenerator.formatDate(dateMillis)}")
+                    }
+
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(strings.note) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = members.isNotEmpty(),
+                onClick = {
+                    val amt = amountText.toDoubleOrNull()
+                    val rate = selectedRateText.toDoubleOrNull() ?: activeGroup.interestRatePercent
+                    if (amt == null || amt <= 0.0 || selectedMemberId.isBlank()) {
+                        showError = true
+                    } else {
+                        onConfirm(selectedMemberId, amt, rate, dateMillis, note)
+                    }
+                },
+                modifier = Modifier.testTag("disburse_loan_save_button")
+            ) { Text(strings.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
+}
+
+@Composable
+fun CollectSavingDialog(
+    activeGroup: SavingGroupEntity,
+    members: List<MemberEntity>,
+    monthLabel: String,
+    preselectedRow: PendingSavingRow?,
+    onDismiss: () -> Unit,
+    onConfirm: (memberId: String, savingAmount: Double, fineAmount: Double, note: String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var selectedMemberId by remember {
+        mutableStateOf(preselectedRow?.memberId ?: members.firstOrNull()?.id.orEmpty())
+    }
+    var memberMenuOpen by remember { mutableStateOf(false) }
+    var savingText by remember {
+        mutableStateOf(formatNum(preselectedRow?.expectedAmount ?: activeGroup.monthlySavingAmount))
+    }
+    var fineText by remember {
+        mutableStateOf(formatNum(preselectedRow?.calculatedFine ?: 0.0))
+    }
+    var note by remember { mutableStateOf("") }
+    var showError by remember { mutableStateOf(false) }
+
+    val selectedMemberName = members.firstOrNull { it.id == selectedMemberId }?.name ?: strings.selectMember
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${strings.quickCollectSaving} ($monthLabel)", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (members.isEmpty()) {
+                    Text(strings.noMembersYet)
+                } else {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = selectedMemberName,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(strings.selectMember) },
+                            trailingIcon = {
+                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = strings.selectMember)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Box(modifier = Modifier.matchParentSize().clickable { memberMenuOpen = true })
+                        DropdownMenu(expanded = memberMenuOpen, onDismissRequest = { memberMenuOpen = false }) {
+                            members.forEach { m ->
+                                DropdownMenuItem(
+                                    text = { Text(m.name) },
+                                    onClick = {
+                                        selectedMemberId = m.id
+                                        memberMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = savingText,
+                        onValueChange = {
+                            savingText = it
+                            showError = false
+                        },
+                        label = { Text(strings.monthlySavingDefault) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = showError,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("collect_saving_amount_input")
+                    )
+
+                    OutlinedTextField(
+                        value = fineText,
+                        onValueChange = { fineText = it },
+                        label = { Text(strings.fineAmountLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(strings.note) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = members.isNotEmpty(),
+                onClick = {
+                    val sav = savingText.toDoubleOrNull()
+                    val fine = fineText.toDoubleOrNull() ?: 0.0
+                    if (sav == null || sav <= 0.0 || selectedMemberId.isBlank()) {
+                        showError = true
+                    } else {
+                        onConfirm(selectedMemberId, sav, fine.coerceAtLeast(0.0), note)
+                    }
+                },
+                modifier = Modifier.testTag("collect_saving_save_button")
+            ) { Text(strings.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
+}
+
+@Composable
+fun CollectEmiDialog(
+    activeLoans: List<ActiveLoanItem>,
+    monthLabel: String,
+    preselectedRow: PendingEmiRow?,
+    onDismiss: () -> Unit,
+    onConfirm: (loanId: String, principalPaid: Double, interestPaid: Double, finePaid: Double, note: String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val initialLoan = preselectedRow?.let { row -> activeLoans.firstOrNull { it.loanId == row.loanId } }
+        ?: activeLoans.firstOrNull()
+
+    var selectedLoanId by remember { mutableStateOf(initialLoan?.loanId.orEmpty()) }
+    var loanMenuOpen by remember { mutableStateOf(false) }
+    var principalText by remember { mutableStateOf("1000") }
+    var interestText by remember {
+        mutableStateOf(
+            formatNum(preselectedRow?.expectedInterest ?: initialLoan?.expectedMonthlyInterest ?: 0.0)
+        )
+    }
+    var fineText by remember {
+        mutableStateOf(formatNum(preselectedRow?.calculatedFine ?: 0.0))
+    }
+    var note by remember { mutableStateOf("") }
+    var showError by remember { mutableStateOf(false) }
+
+    val selectedLoan = activeLoans.firstOrNull { it.loanId == selectedLoanId }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${strings.recordEmiTitle} ($monthLabel)", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (activeLoans.isEmpty()) {
+                    Text(strings.noActiveLoansEmpty)
+                } else {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = selectedLoan?.let {
+                                "${it.memberName} • ${ReportGenerator.formatRupees(it.remainingPrincipal)} (${BachatGatViewModel.formatRate(it.interestRatePercent)})"
+                            } ?: strings.noActiveLoansEmpty,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(strings.colLoan) },
+                            trailingIcon = {
+                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = strings.colLoan)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Box(modifier = Modifier.matchParentSize().clickable { loanMenuOpen = true })
+                        DropdownMenu(expanded = loanMenuOpen, onDismissRequest = { loanMenuOpen = false }) {
+                            activeLoans.forEach { loan ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("${loan.memberName} — ${ReportGenerator.formatRupees(loan.remainingPrincipal)} (${BachatGatViewModel.formatRate(loan.interestRatePercent)})")
+                                    },
+                                    onClick = {
+                                        selectedLoanId = loan.loanId
+                                        interestText = formatNum(loan.expectedMonthlyInterest)
+                                        loanMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = principalText,
+                        onValueChange = {
+                            principalText = it
+                            showError = false
+                        },
+                        label = { Text(strings.principalRepayLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("collect_emi_principal_input")
+                    )
+
+                    OutlinedTextField(
+                        value = interestText,
+                        onValueChange = {
+                            interestText = it
+                            showError = false
+                        },
+                        label = { Text(strings.interestAmountLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("collect_emi_interest_input")
+                    )
+
+                    OutlinedTextField(
+                        value = fineText,
+                        onValueChange = { fineText = it },
+                        label = { Text(strings.fineAmountLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (showError) {
+                        Text(
+                            text = strings.invalidAmountError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(strings.note) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = activeLoans.isNotEmpty(),
+                onClick = {
+                    val principal = principalText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val interest = interestText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val fine = fineText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    if (selectedLoanId.isBlank() || (principal + interest + fine <= 0.0)) {
+                        showError = true
+                    } else {
+                        onConfirm(selectedLoanId, principal, interest, fine, note)
+                    }
+                },
+                modifier = Modifier.testTag("collect_emi_save_button")
+            ) { Text(strings.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
+}
+
+@Composable
+fun AddNoticeDialog(
+    onDismiss: () -> Unit,
+    onSave: (title: String, content: String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var title by remember { mutableStateOf("") }
+    var content by remember { mutableStateOf("") }
+    var showError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.addNoticeAction, style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it
+                        showError = false
+                    },
+                    label = { Text(strings.noticeTitleLabel) },
+                    isError = showError && title.isBlank(),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("notice_title_input")
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = {
+                        content = it
+                        showError = false
+                    },
+                    label = { Text(strings.noticeContentLabel) },
+                    isError = showError && content.isBlank(),
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("notice_content_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (title.isBlank() || content.isBlank()) {
+                        showError = true
+                    } else {
+                        onSave(title, content)
+                    }
+                },
+                modifier = Modifier.testTag("notice_save_button")
+            ) { Text(strings.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
+}
+
+private fun formatNum(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()

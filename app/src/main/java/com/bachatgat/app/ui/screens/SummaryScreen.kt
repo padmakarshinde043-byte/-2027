@@ -2,6 +2,7 @@ package com.bachatgat.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,47 +16,54 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.AddCard
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.CreditScore
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.TableChart
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.TrendingDown
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bachatgat.app.data.export.ReportGenerator
-import com.bachatgat.app.data.local.TransactionEntity
-import com.bachatgat.app.data.model.PeriodFilter
-import com.bachatgat.app.data.model.PeriodSummary
-import com.bachatgat.app.ui.components.CashFlowBreakdownCard
-import com.bachatgat.app.ui.components.EmptyStateCard
-import com.bachatgat.app.ui.components.PeriodSelectorRow
-import com.bachatgat.app.ui.components.TransactionRowCard
+import com.bachatgat.app.data.model.DashboardDetailPage
+import com.bachatgat.app.data.model.DashboardMode
+import com.bachatgat.app.data.model.TransactionType
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
@@ -78,257 +86,450 @@ import com.bachatgat.app.ui.viewmodel.BachatGatUiState
 @Composable
 fun SummaryScreen(
     uiState: BachatGatUiState,
-    onSelectPeriod: (PeriodFilter) -> Unit,
-    onTransactionClick: (TransactionEntity) -> Unit,
-    onViewAllTransactions: () -> Unit,
+    dashboardMode: DashboardMode,
+    onSelectDashboardMode: (DashboardMode) -> Unit,
+    onPreviousMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onOpenDetailPage: (DashboardDetailPage) -> Unit,
+    onOpenLedgerFiltered: (TransactionType?) -> Unit,
+    onOpenMembersTab: () -> Unit,
     onExportPdf: () -> Unit,
-    onExportExcel: () -> Unit,
+    onQuickCollectSaving: () -> Unit,
+    onQuickDisburseLoan: () -> Unit,
+    onQuickCollectEmi: () -> Unit,
+    onQuickOtherTransaction: () -> Unit,
+    onQuickAddMember: () -> Unit,
+    onQuickAddNotice: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
-    val memberNames = uiState.members.associate { it.id to it.name }
-    val summary = uiState.periodSummary
-    val overall = uiState.overallSummary
-    val recentTransactions = uiState.periodTransactions.take(6)
+    val dash = uiState.monthlyDashboard
+
+    val inspectedMemberId = uiState.selectedMemberForLoanViewId
+    val selectedMemberLoan = if (inspectedMemberId != null) {
+        val fromLoans = dash.allActiveLoans
+            .filter { it.memberId == inspectedMemberId }
+            .sumOf { it.remainingPrincipal }
+        if (fromLoans > 0.0) {
+            fromLoans
+        } else {
+            uiState.memberFinancials.firstOrNull { it.memberId == inspectedMemberId }?.activeLoanBalance ?: 0.0
+        }
+    } else {
+        0.0
+    }
+    val selectedMemberName = uiState.members.firstOrNull { it.id == inspectedMemberId }?.name
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 1. View Info / Enter Data Mode Switcher (माहिती पहा / माहिती टाका)
         item {
-            PeriodSelectorRow(
-                selectedPeriod = uiState.selectedPeriod,
-                onSelectPeriod = onSelectPeriod
+            DashboardModeSwitcher(
+                currentMode = dashboardMode,
+                canEdit = uiState.canEdit,
+                onSelectMode = onSelectDashboardMode
             )
         }
 
+        // 2. Saving Month Selector (बचत महिना: महिना वर्ष)
         item {
-            HeroCorpusCard(
-                overallSummary = overall,
-                memberCount = uiState.members.size,
-                modifier = Modifier.padding(horizontal = 16.dp)
+            SavingMonthSelectorBar(
+                monthYearLabel = dash.marathiMonthYearLabel,
+                onPreviousMonth = onPreviousMonth,
+                onNextMonth = onNextMonth
             )
         }
 
-        item {
-            MetricGridSection(
-                summary = summary,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        }
-
-        item {
-            CashFlowBreakdownCard(
-                summary = summary,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                FilledTonalButton(
-                    onClick = onExportPdf,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = FreshOrangeContainer,
-                        contentColor = FreshOrangeDeepText
-                    ),
-                    border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("summary_export_pdf_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PictureAsPdf,
-                        contentDescription = strings.exportPdf,
-                        tint = FreshOrangeSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = strings.exportPdfShort, style = MaterialTheme.typography.labelLarge)
-                }
-                FilledTonalButton(
-                    onClick = onExportExcel,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = FreshGreenContainer,
-                        contentColor = FreshGreenDeepText
-                    ),
-                    border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("summary_export_excel_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.TableChart,
-                        contentDescription = strings.exportExcel,
-                        tint = FreshGreenAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = strings.exportExcelShort, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = strings.recentTransactions,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                if (uiState.periodTransactions.isNotEmpty()) {
-                    TextButton(
-                        onClick = onViewAllTransactions,
-                        modifier = Modifier.testTag("summary_view_all_button")
-                    ) {
-                        Text(text = strings.viewAll, color = FreshBluePrimary)
-                    }
-                }
-            }
-        }
-
-        if (recentTransactions.isEmpty()) {
+        if (dashboardMode == DashboardMode.ENTER_DATA && uiState.canEdit) {
+            // Officer Data Entry Panel (माहिती टाका)
             item {
-                EmptyStateCard(
-                    icon = Icons.Outlined.Description,
-                    title = strings.noTransactionsYet,
-                    subtitle = strings.noTransactionsHint,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                OfficerEnterDataPanel(
+                    monthLabel = dash.marathiMonthYearLabel,
+                    pendingSavingsCount = dash.pendingSavings.size,
+                    pendingEmiCount = dash.pendingEmis.size,
+                    pendingLoanRequestsCount = dash.pendingLoanRequests.size,
+                    onQuickCollectSaving = onQuickCollectSaving,
+                    onQuickDisburseLoan = onQuickDisburseLoan,
+                    onQuickCollectEmi = onQuickCollectEmi,
+                    onQuickOtherTransaction = onQuickOtherTransaction,
+                    onQuickAddMember = onQuickAddMember,
+                    onQuickAddNotice = onQuickAddNotice,
+                    onReviewLoanRequests = { onOpenDetailPage(DashboardDetailPage.LOAN_REQUEST_RISK) },
+                    onOpenPendingSavings = { onOpenDetailPage(DashboardDetailPage.PENDING_SAVINGS) },
+                    onOpenPendingEmi = { onOpenDetailPage(DashboardDetailPage.PENDING_EMI) }
                 )
             }
         } else {
-            items(recentTransactions, key = { it.id }) { tx ->
-                TransactionRowCard(
-                    transaction = tx,
-                    memberName = tx.memberId?.let { memberNames[it] },
-                    onClick = { onTransactionClick(tx) },
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroCorpusCard(
-    overallSummary: PeriodSummary,
-    memberCount: Int,
-    modifier: Modifier = Modifier
-) {
-    val strings = LocalAppStrings.current
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = PureWhiteSurface,
-        border = BorderStroke(1.5.dp, SoftGoldBorder),
-        shadowElevation = 3.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            SoftGoldChampagne,
-                            PureWhiteSurface,
-                            FreshSkyContainer.copy(alpha = 0.8f)
-                        )
-                    )
-                )
-                .drawBehind {
-                    drawCircle(
-                        color = WarmGoldAccent.copy(alpha = 0.10f),
-                        radius = size.minDimension * 0.58f,
-                        center = Offset(size.width * 0.94f, size.height * 0.14f)
-                    )
-                    drawCircle(
-                        color = FreshSkyBlue.copy(alpha = 0.08f),
-                        radius = size.minDimension * 0.45f,
-                        center = Offset(size.width * 0.08f, size.height * 0.92f)
-                    )
-                }
-                .padding(20.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            // 3. Five Prominent Financial Summary Strips (पांढऱ्या-गोल्डन रचनेत)
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                    border = BorderStroke(1.dp, SoftGoldBorder),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
-                    Text(
-                        text = strings.totalCorpus,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = FreshBlueLightContainer,
-                        border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.25f))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        PureWhiteSurface,
+                                        SoftGoldChampagne.copy(alpha = 0.45f)
+                                    )
+                                )
+                            )
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "$memberCount ${strings.membersCountSuffix}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = FreshBlueDeepText,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        FinancialSummaryStripRow(
+                            icon = Icons.Outlined.AccountBalance,
+                            label = strings.groupTotalCorpusStrip,
+                            value = ReportGenerator.formatRupees(dash.totalGroupCorpus),
+                            accentColor = FreshBluePrimary,
+                            containerColor = FreshBlueLightContainer.copy(alpha = 0.7f),
+                            valueColor = FreshBlueDeepText,
+                            testTag = "strip_total_corpus"
+                        )
+                        FinancialSummaryStripRow(
+                            icon = Icons.Outlined.PieChart,
+                            label = strings.perMemberShareStrip,
+                            value = ReportGenerator.formatRupees(dash.perMemberShare),
+                            accentColor = FreshSkyBlue,
+                            containerColor = FreshSkyContainer.copy(alpha = 0.8f),
+                            valueColor = FreshSkyDeepText,
+                            testTag = "strip_per_member_share"
+                        )
+                        FinancialSummaryStripRow(
+                            icon = Icons.Outlined.AccountBalanceWallet,
+                            label = strings.groupBalanceStrip,
+                            value = ReportGenerator.formatRupees(dash.availableBalance),
+                            accentColor = FreshGreenAccent,
+                            containerColor = FreshGreenContainer.copy(alpha = 0.8f),
+                            valueColor = FreshGreenDeepText,
+                            testTag = "strip_available_balance"
+                        )
+                        FinancialSummaryStripRow(
+                            icon = Icons.Outlined.CreditScore,
+                            label = strings.groupTotalLoansStrip,
+                            value = ReportGenerator.formatRupees(dash.totalActiveLoansAmount),
+                            accentColor = FreshOrangeSecondary,
+                            containerColor = FreshOrangeContainer.copy(alpha = 0.8f),
+                            valueColor = FreshOrangeDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.ALL_ACTIVE_LOANS) },
+                            testTag = "strip_total_loans"
+                        )
+                        FinancialSummaryStripRow(
+                            icon = Icons.Outlined.MonetizationOn,
+                            label = if (selectedMemberName != null) {
+                                "${strings.selectedMemberLoanStrip} ($selectedMemberName)"
+                            } else {
+                                strings.selectedMemberLoanStrip
+                            },
+                            value = ReportGenerator.formatRupees(selectedMemberLoan),
+                            accentColor = WarmGoldAccent,
+                            containerColor = SoftGoldChampagne,
+                            valueColor = FreshOrangeDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.MEMBER_LOANS) },
+                            testTag = "strip_member_loan"
                         )
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(6.dp))
+            // 4. Two-Column Dashboard Tile Grid (सर्व मुख्य सुविधा एका दृष्टिक्षेपात)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Row 1: Member Loan Details | Monthly Loan Disbursement
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DashboardFeatureTile(
+                            title = strings.tileMemberLoanDetail,
+                            primaryValue = ReportGenerator.formatRupees(selectedMemberLoan),
+                            badgeText = null,
+                            icon = Icons.Outlined.CreditScore,
+                            accentColor = FreshBluePrimary,
+                            badgeContainer = FreshBlueLightContainer,
+                            badgeContent = FreshBlueDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.MEMBER_LOANS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_member_loans")
+                        )
+                        DashboardFeatureTile(
+                            title = strings.tileMonthlyLoanDisbursement,
+                            primaryValue = ReportGenerator.formatRupees(dash.monthlyDisbursedAmount),
+                            badgeText = "(${dash.monthlyDisbursedCount})",
+                            icon = Icons.Outlined.Payments,
+                            accentColor = FreshSkyBlue,
+                            badgeContainer = FreshSkyContainer,
+                            badgeContent = FreshSkyDeepText,
+                            onClick = { onOpenLedgerFiltered(TransactionType.LOAN_DISBURSED) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_monthly_disbursed")
+                        )
+                    }
 
-                Text(
-                    text = ReportGenerator.formatRupees(overallSummary.totalGroupCorpus),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = FreshBluePrimary
-                )
+                    // Row 2: Pending Savings (count) | Pending Loan EMI (count)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DashboardFeatureTile(
+                            title = strings.tilePendingSavings,
+                            primaryValue = "(${dash.pendingSavings.size})",
+                            badgeText = if (dash.pendingSavings.isEmpty()) "पूर्ण" else "बाकी",
+                            icon = Icons.Outlined.Savings,
+                            accentColor = if (dash.pendingSavings.isEmpty()) FreshGreenAccent else FreshOrangeSecondary,
+                            badgeContainer = if (dash.pendingSavings.isEmpty()) FreshGreenContainer else FreshOrangeContainer,
+                            badgeContent = if (dash.pendingSavings.isEmpty()) FreshGreenDeepText else FreshOrangeDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.PENDING_SAVINGS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_pending_savings")
+                        )
+                        DashboardFeatureTile(
+                            title = strings.tilePendingEmi,
+                            primaryValue = "(${dash.pendingEmis.size})",
+                            badgeText = if (dash.pendingEmis.isEmpty()) "पूर्ण" else "बाकी",
+                            icon = Icons.Outlined.PendingActions,
+                            accentColor = if (dash.pendingEmis.isEmpty()) FreshGreenAccent else FreshOrangeSecondary,
+                            badgeContainer = if (dash.pendingEmis.isEmpty()) FreshGreenContainer else FreshOrangeContainer,
+                            badgeContent = if (dash.pendingEmis.isEmpty()) FreshGreenDeepText else FreshOrangeDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.PENDING_EMI) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_pending_emi")
+                        )
+                    }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    // Row 3: Monthly Other Expense | Monthly Other Income
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DashboardFeatureTile(
+                            title = strings.tileMonthlyOtherExpense,
+                            primaryValue = ReportGenerator.formatRupees(dash.monthlyExpenseAmount),
+                            badgeText = "(${dash.monthlyExpenseCount})",
+                            icon = Icons.Outlined.TrendingDown,
+                            accentColor = FreshOrangeSecondary,
+                            badgeContainer = FreshOrangeContainer,
+                            badgeContent = FreshOrangeDeepText,
+                            onClick = { onOpenLedgerFiltered(TransactionType.OTHER_EXPENSE) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_monthly_expense")
+                        )
+                        DashboardFeatureTile(
+                            title = strings.tileMonthlyOtherIncome,
+                            primaryValue = ReportGenerator.formatRupees(dash.monthlyIncomeAmount),
+                            badgeText = "(${dash.monthlyIncomeCount})",
+                            icon = Icons.Outlined.TrendingUp,
+                            accentColor = FreshGreenAccent,
+                            badgeContainer = FreshGreenContainer,
+                            badgeContent = FreshGreenDeepText,
+                            onClick = { onOpenLedgerFiltered(TransactionType.OTHER_INCOME) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_monthly_income")
+                        )
+                    }
 
+                    // Row 4: Loan Request & Risk | All Active Loans
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DashboardFeatureTile(
+                            title = strings.tileLoanRequestAndRisk,
+                            primaryValue = "(${dash.pendingLoanRequests.size})",
+                            badgeText = "जोखीम तक्ता",
+                            icon = Icons.Outlined.Assessment,
+                            accentColor = FreshOrangeSecondary,
+                            badgeContainer = FreshOrangeContainer,
+                            badgeContent = FreshOrangeDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.LOAN_REQUEST_RISK) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_loan_request_risk")
+                        )
+                        DashboardFeatureTile(
+                            title = strings.tileAllActiveLoans,
+                            primaryValue = ReportGenerator.formatRupees(dash.totalActiveLoansAmount),
+                            badgeText = "(${dash.activeLoansCount})",
+                            icon = Icons.Outlined.ReceiptLong,
+                            accentColor = FreshBluePrimary,
+                            badgeContainer = FreshBlueLightContainer,
+                            badgeContent = FreshBlueDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.ALL_ACTIVE_LOANS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_all_active_loans")
+                        )
+                    }
+
+                    // Row 5: Group Rules & Notices | Monthly Report Download
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DashboardFeatureTile(
+                            title = strings.tileGroupRulesNotices,
+                            primaryValue = "${uiState.groupNotices.size} सूचना",
+                            badgeText = "नियम",
+                            icon = Icons.Outlined.Gavel,
+                            accentColor = FreshSkyBlue,
+                            badgeContainer = FreshSkyContainer,
+                            badgeContent = FreshSkyDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.GROUP_RULES_NOTICES) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_rules_notices")
+                        )
+                        DashboardFeatureTile(
+                            title = strings.tileMonthlyReportDownload,
+                            primaryValue = strings.exportPdfShort,
+                            badgeText = "${uiState.members.size} ${strings.membersCountSuffix}",
+                            icon = Icons.Outlined.PictureAsPdf,
+                            accentColor = FreshGreenAccent,
+                            badgeContainer = FreshGreenContainer,
+                            badgeContent = FreshGreenDeepText,
+                            onClick = onExportPdf,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_monthly_report")
+                        )
+                    }
+
+                    // Quick Member Count Banner
+                    Surface(
+                        onClick = onOpenMembersTab,
+                        shape = RoundedCornerShape(16.dp),
+                        color = PureWhiteSurface,
+                        border = BorderStroke(1.dp, SoftGoldBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tile_total_members_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Outlined.GroupAdd,
+                                    contentDescription = strings.tileTotalMembers,
+                                    tint = FreshBluePrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = strings.tileTotalMembers,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = FreshBlueLightContainer
+                            ) {
+                                Text(
+                                    text = "${uiState.members.size} ${strings.membersCountSuffix}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = FreshBlueDeepText,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardModeSwitcher(
+    currentMode: DashboardMode,
+    canEdit: Boolean,
+    onSelectMode: (DashboardMode) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SoftGoldChampagne.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, SoftGoldBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val viewSelected = currentMode == DashboardMode.VIEW_INFO
+            Surface(
+                onClick = { onSelectMode(DashboardMode.VIEW_INFO) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (viewSelected) FreshBluePrimary else Color.Transparent,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("mode_view_info")
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HeroMiniStat(
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        label = strings.cashInHand,
-                        value = ReportGenerator.formatRupees(overallSummary.cashInHand),
-                        bgColor = FreshGreenContainer,
-                        accentColor = FreshGreenAccent,
-                        valueColor = FreshGreenDeepText,
-                        modifier = Modifier.weight(1f)
+                    Icon(
+                        imageVector = Icons.Outlined.Visibility,
+                        contentDescription = strings.viewInfoMode,
+                        tint = if (viewSelected) Color.White else FreshBlueDeepText,
+                        modifier = Modifier.size(18.dp)
                     )
-                    HeroMiniStat(
-                        icon = Icons.Outlined.AccountBalance,
-                        label = strings.bankBalance,
-                        value = ReportGenerator.formatRupees(overallSummary.netBankBalance),
-                        bgColor = FreshSkyContainer,
-                        accentColor = FreshSkyBlue,
-                        valueColor = FreshSkyDeepText,
-                        modifier = Modifier.weight(1f)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.viewInfoMode,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (viewSelected) Color.White else FreshBlueDeepText
                     )
-                    HeroMiniStat(
-                        icon = Icons.Outlined.Payments,
-                        label = strings.outstandingLoans,
-                        value = ReportGenerator.formatRupees(overallSummary.outstandingLoans),
-                        bgColor = FreshOrangeContainer,
-                        accentColor = FreshOrangeSecondary,
-                        valueColor = FreshOrangeDeepText,
-                        modifier = Modifier.weight(1f)
+                }
+            }
+
+            val enterSelected = currentMode == DashboardMode.ENTER_DATA && canEdit
+            Surface(
+                onClick = { onSelectMode(DashboardMode.ENTER_DATA) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (enterSelected) FreshGreenAccent else PureWhiteSurface.copy(alpha = 0.7f),
+                border = if (!enterSelected) BorderStroke(1.dp, SoftGoldBorder) else null,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("mode_enter_data")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (canEdit) Icons.Outlined.EditNote else Icons.Outlined.Lock,
+                        contentDescription = strings.enterDataMode,
+                        tint = if (enterSelected) Color.White else FreshOrangeDeepText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.enterDataMode,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (enterSelected) Color.White else FreshOrangeDeepText
                     )
                 }
             }
@@ -337,149 +538,418 @@ private fun HeroCorpusCard(
 }
 
 @Composable
-private fun HeroMiniStat(
+fun SavingMonthSelectorBar(
+    monthYearLabel: String,
+    onPreviousMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = PureWhiteSurface,
+        border = BorderStroke(1.dp, FreshSkyBlue.copy(alpha = 0.45f)),
+        shadowElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(
+                onClick = onPreviousMonth,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("month_prev_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                    contentDescription = strings.backAction,
+                    tint = FreshBluePrimary
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.CalendarMonth,
+                    contentDescription = strings.savingMonthPrefix,
+                    tint = FreshSkyBlue,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "${strings.savingMonthPrefix} $monthYearLabel",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = FreshBlueDeepText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(
+                onClick = onNextMonth,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("month_next_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = strings.savingMonthPrefix,
+                    tint = FreshBluePrimary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinancialSummaryStripRow(
     icon: ImageVector,
     label: String,
     value: String,
-    bgColor: Color,
     accentColor: Color,
+    containerColor: Color,
     valueColor: Color,
-    modifier: Modifier = Modifier
+    testTag: String,
+    onClick: (() -> Unit)? = null
 ) {
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = bgColor.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f))
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .testTag(testTag)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = accentColor,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PureWhiteSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = accentColor,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = valueColor,
                 maxLines = 1
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = valueColor.copy(alpha = 0.82f),
-                maxLines = 1
-            )
         }
     }
 }
 
 @Composable
-private fun MetricGridSection(
-    summary: PeriodSummary,
-    modifier: Modifier = Modifier
-) {
-    val strings = LocalAppStrings.current
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SummaryMetricTile(
-                icon = Icons.Outlined.Savings,
-                title = strings.monthlySavings,
-                value = ReportGenerator.formatRupees(summary.totalSavings),
-                tint = FreshGreenAccent,
-                container = FreshGreenContainer,
-                borderTint = FreshGreenAccent.copy(alpha = 0.28f),
-                modifier = Modifier.weight(1f)
-            )
-            SummaryMetricTile(
-                icon = Icons.Outlined.Payments,
-                title = strings.loansDisbursed,
-                value = ReportGenerator.formatRupees(summary.totalLoansDisbursed),
-                tint = FreshOrangeSecondary,
-                container = FreshOrangeContainer,
-                borderTint = FreshOrangeSecondary.copy(alpha = 0.28f),
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SummaryMetricTile(
-                icon = Icons.Outlined.Gavel,
-                title = "${strings.interestEarned} व ${strings.lateFees}",
-                value = ReportGenerator.formatRupees(summary.totalInterestEarned + summary.totalLateFees),
-                tint = FreshSkyBlue,
-                container = FreshSkyContainer,
-                borderTint = FreshSkyBlue.copy(alpha = 0.28f),
-                modifier = Modifier.weight(1f)
-            )
-            SummaryMetricTile(
-                icon = Icons.Outlined.ReceiptLong,
-                title = strings.otherExpenses,
-                value = ReportGenerator.formatRupees(summary.totalOtherExpenses),
-                tint = FreshBluePrimary,
-                container = FreshBlueLightContainer,
-                borderTint = FreshBluePrimary.copy(alpha = 0.28f),
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SummaryMetricTile(
-    icon: ImageVector,
+private fun DashboardFeatureTile(
     title: String,
-    value: String,
-    tint: Color,
-    container: Color,
-    borderTint: Color,
+    primaryValue: String,
+    badgeText: String?,
+    icon: ImageVector,
+    accentColor: Color,
+    badgeContainer: Color,
+    badgeContent: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
+        onClick = onClick,
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
-        border = BorderStroke(1.dp, borderTint),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, SoftGoldBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(container),
-                contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = tint,
-                    modifier = Modifier.size(19.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(badgeContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = accentColor,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                if (badgeText != null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = badgeContainer
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = badgeContent,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
+
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
+
+            Text(
+                text = primaryValue,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = accentColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfficerEnterDataPanel(
+    monthLabel: String,
+    pendingSavingsCount: Int,
+    pendingEmiCount: Int,
+    pendingLoanRequestsCount: Int,
+    onQuickCollectSaving: () -> Unit,
+    onQuickDisburseLoan: () -> Unit,
+    onQuickCollectEmi: () -> Unit,
+    onQuickOtherTransaction: () -> Unit,
+    onQuickAddMember: () -> Unit,
+    onQuickAddNotice: () -> Unit,
+    onReviewLoanRequests: () -> Unit,
+    onOpenPendingSavings: () -> Unit,
+    onOpenPendingEmi: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = FreshGreenContainer.copy(alpha = 0.75f)),
+            border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.35f))
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "${strings.enterDataPanelTitle} ($monthLabel)",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = FreshGreenDeepText
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = strings.enterDataPanelSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = FreshGreenDeepText.copy(alpha = 0.9f)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DashboardFeatureTile(
+                title = strings.quickCollectSaving,
+                primaryValue = "बाकी: $pendingSavingsCount",
+                badgeText = "जमा",
+                icon = Icons.Outlined.Savings,
+                accentColor = FreshGreenAccent,
+                badgeContainer = FreshGreenContainer,
+                badgeContent = FreshGreenDeepText,
+                onClick = onQuickCollectSaving,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_collect_saving")
+            )
+            DashboardFeatureTile(
+                title = strings.quickDisburseLoan,
+                primaryValue = "नवीन कर्ज",
+                badgeText = "१% / २%",
+                icon = Icons.Outlined.AddCard,
+                accentColor = FreshBluePrimary,
+                badgeContainer = FreshBlueLightContainer,
+                badgeContent = FreshBlueDeepText,
+                onClick = onQuickDisburseLoan,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_disburse_loan")
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DashboardFeatureTile(
+                title = strings.quickCollectEmi,
+                primaryValue = "बाकी: $pendingEmiCount",
+                badgeText = "हप्ता+व्याज",
+                icon = Icons.Outlined.Payments,
+                accentColor = FreshSkyBlue,
+                badgeContainer = FreshSkyContainer,
+                badgeContent = FreshSkyDeepText,
+                onClick = onQuickCollectEmi,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_collect_emi")
+            )
+            DashboardFeatureTile(
+                title = strings.tileLoanRequestAndRisk,
+                primaryValue = "मागणी: $pendingLoanRequestsCount",
+                badgeText = "मंजुरी",
+                icon = Icons.Outlined.Assessment,
+                accentColor = FreshOrangeSecondary,
+                badgeContainer = FreshOrangeContainer,
+                badgeContent = FreshOrangeDeepText,
+                onClick = onReviewLoanRequests,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_review_requests")
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DashboardFeatureTile(
+                title = strings.addMember,
+                primaryValue = "सभासद नोंद",
+                badgeText = "+",
+                icon = Icons.Outlined.GroupAdd,
+                accentColor = FreshBluePrimary,
+                badgeContainer = FreshBlueLightContainer,
+                badgeContent = FreshBlueDeepText,
+                onClick = onQuickAddMember,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_add_member")
+            )
+            DashboardFeatureTile(
+                title = strings.quickOtherEntry,
+                primaryValue = "रोजकीर्द",
+                badgeText = "जमा/नावे",
+                icon = Icons.Outlined.AccountBalanceWallet,
+                accentColor = WarmGoldAccent,
+                badgeContainer = SoftGoldChampagne,
+                badgeContent = FreshOrangeDeepText,
+                onClick = onQuickOtherTransaction,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_other_tx")
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DashboardFeatureTile(
+                title = strings.tilePendingSavings,
+                primaryValue = "यादी ($pendingSavingsCount)",
+                badgeText = "तक्ता",
+                icon = Icons.Outlined.PendingActions,
+                accentColor = FreshOrangeSecondary,
+                badgeContainer = FreshOrangeContainer,
+                badgeContent = FreshOrangeDeepText,
+                onClick = onOpenPendingSavings,
+                modifier = Modifier.weight(1f)
+            )
+            DashboardFeatureTile(
+                title = strings.quickAddNotice,
+                primaryValue = "सूचना फलक",
+                badgeText = "नियम",
+                icon = Icons.Outlined.Campaign,
+                accentColor = FreshSkyBlue,
+                badgeContainer = FreshSkyContainer,
+                badgeContent = FreshSkyDeepText,
+                onClick = onQuickAddNotice,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_add_notice")
+            )
+        }
+
+        // Direct link to Pending EMI table for quick batch collection
+        Surface(
+            onClick = onOpenPendingEmi,
+            shape = RoundedCornerShape(14.dp),
+            color = PureWhiteSurface,
+            border = BorderStroke(1.dp, SoftGoldBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${strings.tilePendingEmi} तक्ता उघडा (थेट वसुली)",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = FreshBlueDeepText
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = FreshOrangeContainer
+                ) {
+                    Text(
+                        text = "$pendingEmiCount बाकी",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = FreshOrangeDeepText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
     }
 }

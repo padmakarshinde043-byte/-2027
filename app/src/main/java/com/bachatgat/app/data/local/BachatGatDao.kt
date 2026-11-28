@@ -53,7 +53,58 @@ interface BachatGatDao {
     @Query("DELETE FROM transactions WHERE id = :transactionId")
     suspend fun deleteTransactionById(transactionId: String)
 
+    // Loan Accounts (Multi-rate loans per member)
+    @Query("SELECT * FROM loan_accounts WHERE groupId = :groupId ORDER BY disbursedAtMillis DESC")
+    fun observeLoanAccountsForGroup(groupId: String): Flow<List<LoanAccountEntity>>
+
+    @Query("SELECT * FROM loan_accounts ORDER BY disbursedAtMillis DESC")
+    suspend fun getAllLoanAccountsSnapshot(): List<LoanAccountEntity>
+
+    @Query("SELECT * FROM loan_accounts WHERE id = :loanId LIMIT 1")
+    suspend fun getLoanAccountById(loanId: String): LoanAccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLoanAccount(loan: LoanAccountEntity)
+
+    @Query("DELETE FROM loan_accounts WHERE id = :loanId")
+    suspend fun deleteLoanAccountById(loanId: String)
+
+    // Loan Requests
+    @Query("SELECT * FROM loan_requests WHERE groupId = :groupId ORDER BY requestedAtMillis DESC")
+    fun observeLoanRequestsForGroup(groupId: String): Flow<List<LoanRequestEntity>>
+
+    @Query("SELECT * FROM loan_requests ORDER BY requestedAtMillis DESC")
+    suspend fun getAllLoanRequestsSnapshot(): List<LoanRequestEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLoanRequest(request: LoanRequestEntity)
+
+    @Query("DELETE FROM loan_requests WHERE id = :requestId")
+    suspend fun deleteLoanRequestById(requestId: String)
+
+    // Group Notices
+    @Query("SELECT * FROM group_notices WHERE groupId = :groupId ORDER BY createdAtMillis DESC")
+    fun observeGroupNotices(groupId: String): Flow<List<GroupNoticeEntity>>
+
+    @Query("SELECT * FROM group_notices ORDER BY createdAtMillis DESC")
+    suspend fun getAllGroupNoticesSnapshot(): List<GroupNoticeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGroupNotice(notice: GroupNoticeEntity)
+
+    @Query("DELETE FROM group_notices WHERE id = :noticeId")
+    suspend fun deleteGroupNoticeById(noticeId: String)
+
     // Atomic Backup Restore
+    @Query("DELETE FROM group_notices")
+    suspend fun clearAllGroupNotices()
+
+    @Query("DELETE FROM loan_requests")
+    suspend fun clearAllLoanRequests()
+
+    @Query("DELETE FROM loan_accounts")
+    suspend fun clearAllLoanAccounts()
+
     @Query("DELETE FROM transactions")
     suspend fun clearAllTransactions()
 
@@ -72,17 +123,35 @@ interface BachatGatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransactions(transactions: List<TransactionEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLoanAccounts(loans: List<LoanAccountEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLoanRequests(requests: List<LoanRequestEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGroupNotices(notices: List<GroupNoticeEntity>)
+
     @Transaction
     suspend fun restoreFullBackup(
         groups: List<SavingGroupEntity>,
         members: List<MemberEntity>,
-        transactions: List<TransactionEntity>
+        transactions: List<TransactionEntity>,
+        loanAccounts: List<LoanAccountEntity>,
+        loanRequests: List<LoanRequestEntity>,
+        groupNotices: List<GroupNoticeEntity>
     ) {
+        clearAllGroupNotices()
+        clearAllLoanRequests()
+        clearAllLoanAccounts()
         clearAllTransactions()
         clearAllMembers()
         clearAllGroups()
         insertGroups(groups)
         insertMembers(members)
         insertTransactions(transactions)
+        insertLoanAccounts(loanAccounts)
+        insertLoanRequests(loanRequests)
+        insertGroupNotices(groupNotices)
     }
 }

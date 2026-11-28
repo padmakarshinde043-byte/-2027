@@ -283,15 +283,28 @@ fun GroupsToolsScreen(
                             modifier = Modifier.weight(1f)
                         )
                         RuleInfoChip(
-                            label = strings.interestRateDefault,
-                            value = "${activeGroup.interestRatePercent}%",
+                            label = "${strings.colInterestRate} (${strings.regularRateLabel}/${strings.extraRateLabel})",
+                            value = "${activeGroup.interestRatePercent.toInt()}% / ${activeGroup.secondaryInterestRatePercent.toInt()}%",
                             bgColor = FreshSkyContainer,
                             textColor = FreshSkyDeepText,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         RuleInfoChip(
-                            label = strings.lateFeeDefault,
-                            value = ReportGenerator.formatRupees(activeGroup.lateFeeAmount),
+                            label = strings.dueDayOfMonthLabel,
+                            value = "${activeGroup.dueDayOfMonth} ${strings.dayOfMonthSuffix}",
+                            bgColor = FreshBlueLightContainer,
+                            textColor = FreshBlueDeepText,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RuleInfoChip(
+                            label = strings.dailyFineLabel,
+                            value = "${ReportGenerator.formatRupees(activeGroup.dailyFineAmount)}/दिवस",
                             bgColor = FreshOrangeContainer,
                             textColor = FreshOrangeDeepText,
                             modifier = Modifier.weight(1f)

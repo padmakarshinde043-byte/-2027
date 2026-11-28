@@ -14,9 +14,12 @@ import java.util.UUID
 data class SavingGroupEntity(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
     val name: String,
-    val monthlySavingAmount: Double = 500.0,
-    val interestRatePercent: Double = 2.0,
+    val monthlySavingAmount: Double = 1000.0,
+    val interestRatePercent: Double = 1.0,
+    val secondaryInterestRatePercent: Double = 2.0,
     val lateFeeAmount: Double = 50.0,
+    val dueDayOfMonth: Int = 3,
+    val dailyFineAmount: Double = 5.0,
     val bankName: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -68,5 +71,96 @@ data class TransactionEntity(
     val amount: Double,
     val dateMillis: Long = System.currentTimeMillis(),
     val note: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val loanId: String? = null,
+    val interestRatePercent: Double? = null,
+    val billingYearMonth: String? = null
+)
+
+@Serializable
+@Entity(
+    tableName = "loan_accounts",
+    foreignKeys = [
+        ForeignKey(
+            entity = SavingGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["groupId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["groupId"]),
+        Index(value = ["memberId"])
+    ]
+)
+data class LoanAccountEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val groupId: String,
+    val memberId: String,
+    val principalAmount: Double,
+    val remainingPrincipal: Double,
+    val interestRatePercent: Double = 1.0,
+    val disbursedAtMillis: Long = System.currentTimeMillis(),
+    val status: String = STATUS_ACTIVE,
+    val note: String = ""
+) {
+    companion object {
+        const val STATUS_ACTIVE = "ACTIVE"
+        const val STATUS_CLOSED = "CLOSED"
+    }
+}
+
+@Serializable
+@Entity(
+    tableName = "loan_requests",
+    foreignKeys = [
+        ForeignKey(
+            entity = SavingGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["groupId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["groupId"]),
+        Index(value = ["memberId"])
+    ]
+)
+data class LoanRequestEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val groupId: String,
+    val memberId: String,
+    val requestedAmount: Double,
+    val interestRatePercent: Double = 1.0,
+    val requestedAtMillis: Long = System.currentTimeMillis(),
+    val status: String = STATUS_PENDING,
+    val note: String = ""
+) {
+    companion object {
+        const val STATUS_PENDING = "PENDING"
+        const val STATUS_APPROVED = "APPROVED"
+        const val STATUS_REJECTED = "REJECTED"
+    }
+}
+
+@Serializable
+@Entity(
+    tableName = "group_notices",
+    foreignKeys = [
+        ForeignKey(
+            entity = SavingGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["groupId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["groupId"])]
+)
+data class GroupNoticeEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val groupId: String,
+    val title: String,
+    val content: String,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val createdByRole: String = ""
 )
