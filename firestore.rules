@@ -1,0 +1,396 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Core Authentication & Ownership Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && !id.matches('.*(/|\\\\).*');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Field Validation Helpers ---
+    function hasOnlyFields(data, allowed) {
+      return data.keys().hasOnly(allowed);
+    }
+
+    function hasRequiredFields(data, required) {
+      return data.keys().hasAll(required);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isValidNonNegativeNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isValidPositiveNumber(val, maxVal) {
+      return (val is int || val is float) && val > 0 && val <= maxVal;
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data)
+        || ((data[field] is int || data[field] is float)
+          && data[field] >= minVal
+          && data[field] <= maxVal);
+    }
+
+    function isValidEpochMillis(val) {
+      return val is int && val >= 0;
+    }
+
+    function isUnchanged(field) {
+      return incoming()[field] == existing()[field];
+    }
+
+    // --- Entity Schema Validators ---
+    function isValidUserProfile(data, userId) {
+      return hasOnlyFields(data, ['userId', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && hasRequiredFields(data, ['userId', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && isValidOptionalString(data, 'displayName', 0, 120)
+        && isValidOptionalString(data, 'email', 0, 200)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavingGroup(data, userId) {
+      return hasOnlyFields(data, [
+          'userId',
+          'name',
+          'monthlySavingAmount',
+          'interestRatePercent',
+          'secondaryInterestRatePercent',
+          'lateFeeAmount',
+          'dueDayOfMonth',
+          'dailyFineAmount',
+          'bankName',
+          'syncVersion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'userId',
+          'name',
+          'monthlySavingAmount',
+          'interestRatePercent',
+          'secondaryInterestRatePercent',
+          'lateFeeAmount',
+          'dueDayOfMonth',
+          'dailyFineAmount',
+          'bankName',
+          'syncVersion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidString(data.name, 1, 120)
+        && isValidNonNegativeNumber(data.monthlySavingAmount, 1000000)
+        && isValidNonNegativeNumber(data.interestRatePercent, 25)
+        && isValidNonNegativeNumber(data.secondaryInterestRatePercent, 25)
+        && isValidNonNegativeNumber(data.lateFeeAmount, 100000)
+        && data.dueDayOfMonth is int && data.dueDayOfMonth >= 1 && data.dueDayOfMonth <= 28
+        && isValidNonNegativeNumber(data.dailyFineAmount, 10000)
+        && isValidString(data.bankName, 0, 120)
+        && data.syncVersion is int && data.syncVersion >= 0
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMember(data, userId) {
+      return hasOnlyFields(data, [
+          'userId', 'groupId', 'name', 'phone', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'userId', 'groupId', 'name', 'phone', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.groupId)
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.phone, 0, 25)
+        && data.role in ['PRESIDENT', 'SECRETARY', 'TREASURER', 'MEMBER']
+        && isValidEpochMillis(data.joinedAtMillis)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data, userId) {
+      return hasOnlyFields(data, [
+          'userId',
+          'groupId',
+          'memberId',
+          'type',
+          'amount',
+          'dateMillis',
+          'note',
+          'loanId',
+          'interestRatePercent',
+          'billingYearMonth',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'userId', 'groupId', 'type', 'amount', 'dateMillis', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.groupId)
+        && isValidOptionalString(data, 'memberId', 1, 128)
+        && data.type in [
+          'MONTHLY_SAVING',
+          'LOAN_DISBURSED',
+          'LOAN_REPAYMENT',
+          'LOAN_INTEREST',
+          'LATE_FEE',
+          'BANK_DEPOSIT',
+          'BANK_WITHDRAWAL',
+          'OTHER_EXPENSE',
+          'OTHER_INCOME'
+        ]
+        && isValidPositiveNumber(data.amount, 100000000)
+        && isValidEpochMillis(data.dateMillis)
+        && isValidString(data.note, 0, 200)
+        && isValidOptionalString(data, 'loanId', 1, 128)
+        && isValidOptionalNumber(data, 'interestRatePercent', 0, 25)
+        && isValidOptionalString(data, 'billingYearMonth', 4, 12)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLoanAccount(data, userId) {
+      return hasOnlyFields(data, [
+          'userId',
+          'groupId',
+          'memberId',
+          'principalAmount',
+          'remainingPrincipal',
+          'interestRatePercent',
+          'disbursedAtMillis',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'userId',
+          'groupId',
+          'memberId',
+          'principalAmount',
+          'remainingPrincipal',
+          'interestRatePercent',
+          'disbursedAtMillis',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.groupId)
+        && isValidId(data.memberId)
+        && isValidPositiveNumber(data.principalAmount, 100000000)
+        && isValidNonNegativeNumber(data.remainingPrincipal, 100000000)
+        && isValidNonNegativeNumber(data.interestRatePercent, 25)
+        && isValidEpochMillis(data.disbursedAtMillis)
+        && data.status in ['ACTIVE', 'CLOSED']
+        && isValidString(data.note, 0, 200)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLoanRequest(data, userId) {
+      return hasOnlyFields(data, [
+          'userId',
+          'groupId',
+          'memberId',
+          'requestedAmount',
+          'interestRatePercent',
+          'requestedAtMillis',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'userId',
+          'groupId',
+          'memberId',
+          'requestedAmount',
+          'interestRatePercent',
+          'requestedAtMillis',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.groupId)
+        && isValidId(data.memberId)
+        && isValidPositiveNumber(data.requestedAmount, 100000000)
+        && isValidNonNegativeNumber(data.interestRatePercent, 25)
+        && isValidEpochMillis(data.requestedAtMillis)
+        && data.status in ['PENDING', 'APPROVED', 'REJECTED']
+        && isValidString(data.note, 0, 200)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGroupNotice(data, userId) {
+      return hasOnlyFields(data, [
+          'userId',
+          'groupId',
+          'title',
+          'content',
+          'createdAtMillis',
+          'createdByRole',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'userId',
+          'groupId',
+          'title',
+          'content',
+          'createdAtMillis',
+          'createdByRole',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.groupId)
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.content, 1, 600)
+        && isValidEpochMillis(data.createdAtMillis)
+        && isValidString(data.createdByRole, 0, 40)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules (Zero-Trust Per-User Isolation, Zero get() Overhead) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isUnchanged('userId')
+        && isUnchanged('createdAt');
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /groups/{groupId} {
+        allow get: if isOwner(userId) && isValidId(groupId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(groupId)
+          && isValidSavingGroup(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(groupId)
+          && isValidSavingGroup(incoming(), userId)
+          && isUnchanged('userId')
+          && isUnchanged('createdAt');
+        allow delete: if isOwner(userId) && isValidId(groupId);
+      }
+
+      match /members/{memberId} {
+        allow get: if isOwner(userId) && isValidId(memberId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(memberId)
+          && isValidMember(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(memberId)
+          && isValidMember(incoming(), userId)
+          && isUnchanged('userId')
+          && isUnchanged('createdAt');
+        allow delete: if isOwner(userId) && isValidId(memberId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && isUnchanged('userId')
+          && isUnchanged('createdAt');
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      match /loanAccounts/{loanId} {
+        allow get: if isOwner(userId) && isValidId(loanId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(loanId)
+          && isValidLoanAccount(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(loanId)
+          && isValidLoanAccount(incoming(), userId)
+          && isUnchanged('userId')
+          && isUnchanged('createdAt');
+        allow delete: if isOwner(userId) && isValidId(loanId);
+      }
+
+      match /loanRequests/{requestId} {
+        allow get: if isOwner(userId) && isValidId(requestId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(requestId)
+          && isValidLoanRequest(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(requestId)
+          && isValidLoanRequest(incoming(), userId)
+          && isUnchanged('userId')
+          && isUnchanged('createdAt');
+        allow delete: if isOwner(userId) && isValidId(requestId);
+      }
+
+      match /notices/{noticeId} {
+        allow get: if isOwner(userId) && isValidId(noticeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(noticeId)
+          && isValidGroupNotice(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidId(noticeId)
+          && isValidGroupNotice(incoming(), userId)
+          && isUnchanged('userId')
+          && isUnchanged('createdAt');
+        allow delete: if isOwner(userId) && isValidId(noticeId);
+      }
+    }
+
+    // --- Default Deny Catch-All ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

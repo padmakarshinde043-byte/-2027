@@ -32,6 +32,10 @@ import com.bachatgat.app.data.model.PeriodFilter
 import com.bachatgat.app.data.model.PeriodSummary
 import com.bachatgat.app.data.model.TransactionType
 import com.bachatgat.app.data.preferences.UserPreferencesRepository
+import com.bachatgat.app.data.remote.CloudSyncPullResult
+import com.bachatgat.app.data.remote.FirestoreCloudSyncRepository
+import com.bachatgat.app.data.remote.FirestoreErrorHandler
+import com.bachatgat.app.data.remote.OperationType
 import com.bachatgat.app.data.repository.BachatGatRepository
 import com.bachatgat.app.data.security.PasswordHasher
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
@@ -79,7 +83,13 @@ data class BachatGatUiState(
     val language: AppLanguage = AppLanguage.MARATHI,
     val loggedInOfficer: OfficerRole? = null,
     val hasPresidentPassword: Boolean = false,
-    val hasSecretaryPassword: Boolean = false
+    val hasSecretaryPassword: Boolean = false,
+    val googleUserEmail: String = "",
+    val googleUserName: String = "",
+    val isCloudSyncing: Boolean = false,
+    val cloudSyncVersion: Long = 0L,
+    val cloudLastSyncedMillis: Long = 0L,
+    val cloudSyncError: String? = null
 ) {
     val canEdit: Boolean
         get() = loggedInOfficer == OfficerRole.PRESIDENT || loggedInOfficer == OfficerRole.SECRETARY
@@ -98,7 +108,11 @@ sealed class OfficerAuthResult {
 @OptIn(ExperimentalCoroutinesApi::class)
 class BachatGatViewModel(
     private val repository: BachatGatRepository,
-    private val preferences: UserPreferencesRepository
+    private val preferences: UserPreferencesRepository,
+    private val cloudSync: FirestoreCloudSyncRepository,
+    private val currentUserId: String,
+    private val currentUserEmail: String?,
+    private val currentUserDisplayName: String?
 ) : ViewModel() {
 
     private val initialCal = Calendar.getInstance()
@@ -110,7 +124,10 @@ class BachatGatViewModel(
     private val _selectedCategory = MutableStateFlow<TransactionType?>(null)
     private val _searchQuery = MutableStateFlow("")
     private val _loggedInOfficer = MutableStateFlow<OfficerRole?>(null)
+    private val _isCloudSyncing = MutableStateFlow(false)
+    private val _cloudSyncError = MutableStateFlow<String?>(null)
 
+    private var lastManualSyncAttemptMillis = 0L
     private var consecutiveFailedAttempts = 0
     private var lockoutUntilMillis = 0L
 
@@ -135,6 +152,8 @@ class BachatGatViewModel(
                 repository.saveGroup(defaultGroup)
                 preferences.setSelectedGroupId(defaultGroup.id)
             }
+            // Quota-safe 1-read startup sync check
+            performCloudSync(userInitiated = false)
         }
     }
 
@@ -172,13 +191,23 @@ class BachatGatViewModel(
         GroupLedgerData(group, members, txs, loans, requests)
     }
 
+    private val cloudStatusFlow = combine(
+        _isCloudSyncing,
+        preferences.cloudSyncVersion,
+        preferences.cloudLastSyncedMillis,
+        _cloudSyncError
+    ) { syncing, version, lastMillis, error ->
+        CloudStatusSnapshot(syncing, version, lastMillis, error)
+    }
+
     private val authAndNoticesFlow = combine(
         _loggedInOfficer,
         preferences.hasPresidentPassword,
         preferences.hasSecretaryPassword,
-        noticesFlow
-    ) { officer, hasPres, hasSec, notices ->
-        AuthAndNoticesSnapshot(officer, hasPres, hasSec, notices)
+        noticesFlow,
+        cloudStatusFlow
+    ) { officer, hasPres, hasSec, notices, cloudStatus ->
+        AuthAndNoticesSnapshot(officer, hasPres, hasSec, notices, cloudStatus)
     }
 
     private val filtersFlow = combine(
@@ -302,13 +331,134 @@ class BachatGatViewModel(
             language = AppLanguage.MARATHI,
             loggedInOfficer = authAndNotices.loggedInOfficer,
             hasPresidentPassword = authAndNotices.hasPresidentPassword,
-            hasSecretaryPassword = authAndNotices.hasSecretaryPassword
+            hasSecretaryPassword = authAndNotices.hasSecretaryPassword,
+            googleUserEmail = currentUserEmail.orEmpty(),
+            googleUserName = currentUserDisplayName.orEmpty(),
+            isCloudSyncing = authAndNotices.cloudStatus.isSyncing,
+            cloudSyncVersion = authAndNotices.cloudStatus.syncVersion,
+            cloudLastSyncedMillis = authAndNotices.cloudStatus.lastSyncedMillis,
+            cloudSyncError = authAndNotices.cloudStatus.error
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = BachatGatUiState()
+        initialValue = BachatGatUiState(
+            googleUserEmail = currentUserEmail.orEmpty(),
+            googleUserName = currentUserDisplayName.orEmpty()
+        )
     )
+
+    // --- Quota-Safe Firebase Cloud Sync ---
+
+    fun triggerManualCloudSync() {
+        val now = System.currentTimeMillis()
+        if (_isCloudSyncing.value) return
+        if (now - lastManualSyncAttemptMillis < MANUAL_SYNC_COOLDOWN_MS) {
+            viewModelScope.launch {
+                _messages.emit(MarathiBankingStrings.cloudSyncCooldownMsg)
+            }
+            return
+        }
+        lastManualSyncAttemptMillis = now
+        viewModelScope.launch {
+            performCloudSync(userInitiated = true)
+        }
+    }
+
+    private suspend fun performCloudSync(userInitiated: Boolean) {
+        if (_isCloudSyncing.value) return
+        _isCloudSyncing.value = true
+        _cloudSyncError.value = null
+        try {
+            val localVersion = preferences.getCloudSyncStateForUid(currentUserId)
+            val localSnap = repository.getFullLocalSnapshot()
+            val localGroup = localSnap.groups.firstOrNull { it.id == SINGLE_GROUP_ID }
+                ?: localSnap.groups.firstOrNull()
+            val forcePull = localVersion == 0L && localSnap.members.isEmpty() && localSnap.transactions.isEmpty()
+
+            val pullResult = cloudSync.pullIfCloudNewer(
+                groupId = SINGLE_GROUP_ID,
+                localLastSyncedVersion = localVersion,
+                forceFullPull = forcePull
+            )
+
+            pullResult.onSuccess { outcome ->
+                when (outcome) {
+                    is CloudSyncPullResult.NeedsInitialUpload -> {
+                        val groupToUpload = localGroup ?: SavingGroupEntity(
+                            id = SINGLE_GROUP_ID,
+                            name = MarathiBankingStrings.defaultGroupName
+                        )
+                        val uploadRes = cloudSync.uploadFullSnapshot(
+                            group = groupToUpload,
+                            members = localSnap.members.filter { it.groupId == groupToUpload.id },
+                            transactions = localSnap.transactions.filter { it.groupId == groupToUpload.id },
+                            loanAccounts = localSnap.loanAccounts.filter { it.groupId == groupToUpload.id },
+                            loanRequests = localSnap.loanRequests.filter { it.groupId == groupToUpload.id },
+                            notices = localSnap.groupNotices.filter { it.groupId == groupToUpload.id },
+                            nextVersion = 1L
+                        )
+                        uploadRes.onSuccess { newVersion ->
+                            preferences.updateCloudSyncState(currentUserId, newVersion)
+                            if (userInitiated) _messages.emit(MarathiBankingStrings.cloudSyncSuccessMsg)
+                        }.onFailure { err ->
+                            val msg = FirestoreErrorHandler.handleFirestoreError(
+                                err as? Exception ?: Exception(err),
+                                OperationType.WRITE,
+                                "users/$currentUserId/groups/$SINGLE_GROUP_ID"
+                            )
+                            _cloudSyncError.value = msg
+                            if (userInitiated) _messages.emit(msg)
+                        }
+                    }
+
+                    is CloudSyncPullResult.UpToDate -> {
+                        preferences.updateCloudSyncState(currentUserId, outcome.version)
+                        if (userInitiated) _messages.emit(MarathiBankingStrings.cloudUpToDateMsg)
+                    }
+
+                    is CloudSyncPullResult.UpdatedData -> {
+                        repository.replaceAllFromCloud(
+                            group = outcome.group,
+                            members = outcome.members,
+                            transactions = outcome.transactions,
+                            loanAccounts = outcome.loanAccounts,
+                            loanRequests = outcome.loanRequests,
+                            notices = outcome.notices
+                        )
+                        preferences.setSelectedGroupId(outcome.group.id)
+                        preferences.updateCloudSyncState(currentUserId, outcome.version)
+                        if (userInitiated) _messages.emit(MarathiBankingStrings.cloudSyncSuccessMsg)
+                    }
+                }
+            }.onFailure { err ->
+                val msg = FirestoreErrorHandler.handleFirestoreError(
+                    err as? Exception ?: Exception(err),
+                    OperationType.GET,
+                    "users/$currentUserId/groups/$SINGLE_GROUP_ID"
+                )
+                _cloudSyncError.value = msg
+                if (userInitiated) _messages.emit(msg)
+            }
+        } finally {
+            _isCloudSyncing.value = false
+        }
+    }
+
+    private suspend fun markLocalCloudWriteSuccess() {
+        val current = preferences.getCloudSyncStateForUid(currentUserId)
+        preferences.updateCloudSyncState(currentUserId, (current + 1L).coerceAtLeast(1L))
+        _cloudSyncError.value = null
+    }
+
+    private fun handleBackgroundSyncFailure(err: Throwable) {
+        val msg = FirestoreErrorHandler.handleFirestoreError(
+            err as? Exception ?: Exception(err),
+            OperationType.WRITE,
+            "users/$currentUserId"
+        )
+        _cloudSyncError.value = msg
+    }
 
     // --- Month Navigation & Inspection ---
 
@@ -537,18 +687,20 @@ class BachatGatViewModel(
         val safeRate = interestRatePercent.coerceIn(0.0, 25.0)
         val safeNote = note.trim().take(120)
         viewModelScope.launch {
-            repository.saveLoanRequest(
-                LoanRequestEntity(
-                    id = UUID.randomUUID().toString(),
-                    groupId = groupId,
-                    memberId = memberId,
-                    requestedAmount = requestedAmount,
-                    interestRatePercent = safeRate,
-                    requestedAtMillis = System.currentTimeMillis(),
-                    status = LoanRequestEntity.STATUS_PENDING,
-                    note = safeNote
-                )
+            val req = LoanRequestEntity(
+                id = UUID.randomUUID().toString(),
+                groupId = groupId,
+                memberId = memberId,
+                requestedAmount = requestedAmount,
+                interestRatePercent = safeRate,
+                requestedAtMillis = System.currentTimeMillis(),
+                status = LoanRequestEntity.STATUS_PENDING,
+                note = safeNote
             )
+            repository.saveLoanRequest(req)
+            cloudSync.saveLoanRequest(req, state.activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
             _messages.emit(MarathiBankingStrings.loanRequestSubmittedMsg)
         }
     }
@@ -558,7 +710,8 @@ class BachatGatViewModel(
     fun approveLoanRequest(requestId: String) {
         if (!requireOfficerAuthorized()) return
         val state = uiState.value
-        val groupId = state.activeGroup?.id ?: return
+        val activeGroup = state.activeGroup ?: return
+        val groupId = activeGroup.id
         val req = state.loanRequests.firstOrNull {
             it.id == requestId && it.status == LoanRequestEntity.STATUS_PENDING
         } ?: return
@@ -578,30 +731,40 @@ class BachatGatViewModel(
                 status = LoanAccountEntity.STATUS_ACTIVE,
                 note = req.note
             )
-            repository.saveLoanAccount(loan)
-            repository.saveTransaction(
-                TransactionEntity(
-                    id = UUID.randomUUID().toString(),
-                    groupId = groupId,
-                    memberId = req.memberId,
-                    type = TransactionType.LOAN_DISBURSED.name,
-                    amount = req.requestedAmount,
-                    dateMillis = now,
-                    note = req.note.ifBlank { "${formatRate(req.interestRatePercent)} कर्जवाटप (मागणी मंजूर)" },
-                    loanId = loanId,
-                    interestRatePercent = req.interestRatePercent,
-                    billingYearMonth = ymKey
-                )
+            val tx = TransactionEntity(
+                id = UUID.randomUUID().toString(),
+                groupId = groupId,
+                memberId = req.memberId,
+                type = TransactionType.LOAN_DISBURSED.name,
+                amount = req.requestedAmount,
+                dateMillis = now,
+                note = req.note.ifBlank { "${formatRate(req.interestRatePercent)} कर्जवाटप (मागणी मंजूर)" },
+                loanId = loanId,
+                interestRatePercent = req.interestRatePercent,
+                billingYearMonth = ymKey
             )
-            repository.saveLoanRequest(req.copy(status = LoanRequestEntity.STATUS_APPROVED))
+            val approvedReq = req.copy(status = LoanRequestEntity.STATUS_APPROVED)
+            repository.saveLoanAccount(loan)
+            repository.saveTransaction(tx)
+            repository.saveLoanRequest(approvedReq)
+            // Single syncVersion bump for the combined 3-doc approval operation
+            cloudSync.saveLoanAccount(loan, null)
+            cloudSync.saveTransaction(tx, null)
+            cloudSync.saveLoanRequest(approvedReq, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
             _messages.emit(MarathiBankingStrings.loanRequestApprovedMsg)
         }
     }
 
     fun rejectLoanRequest(requestId: String) {
         if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup
         viewModelScope.launch {
             repository.deleteLoanRequest(requestId)
+            cloudSync.deleteLoanRequest(requestId, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
             _messages.emit(MarathiBankingStrings.loanRequestRejectedMsg)
         }
     }
@@ -614,39 +777,42 @@ class BachatGatViewModel(
         note: String
     ) {
         if (!requireOfficerAuthorized()) return
-        val groupId = uiState.value.activeGroup?.id ?: return
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         if (amount <= 0.0) return
         val safeRate = interestRatePercent.coerceIn(0.0, 25.0)
         viewModelScope.launch {
             val loanId = UUID.randomUUID().toString()
             val ymKey = yearMonthFromMillis(dateMillis)
-            repository.saveLoanAccount(
-                LoanAccountEntity(
-                    id = loanId,
-                    groupId = groupId,
-                    memberId = memberId,
-                    principalAmount = amount,
-                    remainingPrincipal = amount,
-                    interestRatePercent = safeRate,
-                    disbursedAtMillis = dateMillis,
-                    status = LoanAccountEntity.STATUS_ACTIVE,
-                    note = note.trim().take(120)
-                )
+            val loan = LoanAccountEntity(
+                id = loanId,
+                groupId = groupId,
+                memberId = memberId,
+                principalAmount = amount,
+                remainingPrincipal = amount,
+                interestRatePercent = safeRate,
+                disbursedAtMillis = dateMillis,
+                status = LoanAccountEntity.STATUS_ACTIVE,
+                note = note.trim().take(120)
             )
-            repository.saveTransaction(
-                TransactionEntity(
-                    id = UUID.randomUUID().toString(),
-                    groupId = groupId,
-                    memberId = memberId,
-                    type = TransactionType.LOAN_DISBURSED.name,
-                    amount = amount,
-                    dateMillis = dateMillis,
-                    note = note.trim().ifBlank { "${formatRate(safeRate)} कर्जवाटप" },
-                    loanId = loanId,
-                    interestRatePercent = safeRate,
-                    billingYearMonth = ymKey
-                )
+            val tx = TransactionEntity(
+                id = UUID.randomUUID().toString(),
+                groupId = groupId,
+                memberId = memberId,
+                type = TransactionType.LOAN_DISBURSED.name,
+                amount = amount,
+                dateMillis = dateMillis,
+                note = note.trim().ifBlank { "${formatRate(safeRate)} कर्जवाटप" },
+                loanId = loanId,
+                interestRatePercent = safeRate,
+                billingYearMonth = ymKey
             )
+            repository.saveLoanAccount(loan)
+            repository.saveTransaction(tx)
+            cloudSync.saveLoanAccount(loan, null)
+            cloudSync.saveTransaction(tx, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
             _messages.emit(MarathiBankingStrings.loanDisbursedSuccessMsg)
         }
     }
@@ -660,35 +826,42 @@ class BachatGatViewModel(
         note: String = ""
     ) {
         if (!requireOfficerAuthorized()) return
-        val groupId = uiState.value.activeGroup?.id ?: return
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         if (savingAmount <= 0.0) return
         viewModelScope.launch {
             val ym = billingYearMonth.ifBlank { yearMonthFromMillis(dateMillis) }
-            repository.saveTransaction(
-                TransactionEntity(
+            val savingTx = TransactionEntity(
+                id = UUID.randomUUID().toString(),
+                groupId = groupId,
+                memberId = memberId,
+                type = TransactionType.MONTHLY_SAVING.name,
+                amount = savingAmount,
+                dateMillis = dateMillis,
+                note = note.trim().ifBlank { "${formatMarathiMonthYearFromKey(ym)} बचत जमा" },
+                billingYearMonth = ym
+            )
+            repository.saveTransaction(savingTx)
+            if (fineAmount > 0.0) {
+                val fineTx = TransactionEntity(
                     id = UUID.randomUUID().toString(),
                     groupId = groupId,
                     memberId = memberId,
-                    type = TransactionType.MONTHLY_SAVING.name,
-                    amount = savingAmount,
+                    type = TransactionType.LATE_FEE.name,
+                    amount = fineAmount,
                     dateMillis = dateMillis,
-                    note = note.trim().ifBlank { "${formatMarathiMonthYearFromKey(ym)} बचत जमा" },
+                    note = "${formatMarathiMonthYearFromKey(ym)} बचत विलंब दंड",
                     billingYearMonth = ym
                 )
-            )
-            if (fineAmount > 0.0) {
-                repository.saveTransaction(
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        groupId = groupId,
-                        memberId = memberId,
-                        type = TransactionType.LATE_FEE.name,
-                        amount = fineAmount,
-                        dateMillis = dateMillis,
-                        note = "${formatMarathiMonthYearFromKey(ym)} बचत विलंब दंड",
-                        billingYearMonth = ym
-                    )
-                )
+                repository.saveTransaction(fineTx)
+                cloudSync.saveTransaction(savingTx, null)
+                cloudSync.saveTransaction(fineTx, activeGroup)
+                    .onSuccess { markLocalCloudWriteSuccess() }
+                    .onFailure(::handleBackgroundSyncFailure)
+            } else {
+                cloudSync.saveTransaction(savingTx, activeGroup)
+                    .onSuccess { markLocalCloudWriteSuccess() }
+                    .onFailure(::handleBackgroundSyncFailure)
             }
             _messages.emit(MarathiBankingStrings.savingRecordedSuccessMsg)
         }
@@ -704,7 +877,8 @@ class BachatGatViewModel(
         note: String = ""
     ) {
         if (!requireOfficerAuthorized()) return
-        val groupId = uiState.value.activeGroup?.id ?: return
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         val safePrincipal = principalPaid.coerceAtLeast(0.0)
         val safeInterest = interestPaid.coerceAtLeast(0.0)
         val safeFine = finePaid.coerceAtLeast(0.0)
@@ -719,94 +893,104 @@ class BachatGatViewModel(
             } else {
                 LoanAccountEntity.STATUS_ACTIVE
             }
-            repository.saveLoanAccount(
-                loan.copy(
-                    remainingPrincipal = if (newRemaining <= 0.01) 0.0 else newRemaining,
-                    status = newStatus
-                )
+            val updatedLoan = loan.copy(
+                remainingPrincipal = if (newRemaining <= 0.01) 0.0 else newRemaining,
+                status = newStatus
             )
+            repository.saveLoanAccount(updatedLoan)
+            cloudSync.saveLoanAccount(updatedLoan, null)
 
             val rateLabel = formatRate(loan.interestRatePercent)
             val monthLabel = formatMarathiMonthYearFromKey(ym)
 
             if (safePrincipal > 0.0) {
-                repository.saveTransaction(
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        groupId = groupId,
-                        memberId = loan.memberId,
-                        type = TransactionType.LOAN_REPAYMENT.name,
-                        amount = safePrincipal,
-                        dateMillis = dateMillis,
-                        note = note.trim().ifBlank { "$monthLabel कर्जहप्ता ($rateLabel)" },
-                        loanId = loan.id,
-                        interestRatePercent = loan.interestRatePercent,
-                        billingYearMonth = ym
-                    )
+                val tx = TransactionEntity(
+                    id = UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    memberId = loan.memberId,
+                    type = TransactionType.LOAN_REPAYMENT.name,
+                    amount = safePrincipal,
+                    dateMillis = dateMillis,
+                    note = note.trim().ifBlank { "$monthLabel कर्जहप्ता ($rateLabel)" },
+                    loanId = loan.id,
+                    interestRatePercent = loan.interestRatePercent,
+                    billingYearMonth = ym
                 )
+                repository.saveTransaction(tx)
+                cloudSync.saveTransaction(tx, null)
             }
             if (safeInterest > 0.0) {
-                repository.saveTransaction(
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        groupId = groupId,
-                        memberId = loan.memberId,
-                        type = TransactionType.LOAN_INTEREST.name,
-                        amount = safeInterest,
-                        dateMillis = dateMillis,
-                        note = note.trim().ifBlank { "$monthLabel कर्ज व्याज ($rateLabel)" },
-                        loanId = loan.id,
-                        interestRatePercent = loan.interestRatePercent,
-                        billingYearMonth = ym
-                    )
+                val tx = TransactionEntity(
+                    id = UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    memberId = loan.memberId,
+                    type = TransactionType.LOAN_INTEREST.name,
+                    amount = safeInterest,
+                    dateMillis = dateMillis,
+                    note = note.trim().ifBlank { "$monthLabel कर्ज व्याज ($rateLabel)" },
+                    loanId = loan.id,
+                    interestRatePercent = loan.interestRatePercent,
+                    billingYearMonth = ym
                 )
+                repository.saveTransaction(tx)
+                cloudSync.saveTransaction(tx, null)
             }
             if (safeFine > 0.0) {
-                repository.saveTransaction(
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        groupId = groupId,
-                        memberId = loan.memberId,
-                        type = TransactionType.LATE_FEE.name,
-                        amount = safeFine,
-                        dateMillis = dateMillis,
-                        note = "$monthLabel कर्जहप्ता विलंब दंड",
-                        loanId = loan.id,
-                        interestRatePercent = loan.interestRatePercent,
-                        billingYearMonth = ym
-                    )
+                val tx = TransactionEntity(
+                    id = UUID.randomUUID().toString(),
+                    groupId = groupId,
+                    memberId = loan.memberId,
+                    type = TransactionType.LATE_FEE.name,
+                    amount = safeFine,
+                    dateMillis = dateMillis,
+                    note = "$monthLabel कर्जहप्ता विलंब दंड",
+                    loanId = loan.id,
+                    interestRatePercent = loan.interestRatePercent,
+                    billingYearMonth = ym
                 )
+                repository.saveTransaction(tx)
+                cloudSync.saveTransaction(tx, null)
             }
+            cloudSync.bumpSyncVersion(activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
             _messages.emit(MarathiBankingStrings.emiRecordedSuccessMsg)
         }
     }
 
     fun saveGroupNotice(title: String, content: String) {
         if (!requireOfficerAuthorized()) return
-        val groupId = uiState.value.activeGroup?.id ?: return
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         val trimmedTitle = title.trim().take(100)
         val trimmedContent = content.trim().take(600)
         if (trimmedTitle.isEmpty() || trimmedContent.isEmpty()) return
         val roleLabel = _loggedInOfficer.value?.let { MarathiBankingStrings.officerRoleLabel(it) }.orEmpty()
         viewModelScope.launch {
-            repository.saveGroupNotice(
-                GroupNoticeEntity(
-                    id = UUID.randomUUID().toString(),
-                    groupId = groupId,
-                    title = trimmedTitle,
-                    content = trimmedContent,
-                    createdAtMillis = System.currentTimeMillis(),
-                    createdByRole = roleLabel
-                )
+            val notice = GroupNoticeEntity(
+                id = UUID.randomUUID().toString(),
+                groupId = groupId,
+                title = trimmedTitle,
+                content = trimmedContent,
+                createdAtMillis = System.currentTimeMillis(),
+                createdByRole = roleLabel
             )
+            repository.saveGroupNotice(notice)
+            cloudSync.saveNotice(notice, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
             _messages.emit(MarathiBankingStrings.noticeSavedMsg)
         }
     }
 
     fun deleteGroupNotice(noticeId: String) {
         if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup
         viewModelScope.launch {
             repository.deleteGroupNotice(noticeId)
+            cloudSync.deleteNotice(noticeId, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
         }
     }
 
@@ -835,6 +1019,9 @@ class BachatGatViewModel(
                 bankName = bankName.trim()
             )
             repository.saveGroup(updated)
+            cloudSync.saveGroup(updated)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
         }
     }
 
@@ -845,7 +1032,8 @@ class BachatGatViewModel(
         role: MemberRole
     ) {
         if (!requireOfficerAuthorized()) return
-        val groupId = uiState.value.activeGroup?.id ?: return
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
@@ -859,13 +1047,20 @@ class BachatGatViewModel(
                 joinedAt = existing?.joinedAt ?: System.currentTimeMillis()
             )
             repository.saveMember(entity)
+            cloudSync.saveMember(entity, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
         }
     }
 
     fun deleteMember(memberId: String) {
         if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup
         viewModelScope.launch {
             repository.deleteMember(memberId)
+            cloudSync.deleteMember(memberId, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
         }
     }
 
@@ -891,19 +1086,19 @@ class BachatGatViewModel(
                 val newLoanId = UUID.randomUUID().toString()
                 linkedLoanId = newLoanId
                 linkedRate = activeGroup.interestRatePercent
-                repository.saveLoanAccount(
-                    LoanAccountEntity(
-                        id = newLoanId,
-                        groupId = activeGroup.id,
-                        memberId = memberId,
-                        principalAmount = amount,
-                        remainingPrincipal = amount,
-                        interestRatePercent = activeGroup.interestRatePercent,
-                        disbursedAtMillis = dateMillis,
-                        status = LoanAccountEntity.STATUS_ACTIVE,
-                        note = note.trim()
-                    )
+                val newLoan = LoanAccountEntity(
+                    id = newLoanId,
+                    groupId = activeGroup.id,
+                    memberId = memberId,
+                    principalAmount = amount,
+                    remainingPrincipal = amount,
+                    interestRatePercent = activeGroup.interestRatePercent,
+                    disbursedAtMillis = dateMillis,
+                    status = LoanAccountEntity.STATUS_ACTIVE,
+                    note = note.trim()
                 )
+                repository.saveLoanAccount(newLoan)
+                cloudSync.saveLoanAccount(newLoan, null)
             }
 
             val entity = TransactionEntity(
@@ -920,13 +1115,20 @@ class BachatGatViewModel(
                 billingYearMonth = ymKey
             )
             repository.saveTransaction(entity)
+            cloudSync.saveTransaction(entity, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
         }
     }
 
     fun deleteTransaction(transactionId: String) {
         if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup
         viewModelScope.launch {
             repository.deleteTransaction(transactionId)
+            cloudSync.deleteTransaction(transactionId, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure(::handleBackgroundSyncFailure)
         }
     }
 
@@ -1054,14 +1256,22 @@ class BachatGatViewModel(
                 }
             }
             result.onSuccess { payload ->
-                if (payload.groups.isEmpty()) {
-                    repository.saveGroup(
-                        SavingGroupEntity(
-                            id = SINGLE_GROUP_ID,
-                            name = MarathiBankingStrings.defaultGroupName
-                        )
-                    )
-                }
+                val targetGroup = payload.groups.firstOrNull() ?: SavingGroupEntity(
+                    id = SINGLE_GROUP_ID,
+                    name = MarathiBankingStrings.defaultGroupName
+                ).also { repository.saveGroup(it) }
+                val nextVer = preferences.getCloudSyncStateForUid(currentUserId) + 1L
+                cloudSync.uploadFullSnapshot(
+                    group = targetGroup,
+                    members = payload.members.filter { it.groupId == targetGroup.id },
+                    transactions = payload.transactions.filter { it.groupId == targetGroup.id },
+                    loanAccounts = payload.loanAccounts.filter { it.groupId == targetGroup.id },
+                    loanRequests = payload.loanRequests.filter { it.groupId == targetGroup.id },
+                    notices = payload.groupNotices.filter { it.groupId == targetGroup.id },
+                    nextVersion = nextVer
+                ).onSuccess { ver ->
+                    preferences.updateCloudSyncState(currentUserId, ver)
+                }.onFailure(::handleBackgroundSyncFailure)
                 _messages.emit(strings.restoreSuccess)
             }.onFailure {
                 _messages.emit(strings.operationFailed)
@@ -1387,11 +1597,19 @@ class BachatGatViewModel(
         val selectedMemberForLoanViewId: String?
     )
 
+    private data class CloudStatusSnapshot(
+        val isSyncing: Boolean,
+        val syncVersion: Long,
+        val lastSyncedMillis: Long,
+        val error: String?
+    )
+
     private data class AuthAndNoticesSnapshot(
         val loggedInOfficer: OfficerRole?,
         val hasPresidentPassword: Boolean,
         val hasSecretaryPassword: Boolean,
-        val notices: List<GroupNoticeEntity>
+        val notices: List<GroupNoticeEntity>,
+        val cloudStatus: CloudStatusSnapshot
     )
 
     companion object {
@@ -1399,6 +1617,7 @@ class BachatGatViewModel(
         private const val MIN_PASSWORD_LENGTH = 4
         private const val MAX_FAILED_ATTEMPTS = 5
         private const val LOCKOUT_DURATION_MS = 30_000L
+        private const val MANUAL_SYNC_COOLDOWN_MS = 30_000L
 
         private val MARATHI_MONTHS = listOf(
             "जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
@@ -1443,11 +1662,22 @@ class BachatGatViewModel(
 
         fun factory(
             repository: BachatGatRepository,
-            preferences: UserPreferencesRepository
+            preferences: UserPreferencesRepository,
+            cloudSync: FirestoreCloudSyncRepository,
+            currentUserId: String,
+            currentUserEmail: String?,
+            currentUserDisplayName: String?
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return BachatGatViewModel(repository, preferences) as T
+                return BachatGatViewModel(
+                    repository = repository,
+                    preferences = preferences,
+                    cloudSync = cloudSync,
+                    currentUserId = currentUserId,
+                    currentUserEmail = currentUserEmail,
+                    currentUserDisplayName = currentUserDisplayName
+                ) as T
             }
         }
     }

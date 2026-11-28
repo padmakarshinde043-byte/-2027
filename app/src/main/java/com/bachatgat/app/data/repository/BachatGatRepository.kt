@@ -115,4 +115,40 @@ class BachatGatRepository(private val dao: BachatGatDao) {
             payload
         }
     }
+
+    suspend fun getFullLocalSnapshot(): BackupPayload {
+        return BackupPayload(
+            schemaVersion = 2,
+            exportedAtMillis = System.currentTimeMillis(),
+            groups = dao.getAllGroupsSnapshot(),
+            members = dao.getAllMembersSnapshot(),
+            transactions = dao.getAllTransactionsSnapshot(),
+            loanAccounts = dao.getAllLoanAccountsSnapshot(),
+            loanRequests = dao.getAllLoanRequestsSnapshot(),
+            groupNotices = dao.getAllGroupNoticesSnapshot()
+        )
+    }
+
+    suspend fun replaceAllFromCloud(
+        group: SavingGroupEntity,
+        members: List<MemberEntity>,
+        transactions: List<TransactionEntity>,
+        loanAccounts: List<LoanAccountEntity>,
+        loanRequests: List<LoanRequestEntity>,
+        notices: List<GroupNoticeEntity>
+    ) {
+        val validMembers = members.filter { it.groupId == group.id }
+        val validTx = transactions.filter { it.groupId == group.id }
+        val validLoans = loanAccounts.filter { it.groupId == group.id }
+        val validReqs = loanRequests.filter { it.groupId == group.id }
+        val validNotices = notices.filter { it.groupId == group.id }
+        dao.restoreFullBackup(
+            groups = listOf(group),
+            members = validMembers,
+            transactions = validTx,
+            loanAccounts = validLoans,
+            loanRequests = validReqs,
+            groupNotices = validNotices
+        )
+    }
 }

@@ -150,13 +150,15 @@ private enum class MainTab(
 }
 
 @Composable
-fun BachatGatApp(viewModel: BachatGatViewModel) {
+fun BachatGatApp(
+    viewModel: BachatGatViewModel,
+    onGoogleSignOutClick: () -> Unit
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val strings = MarathiBankingStrings
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showLaunchSplash by remember { mutableStateOf(true) }
     var currentTab by remember { mutableStateOf(MainTab.SUMMARY) }
     var dashboardMode by remember { mutableStateOf(DashboardMode.VIEW_INFO) }
     var activeDetailPage by remember { mutableStateOf<DashboardDetailPage?>(null) }
@@ -587,6 +589,13 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                             loggedInOfficer = uiState.loggedInOfficer,
                                             hasPresidentPassword = uiState.hasPresidentPassword,
                                             hasSecretaryPassword = uiState.hasSecretaryPassword,
+                                            googleUserName = uiState.googleUserName,
+                                            googleUserEmail = uiState.googleUserEmail,
+                                            isCloudSyncing = uiState.isCloudSyncing,
+                                            cloudSyncVersion = uiState.cloudSyncVersion,
+                                            cloudSyncError = uiState.cloudSyncError,
+                                            onManualCloudSyncClick = viewModel::triggerManualCloudSync,
+                                            onGoogleSignOutClick = onGoogleSignOutClick,
                                             onOpenOfficerAuth = { role ->
                                                 if (uiState.loggedInOfficer == role) {
                                                     showOfficerAccountDialog = true
@@ -852,25 +861,12 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                     )
                 }
             }
-
-            // Smooth Opening Splash Animation Overlay
-            AnimatedVisibility(
-                visible = showLaunchSplash,
-                exit = fadeOut(animationSpec = tween(420)) + scaleOut(
-                    targetScale = 1.05f,
-                    animationSpec = tween(420)
-                )
-            ) {
-                AppLaunchSplashOverlay(
-                    onAnimationComplete = { showLaunchSplash = false }
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun AppLaunchSplashOverlay(
+internal fun AppLaunchSplashOverlay(
     onAnimationComplete: () -> Unit
 ) {
     val strings = LocalAppStrings.current

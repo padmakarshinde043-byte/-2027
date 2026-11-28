@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
@@ -32,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,6 +80,13 @@ fun GroupsToolsScreen(
     loggedInOfficer: OfficerRole?,
     hasPresidentPassword: Boolean,
     hasSecretaryPassword: Boolean,
+    googleUserName: String,
+    googleUserEmail: String,
+    isCloudSyncing: Boolean,
+    cloudSyncVersion: Long,
+    cloudSyncError: String?,
+    onManualCloudSyncClick: () -> Unit,
+    onGoogleSignOutClick: () -> Unit,
     onOpenOfficerAuth: (OfficerRole) -> Unit,
     onChangePasswordClick: () -> Unit,
     onLogoutClick: () -> Unit,
@@ -96,6 +106,174 @@ fun GroupsToolsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Section 0: Quota-Safe Firebase Cloud Sync & Google Account
+        item {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                border = BorderStroke(1.dp, SoftGoldBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (isCloudSyncing) Icons.Outlined.CloudSync else Icons.Outlined.CloudDone,
+                            contentDescription = strings.cloudSectionTitle,
+                            tint = FreshBluePrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.cloudSectionTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = strings.cloudSectionSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = FreshGreenContainer,
+                        border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.4f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = strings.cloudQuotaSafeBadge,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = FreshGreenDeepText
+                            )
+                            Text(
+                                text = "${strings.cloudVersionPrefix} v$cloudSyncVersion",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = FreshGreenDeepText.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+
+                    if (googleUserEmail.isNotBlank() || googleUserName.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = FreshSkyContainer.copy(alpha = 0.65f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                if (googleUserName.isNotBlank()) {
+                                    Text(
+                                        text = googleUserName,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = FreshBlueDeepText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (googleUserEmail.isNotBlank()) {
+                                    Text(
+                                        text = googleUserEmail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = FreshSkyDeepText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!cloudSyncError.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = FreshOrangeContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = cloudSyncError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = FreshOrangeDeepText,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onManualCloudSyncClick,
+                            enabled = !isCloudSyncing,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FreshBluePrimary,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("tools_cloud_sync_button")
+                        ) {
+                            if (isCloudSyncing) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudSync,
+                                    contentDescription = strings.cloudSyncNowButton,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isCloudSyncing) strings.cloudSyncingStatus else strings.cloudSyncNowButton,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onGoogleSignOutClick,
+                            border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = FreshOrangeDeepText
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("tools_google_signout_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Logout,
+                                contentDescription = strings.googleSignOutButton,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.logoutAction.substringBefore(" "),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Section 1: President & Secretary Login and Password Security
         item {
             Card(

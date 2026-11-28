@@ -262,7 +262,28 @@ data class AppStrings(
     val principalRepayLabel: String,
     val interestAmountLabel: String,
     val fineAmountLabel: String,
-    val selectInterestRateLabel: String
+    val selectInterestRateLabel: String,
+    // क्लाउड सिंक व गुगल खाते (Firebase)
+    val cloudSignInTitle: String,
+    val cloudSignInSubtitle: String,
+    val cloudFeatureBackup: String,
+    val cloudFeatureQuotaSafe: String,
+    val cloudFeatureRoleProtection: String,
+    val googleSignInButton: String,
+    val cloudSigningInStatus: String,
+    val cloudPrivacyFooter: String,
+    val cloudSectionTitle: String,
+    val cloudSectionSubtitle: String,
+    val cloudQuotaSafeBadge: String,
+    val cloudSyncNowButton: String,
+    val cloudSyncingStatus: String,
+    val cloudSyncedStatus: String,
+    val cloudLocalOnlyStatus: String,
+    val cloudVersionPrefix: String,
+    val cloudSyncCooldownMsg: String,
+    val cloudSyncSuccessMsg: String,
+    val cloudUpToDateMsg: String,
+    val googleSignOutButton: String
 ) {
     fun officerRoleLabel(role: OfficerRole): String = when (role) {
         OfficerRole.PRESIDENT -> rolePresident
@@ -560,7 +581,28 @@ val MarathiBankingStrings = AppStrings(
     principalRepayLabel = "कर्ज मुद्दल हप्ता (₹)",
     interestAmountLabel = "व्याज रक्कम (₹)",
     fineAmountLabel = "दंड रक्कम (₹)",
-    selectInterestRateLabel = "व्याजदर निवडा (%)"
+    selectInterestRateLabel = "व्याजदर निवडा (%)",
+    // क्लाउड सिंक व गुगल खाते (Firebase)
+    cloudSignInTitle = "सुरक्षित क्लाउड प्रवेश (Firebase)",
+    cloudSignInSubtitle = "मराठा सेवा संघ बचत गटाची सर्व खाती, कर्जे व रोजकीर्द नोंदी क्लाउडवर सुरक्षित ठेवण्यासाठी आपल्या Google खात्याने प्रवेश करा.",
+    cloudFeatureBackup = "सर्व नोंदी सुरक्षित क्लाउडवर (Firebase Firestore) जतन राहतात — मोबाईल बदलला तरी माहिती सुरक्षित राहते.",
+    cloudFeatureQuotaSafe = "फ्री कोटा-सुरक्षित रचना: माहिती पाहताना ० क्लाउड रीड्स; केवळ बदल झाल्यावरच एकच डेल्टा सिंक होतो.",
+    cloudFeatureRoleProtection = "माहिती भरण्याचा व बदलण्याचा अधिकार फक्त अध्यक्ष व सचिव पासवर्ड लॉगिनसाठीच सुरक्षित राहील.",
+    googleSignInButton = "Google खात्याने प्रवेश करा",
+    cloudSigningInStatus = "Google खात्याने प्रवेश सुरू आहे...",
+    cloudPrivacyFooter = "फक्त आपल्या Google खात्यापुरतीच ही माहिती मर्यादित व कूटबद्ध (Zero-Trust) राहील.",
+    cloudSectionTitle = "क्लाउड सिंक व Google खाते (Firebase)",
+    cloudSectionSubtitle = "फ्री कोटा सुरक्षित राहावा म्हणून सर्व वाचन स्थानिक कॅशेमधून होते व केवळ बदल झाल्यासच क्लाउडवर नोंद जाते.",
+    cloudQuotaSafeBadge = "फ्री कोटा-सुरक्षित मोड सक्रिय",
+    cloudSyncNowButton = "क्लाउड सिंक तपासा",
+    cloudSyncingStatus = "क्लाउड सिंक सुरू आहे...",
+    cloudSyncedStatus = "क्लाउड अद्ययावत आहे",
+    cloudLocalOnlyStatus = "स्थानिक सुरक्षितता सक्रिय",
+    cloudVersionPrefix = "सिंक आवृत्ती:",
+    cloudSyncCooldownMsg = "फ्री कोटा वाचवण्यासाठी कृपया ३० सेकंदांनंतर पुन्हा सिंक तपासा.",
+    cloudSyncSuccessMsg = "क्लाउडमधून ताजी माहिती यशस्वीरित्या सिंक झाली.",
+    cloudUpToDateMsg = "सर्व माहिती आधीच अद्ययावत आहे (किमान कोटा वापर).",
+    googleSignOutButton = "Google खात्यातून बाहेर पडा"
 )
 
 fun stringsForLanguage(@Suppress("UNUSED_PARAMETER") language: AppLanguage): AppStrings =

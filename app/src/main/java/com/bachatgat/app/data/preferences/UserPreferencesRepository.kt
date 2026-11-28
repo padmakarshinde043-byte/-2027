@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.bachatgat.app.data.model.AppLanguage
@@ -23,6 +24,9 @@ class UserPreferencesRepository(private val context: Context) {
         val LANGUAGE_CODE = stringPreferencesKey("language_code")
         val PRESIDENT_PWD_HASH = stringPreferencesKey("president_pwd_hash")
         val SECRETARY_PWD_HASH = stringPreferencesKey("secretary_pwd_hash")
+        val CLOUD_SYNC_UID = stringPreferencesKey("cloud_sync_uid")
+        val CLOUD_SYNC_VERSION = longPreferencesKey("cloud_sync_version")
+        val CLOUD_LAST_SYNCED_MILLIS = longPreferencesKey("cloud_last_synced_millis")
     }
 
     val selectedGroupId: Flow<String?> = context.userPreferencesDataStore.data.map { prefs ->
@@ -39,6 +43,31 @@ class UserPreferencesRepository(private val context: Context) {
 
     val hasSecretaryPassword: Flow<Boolean> = context.userPreferencesDataStore.data.map { prefs ->
         !prefs[Keys.SECRETARY_PWD_HASH].isNullOrBlank()
+    }
+
+    val cloudSyncVersion: Flow<Long> = context.userPreferencesDataStore.data.map { prefs ->
+        prefs[Keys.CLOUD_SYNC_VERSION] ?: 0L
+    }
+
+    val cloudLastSyncedMillis: Flow<Long> = context.userPreferencesDataStore.data.map { prefs ->
+        prefs[Keys.CLOUD_LAST_SYNCED_MILLIS] ?: 0L
+    }
+
+    suspend fun getCloudSyncStateForUid(uid: String): Long {
+        val prefs = context.userPreferencesDataStore.data.first()
+        return if (prefs[Keys.CLOUD_SYNC_UID] == uid) {
+            prefs[Keys.CLOUD_SYNC_VERSION] ?: 0L
+        } else {
+            0L
+        }
+    }
+
+    suspend fun updateCloudSyncState(uid: String, version: Long, syncedAtMillis: Long = System.currentTimeMillis()) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.CLOUD_SYNC_UID] = uid
+            prefs[Keys.CLOUD_SYNC_VERSION] = version
+            prefs[Keys.CLOUD_LAST_SYNCED_MILLIS] = syncedAtMillis
+        }
     }
 
     suspend fun setSelectedGroupId(groupId: String?) {
