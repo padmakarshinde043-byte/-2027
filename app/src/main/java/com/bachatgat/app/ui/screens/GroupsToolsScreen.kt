@@ -16,13 +16,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -38,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -47,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.bachatgat.app.R
 import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.local.SavingGroupEntity
+import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
@@ -67,6 +74,12 @@ import com.bachatgat.app.ui.theme.SoftGoldChampagne
 @Composable
 fun GroupsToolsScreen(
     activeGroup: SavingGroupEntity,
+    loggedInOfficer: OfficerRole?,
+    hasPresidentPassword: Boolean,
+    hasSecretaryPassword: Boolean,
+    onOpenOfficerAuth: (OfficerRole) -> Unit,
+    onChangePasswordClick: () -> Unit,
+    onLogoutClick: () -> Unit,
     onEditGroupSettingsClick: () -> Unit,
     onExportPdfClick: () -> Unit,
     onSharePdfClick: () -> Unit,
@@ -76,13 +89,149 @@ fun GroupsToolsScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val canEdit = loggedInOfficer != null
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Section 1: Dedicated Single Group Rules & Settings
+        // Section 1: President & Secretary Login and Password Security
+        item {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                border = BorderStroke(1.dp, SoftGoldBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (canEdit) Icons.Outlined.VerifiedUser else Icons.Outlined.AdminPanelSettings,
+                            contentDescription = strings.officerSectionTitle,
+                            tint = if (canEdit) FreshGreenAccent else FreshBluePrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.officerSectionTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = strings.officerSectionSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Officer Role Status Tiles (tap to setup password or log in)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OfficerStatusCard(
+                            roleTitle = strings.rolePresident,
+                            isConfigured = hasPresidentPassword,
+                            isActive = loggedInOfficer == OfficerRole.PRESIDENT,
+                            onClick = { onOpenOfficerAuth(OfficerRole.PRESIDENT) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tools_president_auth_card")
+                        )
+                        OfficerStatusCard(
+                            roleTitle = strings.roleSecretary,
+                            isConfigured = hasSecretaryPassword,
+                            isActive = loggedInOfficer == OfficerRole.SECRETARY,
+                            onClick = { onOpenOfficerAuth(OfficerRole.SECRETARY) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tools_secretary_auth_card")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    if (canEdit) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onChangePasswordClick,
+                                border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("tools_change_password_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Key,
+                                    contentDescription = strings.changePasswordAction,
+                                    tint = FreshBluePrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = strings.changePasswordAction,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Button(
+                                onClick = onLogoutClick,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FreshOrangeSecondary,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("tools_logout_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.Logout,
+                                    contentDescription = strings.logoutAction,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = strings.logoutAction,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = { onOpenOfficerAuth(OfficerRole.PRESIDENT) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FreshBluePrimary,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("tools_officer_login_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = strings.officerLoginButton,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.officerLoginButton)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 2: Dedicated Single Group Rules & Settings
         item {
             Card(
                 shape = MaterialTheme.shapes.large,
@@ -190,7 +339,7 @@ fun GroupsToolsScreen(
                             .testTag("edit_group_settings_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Edit,
+                            imageVector = if (canEdit) Icons.Outlined.Edit else Icons.Outlined.Lock,
                             contentDescription = strings.editGroupSettings,
                             modifier = Modifier.size(18.dp)
                         )
@@ -201,7 +350,7 @@ fun GroupsToolsScreen(
             }
         }
 
-        // Section 2: Export Reports (PDF & Excel)
+        // Section 3: Export Reports (PDF & Excel)
         item {
             Card(
                 shape = MaterialTheme.shapes.large,
@@ -294,7 +443,7 @@ fun GroupsToolsScreen(
             }
         }
 
-        // Section 3: Backup & Restore
+        // Section 4: Backup & Restore
         item {
             Card(
                 shape = MaterialTheme.shapes.large,
@@ -352,7 +501,7 @@ fun GroupsToolsScreen(
                                 .testTag("tools_restore_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Restore,
+                                imageVector = if (canEdit) Icons.Outlined.Restore else Icons.Outlined.Lock,
                                 contentDescription = strings.restoreData,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -371,11 +520,75 @@ fun GroupsToolsScreen(
 }
 
 @Composable
+private fun OfficerStatusCard(
+    roleTitle: String,
+    isConfigured: Boolean,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val bg = when {
+        isActive -> FreshGreenContainer
+        isConfigured -> FreshSkyContainer
+        else -> FreshOrangeContainer
+    }
+    val accent = when {
+        isActive -> FreshGreenAccent
+        isConfigured -> FreshSkyBlue
+        else -> FreshOrangeSecondary
+    }
+    val textColor = when {
+        isActive -> FreshGreenDeepText
+        isConfigured -> FreshSkyDeepText
+        else -> FreshOrangeDeepText
+    }
+    val statusText = when {
+        isActive -> strings.loggedInAsPrefix.removeSuffix(":")
+        isConfigured -> strings.passwordSetStatus
+        else -> strings.passwordNotSetStatus
+    }
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(if (isActive) 1.5.dp else 1.dp, accent.copy(alpha = 0.45f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (isActive) Icons.Outlined.VerifiedUser else if (isConfigured) Icons.Outlined.Lock else Icons.Outlined.Key,
+                    contentDescription = roleTitle,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = roleTitle,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = textColor
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = textColor.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun RuleInfoChip(
     label: String,
     value: String,
-    bgColor: androidx.compose.ui.graphics.Color,
-    textColor: androidx.compose.ui.graphics.Color,
+    bgColor: Color,
+    textColor: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(

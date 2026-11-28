@@ -14,11 +14,13 @@ import com.bachatgat.app.data.local.TransactionEntity
 import com.bachatgat.app.data.model.AppLanguage
 import com.bachatgat.app.data.model.MemberFinancials
 import com.bachatgat.app.data.model.MemberRole
+import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.data.model.PeriodFilter
 import com.bachatgat.app.data.model.PeriodSummary
 import com.bachatgat.app.data.model.TransactionType
 import com.bachatgat.app.data.preferences.UserPreferencesRepository
 import com.bachatgat.app.data.repository.BachatGatRepository
+import com.bachatgat.app.data.security.PasswordHasher
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,8 +56,24 @@ data class BachatGatUiState(
     val selectedPeriod: PeriodFilter = PeriodFilter.THIS_MONTH,
     val selectedCategoryFilter: TransactionType? = null,
     val searchQuery: String = "",
-    val language: AppLanguage = AppLanguage.MARATHI
-)
+    val language: AppLanguage = AppLanguage.MARATHI,
+    val loggedInOfficer: OfficerRole? = null,
+    val hasPresidentPassword: Boolean = false,
+    val hasSecretaryPassword: Boolean = false
+) {
+    val canEdit: Boolean
+        get() = loggedInOfficer == OfficerRole.PRESIDENT || loggedInOfficer == OfficerRole.SECRETARY
+
+    fun hasPasswordFor(role: OfficerRole): Boolean = when (role) {
+        OfficerRole.PRESIDENT -> hasPresidentPassword
+        OfficerRole.SECRETARY -> hasSecretaryPassword
+    }
+}
+
+sealed class OfficerAuthResult {
+    data object Success : OfficerAuthResult()
+    data class Error(val message: String) : OfficerAuthResult()
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BachatGatViewModel(
@@ -66,12 +84,15 @@ class BachatGatViewModel(
     private val _selectedPeriod = MutableStateFlow(PeriodFilter.THIS_MONTH)
     private val _selectedCategory = MutableStateFlow<TransactionType?>(null)
     private val _searchQuery = MutableStateFlow("")
+    private val _loggedInOfficer = MutableStateFlow<OfficerRole?>(null)
+
+    private var consecutiveFailedAttempts = 0
+    private var lockoutUntilMillis = 0L
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     init {
-        // Ensure the single dedicated group exists immediately on first launch
         viewModelScope.launch {
             val existingGroups = repository.allGroups.first()
             if (existingGroups.isEmpty()) {
@@ -89,7 +110,6 @@ class BachatGatViewModel(
         }
     }
 
-    // Always resolve to the single primary group
     private val activeGroupFlow = repository.allGroups.map { groups ->
         groups.firstOrNull { it.id == SINGLE_GROUP_ID } ?: groups.firstOrNull()
     }
@@ -100,6 +120,14 @@ class BachatGatViewModel(
 
     private val transactionsFlow = activeGroupFlow.flatMapLatest { group ->
         if (group == null) flowOf(emptyList()) else repository.observeTransactions(group.id)
+    }
+
+    private val authStateFlow = combine(
+        _loggedInOfficer,
+        preferences.hasPresidentPassword,
+        preferences.hasSecretaryPassword
+    ) { officer, hasPres, hasSec ->
+        OfficerAuthSnapshot(officer, hasPres, hasSec)
     }
 
     private val filtersFlow = combine(
@@ -114,8 +142,9 @@ class BachatGatViewModel(
         activeGroupFlow,
         membersFlow,
         transactionsFlow,
-        filtersFlow
-    ) { activeGroup, members, allTx, filters ->
+        filtersFlow,
+        authStateFlow
+    ) { activeGroup, members, allTx, filters, auth ->
         val memberMap = members.associateBy { it.id }
         val periodStart = periodStartMillis(filters.period)
         val periodTx = if (periodStart == null) {
@@ -182,13 +211,148 @@ class BachatGatViewModel(
             selectedPeriod = filters.period,
             selectedCategoryFilter = filters.category,
             searchQuery = filters.query,
-            language = AppLanguage.MARATHI
+            language = AppLanguage.MARATHI,
+            loggedInOfficer = auth.loggedInOfficer,
+            hasPresidentPassword = auth.hasPresidentPassword,
+            hasSecretaryPassword = auth.hasSecretaryPassword
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = BachatGatUiState()
     )
+
+    // --- Officer Authentication (President / Secretary) ---
+
+    suspend fun setupOfficerPassword(
+        role: OfficerRole,
+        newPassword: String,
+        confirmPassword: String
+    ): OfficerAuthResult {
+        val strings = MarathiBankingStrings
+        val trimmed = newPassword.trim()
+        if (trimmed.length < MIN_PASSWORD_LENGTH) {
+            return OfficerAuthResult.Error(strings.passwordTooShortError)
+        }
+        if (trimmed != confirmPassword.trim()) {
+            return OfficerAuthResult.Error(strings.passwordMismatchError)
+        }
+        val existingHash = preferences.getOfficerPasswordHash(role)
+        if (!existingHash.isNullOrBlank()) {
+            return OfficerAuthResult.Error(strings.wrongPasswordError)
+        }
+        val hash = withContext(Dispatchers.Default) {
+            val chars = trimmed.toCharArray()
+            try {
+                PasswordHasher.hashPassword(chars)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+        preferences.setOfficerPasswordHash(role, hash)
+        consecutiveFailedAttempts = 0
+        lockoutUntilMillis = 0L
+        _loggedInOfficer.value = role
+        _messages.emit(strings.passwordCreatedSuccess)
+        return OfficerAuthResult.Success
+    }
+
+    suspend fun loginOfficer(
+        role: OfficerRole,
+        password: String
+    ): OfficerAuthResult {
+        val strings = MarathiBankingStrings
+        val now = System.currentTimeMillis()
+        if (now < lockoutUntilMillis) {
+            return OfficerAuthResult.Error(strings.loginLockedError)
+        }
+        val storedHash = preferences.getOfficerPasswordHash(role)
+        if (storedHash.isNullOrBlank()) {
+            return OfficerAuthResult.Error(strings.passwordNotSetStatus)
+        }
+        val valid = withContext(Dispatchers.Default) {
+            val chars = password.trim().toCharArray()
+            try {
+                PasswordHasher.verifyPassword(chars, storedHash)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+        return if (valid) {
+            consecutiveFailedAttempts = 0
+            lockoutUntilMillis = 0L
+            _loggedInOfficer.value = role
+            _messages.emit(strings.loginSuccessMessage)
+            OfficerAuthResult.Success
+        } else {
+            consecutiveFailedAttempts++
+            if (consecutiveFailedAttempts >= MAX_FAILED_ATTEMPTS) {
+                lockoutUntilMillis = System.currentTimeMillis() + LOCKOUT_DURATION_MS
+                consecutiveFailedAttempts = 0
+                OfficerAuthResult.Error(strings.loginLockedError)
+            } else {
+                OfficerAuthResult.Error(strings.wrongPasswordError)
+            }
+        }
+    }
+
+    suspend fun changeOfficerPassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String
+    ): OfficerAuthResult {
+        val strings = MarathiBankingStrings
+        val role = _loggedInOfficer.value
+            ?: return OfficerAuthResult.Error(strings.officerLoginRequiredMessage)
+        val trimmedNew = newPassword.trim()
+        if (trimmedNew.length < MIN_PASSWORD_LENGTH) {
+            return OfficerAuthResult.Error(strings.passwordTooShortError)
+        }
+        if (trimmedNew != confirmPassword.trim()) {
+            return OfficerAuthResult.Error(strings.passwordMismatchError)
+        }
+        val storedHash = preferences.getOfficerPasswordHash(role)
+            ?: return OfficerAuthResult.Error(strings.wrongPasswordError)
+        val currentMatches = withContext(Dispatchers.Default) {
+            val chars = currentPassword.trim().toCharArray()
+            try {
+                PasswordHasher.verifyPassword(chars, storedHash)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+        if (!currentMatches) {
+            return OfficerAuthResult.Error(strings.wrongPasswordError)
+        }
+        val newHash = withContext(Dispatchers.Default) {
+            val chars = trimmedNew.toCharArray()
+            try {
+                PasswordHasher.hashPassword(chars)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+        preferences.setOfficerPasswordHash(role, newHash)
+        _messages.emit(strings.passwordChangedSuccess)
+        return OfficerAuthResult.Success
+    }
+
+    fun logoutOfficer() {
+        _loggedInOfficer.value = null
+        viewModelScope.launch {
+            _messages.emit(MarathiBankingStrings.logoutSuccessMessage)
+        }
+    }
+
+    private fun requireOfficerAuthorized(): Boolean {
+        if (uiState.value.canEdit) return true
+        viewModelScope.launch {
+            _messages.emit(MarathiBankingStrings.officerLoginRequiredMessage)
+        }
+        return false
+    }
+
+    // --- Filters ---
 
     fun selectPeriod(period: PeriodFilter) {
         _selectedPeriod.value = period
@@ -202,6 +366,8 @@ class BachatGatViewModel(
         _searchQuery.value = query
     }
 
+    // --- Protected Data Mutations (President & Secretary Only) ---
+
     fun updateGroupSettings(
         name: String,
         monthlySaving: Double,
@@ -209,6 +375,7 @@ class BachatGatViewModel(
         lateFee: Double,
         bankName: String
     ) {
+        if (!requireOfficerAuthorized()) return
         val current = uiState.value.activeGroup ?: return
         val trimmed = name.trim().ifBlank { current.name }
         viewModelScope.launch {
@@ -229,6 +396,7 @@ class BachatGatViewModel(
         phone: String,
         role: MemberRole
     ) {
+        if (!requireOfficerAuthorized()) return
         val groupId = uiState.value.activeGroup?.id ?: return
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
@@ -247,6 +415,7 @@ class BachatGatViewModel(
     }
 
     fun deleteMember(memberId: String) {
+        if (!requireOfficerAuthorized()) return
         viewModelScope.launch {
             repository.deleteMember(memberId)
         }
@@ -260,6 +429,7 @@ class BachatGatViewModel(
         dateMillis: Long,
         note: String
     ) {
+        if (!requireOfficerAuthorized()) return
         val groupId = uiState.value.activeGroup?.id ?: return
         if (amount <= 0.0) return
         viewModelScope.launch {
@@ -279,10 +449,13 @@ class BachatGatViewModel(
     }
 
     fun deleteTransaction(transactionId: String) {
+        if (!requireOfficerAuthorized()) return
         viewModelScope.launch {
             repository.deleteTransaction(transactionId)
         }
     }
+
+    // --- Reports & Backup ---
 
     fun exportPdfToUri(context: Context, uri: Uri) {
         val state = uiState.value
@@ -389,6 +562,7 @@ class BachatGatViewModel(
     }
 
     fun restoreBackupFromUri(context: Context, uri: Uri) {
+        if (!requireOfficerAuthorized()) return
         val strings = MarathiBankingStrings
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -481,8 +655,17 @@ class BachatGatViewModel(
         val query: String
     )
 
+    private data class OfficerAuthSnapshot(
+        val loggedInOfficer: OfficerRole?,
+        val hasPresidentPassword: Boolean,
+        val hasSecretaryPassword: Boolean
+    )
+
     companion object {
         const val SINGLE_GROUP_ID = "maratha_seva_sangh_majalgaon"
+        private const val MIN_PASSWORD_LENGTH = 4
+        private const val MAX_FAILED_ATTEMPTS = 5
+        private const val LOCKOUT_DURATION_MS = 30_000L
 
         fun parseTransactionType(raw: String): TransactionType =
             runCatching { TransactionType.valueOf(raw) }.getOrDefault(TransactionType.MONTHLY_SAVING)

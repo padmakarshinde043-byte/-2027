@@ -28,10 +28,12 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AttachMoney
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Percent
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -61,6 +63,7 @@ import com.bachatgat.app.R
 import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.local.SavingGroupEntity
 import com.bachatgat.app.data.local.TransactionEntity
+import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.data.model.PeriodFilter
 import com.bachatgat.app.data.model.PeriodSummary
 import com.bachatgat.app.data.model.TransactionType
@@ -71,6 +74,7 @@ import com.bachatgat.app.ui.theme.FreshGreenAccent
 import com.bachatgat.app.ui.theme.FreshGreenContainer
 import com.bachatgat.app.ui.theme.FreshGreenDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeContainer
+import com.bachatgat.app.ui.theme.FreshOrangeDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeSecondary
 import com.bachatgat.app.ui.theme.FreshSkyBlue
 import com.bachatgat.app.ui.theme.FreshSkyContainer
@@ -110,6 +114,8 @@ fun transactionBadgeColors(type: TransactionType): Pair<Color, Color> = when (ty
 @Composable
 fun BrandTopHeader(
     activeGroup: SavingGroupEntity,
+    loggedInOfficer: OfficerRole?,
+    onOfficerActionClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -130,7 +136,7 @@ fun BrandTopHeader(
                         colors = listOf(SoftGoldChampagne.copy(alpha = 0.65f), PureWhiteSurface)
                     )
                 )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -142,56 +148,81 @@ fun BrandTopHeader(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.5.dp, SoftGoldBorder),
                     shadowElevation = 1.dp,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(46.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.maratha_seva_sangh_logo),
                         contentDescription = activeGroup.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(46.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .testTag("app_brand_logo")
                     )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = activeGroup.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("app_brand_title")
                     )
-                    if (activeGroup.bankName.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = activeGroup.bankName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = FreshSkyBlue,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = strings.splashMotto,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = FreshOrangeDeepText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("app_brand_motto")
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
 
+            val isLoggedIn = loggedInOfficer != null
             Surface(
+                onClick = onOfficerActionClick,
                 shape = RoundedCornerShape(16.dp),
-                color = FreshGreenContainer,
-                border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.35f))
+                color = if (isLoggedIn) FreshGreenContainer else FreshSkyContainer,
+                border = BorderStroke(
+                    1.dp,
+                    if (isLoggedIn) FreshGreenAccent.copy(alpha = 0.4f) else FreshSkyBlue.copy(alpha = 0.4f)
+                ),
+                modifier = Modifier.testTag("header_officer_login_pill")
             ) {
-                Text(
-                    text = strings.offlineBadge,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = FreshGreenDeepText,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isLoggedIn) Icons.Outlined.VerifiedUser else Icons.Outlined.Lock,
+                        contentDescription = if (isLoggedIn) {
+                            strings.officerRoleLabel(loggedInOfficer!!)
+                        } else {
+                            strings.officerLoginButton
+                        },
+                        tint = if (isLoggedIn) FreshGreenAccent else FreshBluePrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isLoggedIn) {
+                            strings.officerRoleLabel(loggedInOfficer!!)
+                        } else {
+                            strings.loginAction
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (isLoggedIn) FreshGreenDeepText else FreshBluePrimary,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

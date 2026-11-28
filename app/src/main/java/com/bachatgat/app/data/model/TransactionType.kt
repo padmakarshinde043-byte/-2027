@@ -42,6 +42,11 @@ enum class MemberRole {
     MEMBER
 }
 
+enum class OfficerRole {
+    PRESIDENT,
+    SECRETARY
+}
+
 data class PeriodSummary(
     val totalSavings: Double = 0.0,
     val totalLoansDisbursed: Double = 0.0,

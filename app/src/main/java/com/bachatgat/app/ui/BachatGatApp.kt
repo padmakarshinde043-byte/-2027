@@ -90,15 +90,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bachatgat.app.R
 import com.bachatgat.app.data.local.TransactionEntity
 import com.bachatgat.app.data.model.MemberFinancials
+import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.ui.components.BrandTopHeader
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
+import com.bachatgat.app.ui.screens.ChangePasswordDialog
 import com.bachatgat.app.ui.screens.ConfirmDeleteDialog
 import com.bachatgat.app.ui.screens.GroupFormDialog
 import com.bachatgat.app.ui.screens.GroupsToolsScreen
 import com.bachatgat.app.ui.screens.MemberFormDialog
 import com.bachatgat.app.ui.screens.MemberPassbookSheet
 import com.bachatgat.app.ui.screens.MembersScreen
+import com.bachatgat.app.ui.screens.OfficerAccountDialog
+import com.bachatgat.app.ui.screens.OfficerAuthDialog
 import com.bachatgat.app.ui.screens.SummaryScreen
 import com.bachatgat.app.ui.screens.TransactionFormDialog
 import com.bachatgat.app.ui.screens.TransactionsScreen
@@ -141,6 +145,11 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
     var currentTab by remember { mutableStateOf(MainTab.SUMMARY) }
 
     // Modal states
+    var showOfficerAuthDialog by remember { mutableStateOf(false) }
+    var authDialogInitialRole by remember { mutableStateOf(OfficerRole.PRESIDENT) }
+    var showOfficerAccountDialog by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
+
     var showGroupSettingsDialog by remember { mutableStateOf(false) }
 
     var showMemberDialog by remember { mutableStateOf(false) }
@@ -152,6 +161,11 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var preselectedMemberId by remember { mutableStateOf<String?>(null) }
     var deletingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    fun openOfficerAuth(role: OfficerRole = OfficerRole.PRESIDENT) {
+        authDialogInitialRole = role
+        showOfficerAuthDialog = true
+    }
 
     // File launchers (SAF - zero storage permissions required)
     val exportPdfLauncher = rememberLauncherForActivityResult(
@@ -305,7 +319,7 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                 }
                             },
                             floatingActionButton = {
-                                if (currentTab == MainTab.SUMMARY || currentTab == MainTab.TRANSACTIONS) {
+                                if (uiState.canEdit && (currentTab == MainTab.SUMMARY || currentTab == MainTab.TRANSACTIONS)) {
                                     ExtendedFloatingActionButton(
                                         onClick = {
                                             editingTransaction = null
@@ -338,16 +352,28 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                         .widthIn(max = 840.dp)
                                         .statusBarsPadding()
                                 ) {
-                                    BrandTopHeader(activeGroup = activeGroup)
+                                    BrandTopHeader(
+                                        activeGroup = activeGroup,
+                                        loggedInOfficer = uiState.loggedInOfficer,
+                                        onOfficerActionClick = {
+                                            if (uiState.canEdit) {
+                                                showOfficerAccountDialog = true
+                                            } else {
+                                                openOfficerAuth(OfficerRole.PRESIDENT)
+                                            }
+                                        }
+                                    )
 
                                     when (currentTab) {
                                         MainTab.SUMMARY -> SummaryScreen(
                                             uiState = uiState,
                                             onSelectPeriod = viewModel::selectPeriod,
                                             onTransactionClick = { tx ->
-                                                editingTransaction = tx
-                                                preselectedMemberId = tx.memberId
-                                                showTransactionDialog = true
+                                                if (uiState.canEdit) {
+                                                    editingTransaction = tx
+                                                    preselectedMemberId = tx.memberId
+                                                    showTransactionDialog = true
+                                                }
                                             },
                                             onViewAllTransactions = { currentTab = MainTab.TRANSACTIONS },
                                             onExportPdf = {
@@ -364,36 +390,73 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                             onSelectCategory = viewModel::selectCategoryFilter,
                                             onSearchQueryChange = viewModel::updateSearchQuery,
                                             onEditTransaction = { tx ->
-                                                editingTransaction = tx
-                                                preselectedMemberId = tx.memberId
-                                                showTransactionDialog = true
+                                                if (uiState.canEdit) {
+                                                    editingTransaction = tx
+                                                    preselectedMemberId = tx.memberId
+                                                    showTransactionDialog = true
+                                                }
                                             },
-                                            onDeleteTransaction = { tx -> deletingTransaction = tx }
+                                            onDeleteTransaction = { tx ->
+                                                if (uiState.canEdit) {
+                                                    deletingTransaction = tx
+                                                }
+                                            }
                                         )
 
                                         MainTab.MEMBERS -> MembersScreen(
                                             uiState = uiState,
                                             onAddMemberClick = {
-                                                editingMember = null
-                                                showMemberDialog = true
+                                                if (uiState.canEdit) {
+                                                    editingMember = null
+                                                    showMemberDialog = true
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
                                             },
+                                            onOfficerLoginClick = { openOfficerAuth(OfficerRole.PRESIDENT) },
                                             onMemberClick = { member ->
                                                 inspectingMemberId = member.memberId
                                             },
                                             onEditMemberClick = { member ->
-                                                editingMember = member
-                                                showMemberDialog = true
+                                                if (uiState.canEdit) {
+                                                    editingMember = member
+                                                    showMemberDialog = true
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
                                             },
                                             onQuickTransactionForMember = { memberId ->
-                                                editingTransaction = null
-                                                preselectedMemberId = memberId
-                                                showTransactionDialog = true
+                                                if (uiState.canEdit) {
+                                                    editingTransaction = null
+                                                    preselectedMemberId = memberId
+                                                    showTransactionDialog = true
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
                                             }
                                         )
 
                                         MainTab.TOOLS -> GroupsToolsScreen(
                                             activeGroup = activeGroup,
-                                            onEditGroupSettingsClick = { showGroupSettingsDialog = true },
+                                            loggedInOfficer = uiState.loggedInOfficer,
+                                            hasPresidentPassword = uiState.hasPresidentPassword,
+                                            hasSecretaryPassword = uiState.hasSecretaryPassword,
+                                            onOpenOfficerAuth = { role ->
+                                                if (uiState.loggedInOfficer == role) {
+                                                    showOfficerAccountDialog = true
+                                                } else {
+                                                    openOfficerAuth(role)
+                                                }
+                                            },
+                                            onChangePasswordClick = { showChangePasswordDialog = true },
+                                            onLogoutClick = viewModel::logoutOfficer,
+                                            onEditGroupSettingsClick = {
+                                                if (uiState.canEdit) {
+                                                    showGroupSettingsDialog = true
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
+                                            },
                                             onExportPdfClick = {
                                                 exportPdfLauncher.launch("${suggestedFileBase()}_report.pdf")
                                             },
@@ -406,7 +469,11 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                                                 exportBackupLauncher.launch("maratha_seva_sangh_backup_$stamp.json")
                                             },
                                             onRestoreClick = {
-                                                restoreBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                                                if (uiState.canEdit) {
+                                                    restoreBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
                                             }
                                         )
                                     }
@@ -414,6 +481,36 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                             }
                         }
                     }
+                }
+
+                // Officer Login & Password Setup Dialog
+                if (showOfficerAuthDialog) {
+                    OfficerAuthDialog(
+                        initialRole = authDialogInitialRole,
+                        hasPresidentPassword = uiState.hasPresidentPassword,
+                        hasSecretaryPassword = uiState.hasSecretaryPassword,
+                        onSetupPassword = viewModel::setupOfficerPassword,
+                        onLogin = viewModel::loginOfficer,
+                        onDismiss = { showOfficerAuthDialog = false }
+                    )
+                }
+
+                val currentOfficer = uiState.loggedInOfficer
+                if (showOfficerAccountDialog && currentOfficer != null) {
+                    OfficerAccountDialog(
+                        loggedInOfficer = currentOfficer,
+                        onChangePasswordClick = { showChangePasswordDialog = true },
+                        onLogoutClick = viewModel::logoutOfficer,
+                        onDismiss = { showOfficerAccountDialog = false }
+                    )
+                }
+
+                if (showChangePasswordDialog && currentOfficer != null) {
+                    ChangePasswordDialog(
+                        officerRole = currentOfficer,
+                        onChangePassword = viewModel::changeOfficerPassword,
+                        onDismiss = { showChangePasswordDialog = false }
+                    )
                 }
 
                 // Single-group Settings Dialog
@@ -479,6 +576,7 @@ fun BachatGatApp(viewModel: BachatGatViewModel) {
                     MemberPassbookSheet(
                         member = inspectedMember,
                         memberTransactions = uiState.allGroupTransactions.filter { it.memberId == inspectedMember.memberId },
+                        canEdit = uiState.canEdit,
                         onDismiss = { inspectingMemberId = null },
                         onAddTransactionClick = {
                             val mId = inspectedMember.memberId

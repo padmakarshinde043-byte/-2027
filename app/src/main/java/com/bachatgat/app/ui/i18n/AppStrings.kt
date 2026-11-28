@@ -3,6 +3,7 @@ package com.bachatgat.app.ui.i18n
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.bachatgat.app.data.model.AppLanguage
 import com.bachatgat.app.data.model.MemberRole
+import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.data.model.PeriodFilter
 import com.bachatgat.app.data.model.TransactionType
 
@@ -11,7 +12,6 @@ data class AppStrings(
     val organizationName: String,
     val splashMotto: String,
     val defaultGroupName: String,
-    val offlineBadge: String,
     // Tabs
     val summaryTab: String,
     val transactionsTab: String,
@@ -118,8 +118,45 @@ data class AppStrings(
     val invalidAmountError: String,
     val requiredFieldError: String,
     val membersCountSuffix: String,
-    val entriesCountSuffix: String
+    val entriesCountSuffix: String,
+    // पदाधिकारी लॉगिन व सुरक्षा
+    val officerLoginButton: String,
+    val officerLoginTitle: String,
+    val officerSetupPasswordTitle: String,
+    val officerRoleSelectLabel: String,
+    val officerSectionTitle: String,
+    val officerSectionSubtitle: String,
+    val officerPermissionBannerTitle: String,
+    val officerPermissionBannerBody: String,
+    val officerReadOnlyHint: String,
+    val passwordLabel: String,
+    val currentPasswordLabel: String,
+    val newPasswordLabel: String,
+    val confirmPasswordLabel: String,
+    val passwordRuleHint: String,
+    val passwordSetupHint: String,
+    val passwordSetStatus: String,
+    val passwordNotSetStatus: String,
+    val createPasswordAction: String,
+    val loginAction: String,
+    val logoutAction: String,
+    val changePasswordAction: String,
+    val officerAccountTitle: String,
+    val loggedInAsPrefix: String,
+    val passwordTooShortError: String,
+    val passwordMismatchError: String,
+    val wrongPasswordError: String,
+    val loginLockedError: String,
+    val officerLoginRequiredMessage: String,
+    val passwordCreatedSuccess: String,
+    val passwordChangedSuccess: String,
+    val loginSuccessMessage: String,
+    val logoutSuccessMessage: String
 ) {
+    fun officerRoleLabel(role: OfficerRole): String = when (role) {
+        OfficerRole.PRESIDENT -> rolePresident
+        OfficerRole.SECRETARY -> roleSecretary
+    }
     fun transactionTypeLabel(type: TransactionType): String = when (type) {
         TransactionType.MONTHLY_SAVING -> monthlySavings
         TransactionType.LOAN_DISBURSED -> loansDisbursed
@@ -154,9 +191,8 @@ data class AppStrings(
 val MarathiBankingStrings = AppStrings(
     appTitle = "मराठा सेवा संघ बचत गट, माजलगाव",
     organizationName = "मराठा सेवा संघ बचत गट, माजलगाव",
-    splashMotto = "सहकार • बचत • आर्थिक सक्षमीकरण",
+    splashMotto = "बहुजन हिताय, बहुजन सुखाय",
     defaultGroupName = "मराठा सेवा संघ बचत गट, माजलगाव",
-    offlineBadge = "ऑफलाइन कार्यरत",
     // मुख्य विभाग
     summaryTab = "गोषवारा",
     transactionsTab = "रोजकीर्द",
@@ -263,7 +299,40 @@ val MarathiBankingStrings = AppStrings(
     invalidAmountError = "कृपया शून्यापेक्षा मोठी योग्य रक्कम प्रविष्ट करा.",
     requiredFieldError = "ही माहिती भरणे आवश्यक आहे.",
     membersCountSuffix = "सभासद",
-    entriesCountSuffix = "नोंदी"
+    entriesCountSuffix = "नोंदी",
+    // पदाधिकारी लॉगिन व सुरक्षा
+    officerLoginButton = "पदाधिकारी लॉगिन",
+    officerLoginTitle = "पदाधिकारी प्रवेश (लॉगिन)",
+    officerSetupPasswordTitle = "पदाधिकारी पासवर्ड तयार करा",
+    officerRoleSelectLabel = "पदनाम निवडा (अधिकृत प्रवेश)",
+    officerSectionTitle = "पदाधिकारी सुरक्षा व प्रवेश नियंत्रण",
+    officerSectionSubtitle = "सभासद माहिती नोंदणी व खात्यातील बदल करण्याचा अधिकार केवळ अध्यक्ष व सचिव यांनाच आहे.",
+    officerPermissionBannerTitle = "मर्यादित अधिकार (फक्त पाहण्यासाठी)",
+    officerPermissionBannerBody = "सभासद माहिती भरण्याचा किंवा बदलण्याचा अधिकार फक्त अध्यक्ष आणि सचिव यांनाच आहे. कृपया लॉगिन करा.",
+    officerReadOnlyHint = "केवळ अध्यक्ष व सचिव बदल करू शकतात",
+    passwordLabel = "पासवर्ड प्रविष्ट करा",
+    currentPasswordLabel = "सध्याचा पासवर्ड",
+    newPasswordLabel = "नवीन पासवर्ड",
+    confirmPasswordLabel = "पासवर्डची पुष्टी करा",
+    passwordRuleHint = "किमान ४ अक्षरे किंवा अंक आवश्यक आहेत.",
+    passwordSetupHint = "या पदनामासाठी अद्याप पासवर्ड तयार केलेला नाही. खाली नवीन पासवर्ड सेट करा.",
+    passwordSetStatus = "पासवर्ड तयार आहे",
+    passwordNotSetStatus = "पासवर्ड सेट करावा",
+    createPasswordAction = "पासवर्ड जतन करा व प्रवेश घ्या",
+    loginAction = "प्रवेश करा",
+    logoutAction = "बाहेर पडा (लॉगआउट)",
+    changePasswordAction = "पासवर्ड बदला",
+    officerAccountTitle = "पदाधिकारी खाते",
+    loggedInAsPrefix = "अधिकृत प्रवेश:",
+    passwordTooShortError = "पासवर्ड किमान ४ अक्षरे किंवा अंकांचा असावा.",
+    passwordMismatchError = "दोन्ही पासवर्ड जुळत नाहीत.",
+    wrongPasswordError = "प्रविष्ट केलेला पासवर्ड चुकीचा आहे.",
+    loginLockedError = "अनेक चुकीचे प्रयत्न झाले आहेत. कृपया ३० सेकंदांनी पुन्हा प्रयत्न करा.",
+    officerLoginRequiredMessage = "ही कृती करण्यासाठी अध्यक्ष किंवा सचिव लॉगिन आवश्यक आहे.",
+    passwordCreatedSuccess = "पासवर्ड यशस्वीरित्या तयार झाला आणि प्रवेश मिळाला.",
+    passwordChangedSuccess = "पासवर्ड यशस्वीरित्या बदलला गेला.",
+    loginSuccessMessage = "पदाधिकारी प्रवेश यशस्वी झाला.",
+    logoutSuccessMessage = "तुम्ही सुरक्षितपणे बाहेर पडला आहात."
 )
 
 fun stringsForLanguage(@Suppress("UNUSED_PARAMETER") language: AppLanguage): AppStrings =

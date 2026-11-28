@@ -124,17 +124,17 @@ object ReportGenerator {
         } else {
             margin
         }
-        canvas.drawText(group.name, textStartX, 38f, titlePaint)
+        canvas.drawText(group.name, textStartX, 36f, titlePaint)
         canvas.drawText(
-            "${strings.reportStatementTitle} • $periodLabel",
+            "${strings.splashMotto} • $periodLabel",
             textStartX,
-            58f,
+            56f,
             subtitlePaint
         )
         canvas.drawText(
             "${strings.generatedOn}: ${formatDate(System.currentTimeMillis())}",
             textStartX,
-            76f,
+            74f,
             subtitlePaint
         )
         y = 114f

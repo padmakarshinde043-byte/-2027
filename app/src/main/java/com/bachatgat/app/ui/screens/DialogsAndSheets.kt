@@ -572,6 +572,7 @@ fun TransactionFormDialog(
 fun MemberPassbookSheet(
     member: MemberFinancials,
     memberTransactions: List<TransactionEntity>,
+    canEdit: Boolean,
     onDismiss: () -> Unit,
     onAddTransactionClick: () -> Unit,
     onEditTransactionClick: (TransactionEntity) -> Unit
@@ -613,11 +614,13 @@ fun MemberPassbookSheet(
                     )
                 }
 
-                Button(
-                    onClick = onAddTransactionClick,
-                    modifier = Modifier.testTag("passbook_add_tx_button")
-                ) {
-                    Text(strings.recordForMember)
+                if (canEdit) {
+                    Button(
+                        onClick = onAddTransactionClick,
+                        modifier = Modifier.testTag("passbook_add_tx_button")
+                    ) {
+                        Text(strings.recordForMember)
+                    }
                 }
             }
 
@@ -675,7 +678,7 @@ fun MemberPassbookSheet(
                         TransactionRowCard(
                             transaction = tx,
                             memberName = null,
-                            onClick = { onEditTransactionClick(tx) }
+                            onClick = { if (canEdit) onEditTransactionClick(tx) }
                         )
                     }
                 }

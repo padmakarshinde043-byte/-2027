@@ -142,8 +142,8 @@ fun TransactionsScreen(
                     TransactionRowCard(
                         transaction = tx,
                         memberName = tx.memberId?.let { memberNames[it] },
-                        onClick = { onEditTransaction(tx) },
-                        onDeleteClick = { onDeleteTransaction(tx) }
+                        onClick = { if (uiState.canEdit) onEditTransaction(tx) },
+                        onDeleteClick = if (uiState.canEdit) ({ onDeleteTransaction(tx) }) else null
                     )
                 }
             }

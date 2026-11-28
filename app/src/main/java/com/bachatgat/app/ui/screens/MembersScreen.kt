@@ -23,8 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -38,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +50,7 @@ import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.model.MemberFinancials
 import com.bachatgat.app.ui.components.EmptyStateCard
 import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.FreshBluePrimary
 import com.bachatgat.app.ui.theme.FreshGreenAccent
 import com.bachatgat.app.ui.theme.FreshOrangeContainer
 import com.bachatgat.app.ui.theme.FreshOrangeDeepText
@@ -59,12 +64,14 @@ import com.bachatgat.app.ui.viewmodel.BachatGatUiState
 fun MembersScreen(
     uiState: BachatGatUiState,
     onAddMemberClick: () -> Unit,
+    onOfficerLoginClick: () -> Unit,
     onMemberClick: (MemberFinancials) -> Unit,
     onEditMemberClick: (MemberFinancials) -> Unit,
     onQuickTransactionForMember: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val canEdit = uiState.canEdit
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -90,19 +97,73 @@ fun MembersScreen(
                     )
                 }
 
-                FilledTonalButton(
-                    onClick = onAddMemberClick,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("add_member_button")
+                if (canEdit) {
+                    FilledTonalButton(
+                        onClick = onAddMemberClick,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("add_member_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PersonAdd,
+                            contentDescription = strings.addMember,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.addMember)
+                    }
+                }
+            }
+        }
+
+        if (!canEdit) {
+            item {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = FreshOrangeContainer),
+                    border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.4f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PersonAdd,
-                        contentDescription = strings.addMember,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(strings.addMember)
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = strings.officerPermissionBannerTitle,
+                                tint = FreshOrangeSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.officerPermissionBannerTitle,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = FreshOrangeDeepText
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = strings.officerPermissionBannerBody,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FreshOrangeDeepText.copy(alpha = 0.9f)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = onOfficerLoginClick,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FreshBluePrimary,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("members_officer_login_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = strings.officerLoginButton,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.officerLoginButton)
+                        }
+                    }
                 }
             }
         }
@@ -119,6 +180,7 @@ fun MembersScreen(
             items(uiState.memberFinancials, key = { it.memberId }) { member ->
                 MemberCard(
                     member = member,
+                    canEdit = canEdit,
                     onClick = { onMemberClick(member) },
                     onEditClick = { onEditMemberClick(member) },
                     onQuickAddTransaction = { onQuickTransactionForMember(member.memberId) }
@@ -131,6 +193,7 @@ fun MembersScreen(
 @Composable
 private fun MemberCard(
     member: MemberFinancials,
+    canEdit: Boolean,
     onClick: () -> Unit,
     onEditClick: () -> Unit,
     onQuickAddTransaction: () -> Unit
@@ -217,26 +280,28 @@ private fun MemberCard(
                     }
                 }
 
-                IconButton(
-                    onClick = onQuickAddTransaction,
-                    modifier = Modifier.testTag("member_quick_tx_${member.memberId}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = strings.recordForMember,
-                        tint = FreshGreenAccent
-                    )
-                }
+                if (canEdit) {
+                    IconButton(
+                        onClick = onQuickAddTransaction,
+                        modifier = Modifier.testTag("member_quick_tx_${member.memberId}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = strings.recordForMember,
+                            tint = FreshGreenAccent
+                        )
+                    }
 
-                IconButton(
-                    onClick = onEditClick,
-                    modifier = Modifier.testTag("member_edit_${member.memberId}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = strings.editMember,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(
+                        onClick = onEditClick,
+                        modifier = Modifier.testTag("member_edit_${member.memberId}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = strings.editMember,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
