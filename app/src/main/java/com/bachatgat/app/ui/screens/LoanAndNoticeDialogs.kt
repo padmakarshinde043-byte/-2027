@@ -1,6 +1,8 @@
 package com.bachatgat.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,16 +10,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -29,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -39,7 +46,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bachatgat.app.data.export.ReportGenerator
@@ -50,6 +59,12 @@ import com.bachatgat.app.data.model.PendingEmiRow
 import com.bachatgat.app.data.model.PendingSavingRow
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
+import com.bachatgat.app.ui.theme.FreshGreenAccent
+import com.bachatgat.app.ui.theme.FreshGreenContainer
+import com.bachatgat.app.ui.theme.FreshGreenDeepText
+import com.bachatgat.app.ui.theme.FreshOrangeContainer
+import com.bachatgat.app.ui.theme.FreshOrangeDeepText
+import com.bachatgat.app.ui.theme.FreshOrangeSecondary
 import com.bachatgat.app.ui.theme.FreshSkyContainer
 import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
 
@@ -58,6 +73,9 @@ import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
 fun DisburseLoanDialog(
     activeGroup: SavingGroupEntity,
     members: List<MemberEntity>,
+    availableBalance: Double,
+    isDateEditable: (Long) -> Boolean,
+    onOpenBorrowFunds: (shortfall: Double) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (memberId: String, amount: Double, rate: Double, dateMillis: Long, note: String) -> Unit
 ) {
@@ -72,6 +90,11 @@ fun DisburseLoanDialog(
     var showError by remember { mutableStateOf(false) }
 
     val selectedMemberName = members.firstOrNull { it.id == selectedMemberId }?.name ?: strings.selectMember
+    val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+    val safeAvailable = availableBalance.coerceAtLeast(0.0)
+    val isInsufficient = parsedAmount > safeAvailable + 0.009
+    val shortfall = (parsedAmount - safeAvailable).coerceAtLeast(0.0)
+    val dateLocked = !isDateEditable(dateMillis)
 
     if (showDatePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
@@ -97,8 +120,25 @@ fun DisburseLoanDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (safeAvailable > 0.0) FreshGreenContainer else FreshOrangeContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        if (safeAvailable > 0.0) FreshGreenAccent.copy(alpha = 0.4f) else FreshOrangeSecondary.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${strings.availableBalanceLabel} ${ReportGenerator.formatRupees(safeAvailable)}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = if (safeAvailable > 0.0) FreshGreenDeepText else FreshOrangeDeepText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+
                 if (members.isEmpty()) {
                     Text(strings.noMembersYet)
                 } else {
@@ -135,15 +175,40 @@ fun DisburseLoanDialog(
                         },
                         label = { Text(strings.colLoanAmount) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = showError,
-                        supportingText = if (showError) {
-                            { Text(strings.invalidAmountError) }
-                        } else null,
+                        isError = showError || isInsufficient,
+                        supportingText = when {
+                            isInsufficient -> ({ Text(strings.insufficientBalanceError) })
+                            showError -> ({ Text(strings.invalidAmountError) })
+                            else -> null
+                        },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("disburse_loan_amount_input")
                     )
+
+                    if (isInsufficient || safeAvailable <= 0.0) {
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenBorrowFunds(shortfall)
+                            },
+                            border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = FreshOrangeDeepText),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("disburse_open_borrow_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AccountBalance,
+                                contentDescription = strings.borrowFundsAction,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.borrowFundsAction)
+                        }
+                    }
 
                     Text(
                         text = strings.selectInterestRateLabel,
@@ -188,6 +253,14 @@ fun DisburseLoanDialog(
                         Text("${strings.date}: ${ReportGenerator.formatDate(dateMillis)}")
                     }
 
+                    if (dateLocked) {
+                        Text(
+                            text = strings.monthLockedMessage,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = FreshOrangeDeepText
+                        )
+                    }
+
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
@@ -200,7 +273,7 @@ fun DisburseLoanDialog(
         },
         confirmButton = {
             Button(
-                enabled = members.isNotEmpty(),
+                enabled = members.isNotEmpty() && !isInsufficient && !dateLocked,
                 onClick = {
                     val amt = amountText.toDoubleOrNull()
                     val rate = selectedRateText.toDoubleOrNull() ?: activeGroup.interestRatePercent
@@ -535,6 +608,216 @@ fun AddNoticeDialog(
                     }
                 },
                 modifier = Modifier.testTag("notice_save_button")
+            ) { Text(strings.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BorrowFundsDialog(
+    initialAmount: Double = 0.0,
+    isDateEditable: (Long) -> Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (
+        sourceLabel: String,
+        lenderName: String,
+        contactInfo: String,
+        amount: Double,
+        interestRatePercent: Double?,
+        repaymentDueNote: String,
+        dateMillis: Long,
+        extraNote: String
+    ) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val sourceOptions = listOf(
+        strings.borrowSourceGroup,
+        strings.borrowSourceBank,
+        strings.borrowSourceOther
+    )
+    var selectedSource by remember { mutableStateOf(sourceOptions.first()) }
+    var lenderName by remember { mutableStateOf("") }
+    var contactInfo by remember { mutableStateOf("") }
+    var amountText by remember(initialAmount) {
+        mutableStateOf(if (initialAmount > 0.0) formatNum(initialAmount) else "")
+    }
+    var interestRateText by remember { mutableStateOf("") }
+    var repaymentDueNote by remember { mutableStateOf("") }
+    var extraNote by remember { mutableStateOf("") }
+    var dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showError by remember { mutableStateOf(false) }
+
+    val dateLocked = !isDateEditable(dateMillis)
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { dateMillis = it }
+                    showDatePicker = false
+                }) { Text(strings.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.borrowFundsTitle, style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = strings.borrowSourceLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    sourceOptions.forEach { src ->
+                        FilterChip(
+                            selected = selectedSource == src,
+                            onClick = { selectedSource = src },
+                            label = { Text(src) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = FreshSkyContainer,
+                                selectedLabelColor = FreshBlueDeepText
+                            )
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = lenderName,
+                    onValueChange = {
+                        lenderName = it
+                        showError = false
+                    },
+                    label = { Text(strings.borrowLenderNameLabel) },
+                    isError = showError && lenderName.isBlank(),
+                    supportingText = if (showError && lenderName.isBlank()) {
+                        { Text(strings.requiredFieldError) }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("borrow_lender_input")
+                )
+
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = {
+                        amountText = it
+                        showError = false
+                    },
+                    label = { Text(strings.amount) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = showError && (amountText.toDoubleOrNull() ?: 0.0) <= 0.0,
+                    supportingText = if (showError && (amountText.toDoubleOrNull() ?: 0.0) <= 0.0) {
+                        { Text(strings.invalidAmountError) }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("borrow_amount_input")
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = interestRateText,
+                        onValueChange = { interestRateText = it },
+                        label = { Text(strings.borrowInterestRateLabel) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = repaymentDueNote,
+                        onValueChange = { repaymentDueNote = it },
+                        label = { Text(strings.borrowDueNoteLabel) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = contactInfo,
+                    onValueChange = { contactInfo = it },
+                    label = { Text(strings.borrowContactLabel) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(Icons.Outlined.CalendarToday, contentDescription = strings.date, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("${strings.date}: ${ReportGenerator.formatDate(dateMillis)}")
+                }
+
+                if (dateLocked) {
+                    Text(
+                        text = strings.monthLockedMessage,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                        color = FreshOrangeDeepText
+                    )
+                }
+
+                OutlinedTextField(
+                    value = extraNote,
+                    onValueChange = { extraNote = it },
+                    label = { Text(strings.note) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !dateLocked,
+                onClick = {
+                    val amt = amountText.toDoubleOrNull()
+                    if (lenderName.isBlank() || amt == null || amt <= 0.0) {
+                        showError = true
+                    } else {
+                        onConfirm(
+                            selectedSource,
+                            lenderName,
+                            contactInfo,
+                            amt,
+                            interestRateText.toDoubleOrNull(),
+                            repaymentDueNote,
+                            dateMillis,
+                            extraNote
+                        )
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = FreshGreenAccent,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier.testTag("borrow_funds_save_button")
             ) { Text(strings.save) }
         },
         dismissButton = {

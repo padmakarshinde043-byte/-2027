@@ -154,6 +154,7 @@ object ReportGenerator {
             strings.loanRepayments to formatRupees(summary.totalLoanRepayments),
             strings.interestEarned to formatRupees(summary.totalInterestEarned),
             strings.lateFees to formatRupees(summary.totalLateFees),
+            strings.externalBorrowing to formatRupees(summary.totalExternalBorrowing),
             strings.otherExpenses to formatRupees(summary.totalOtherExpenses)
         )
 
@@ -287,6 +288,7 @@ object ReportGenerator {
                 strings.lateFees to summary.totalLateFees,
                 strings.bankDeposits to summary.totalBankDeposits,
                 strings.bankWithdrawals to summary.totalBankWithdrawals,
+                strings.externalBorrowing to summary.totalExternalBorrowing,
                 strings.otherExpenses to summary.totalOtherExpenses,
                 strings.otherIncome to summary.totalOtherIncome
             )
@@ -301,6 +303,7 @@ object ReportGenerator {
                     listOf(
                         strings.memberName to false,
                         strings.phone to false,
+                        strings.memberEmail to false,
                         strings.role to false,
                         strings.totalSavings to false,
                         strings.loansDisbursed to false,
@@ -318,6 +321,7 @@ object ReportGenerator {
                         listOf(
                             m.name to false,
                             m.phone to false,
+                            m.email to false,
                             strings.roleLabel(m.role) to false,
                             String.format(Locale.US, "%.2f", m.totalSavings) to true,
                             String.format(Locale.US, "%.2f", m.totalLoanTaken) to true,

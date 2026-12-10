@@ -91,6 +91,7 @@ fun GroupsToolsScreen(
     onChangePasswordClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onEditGroupSettingsClick: () -> Unit,
+    onOpenMasterRegisterClick: () -> Unit,
     onExportPdfClick: () -> Unit,
     onSharePdfClick: () -> Unit,
     onExportExcelClick: () -> Unit,
@@ -103,8 +104,8 @@ fun GroupsToolsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Section 0: Quota-Safe Firebase Cloud Sync & Google Account
         item {
@@ -114,7 +115,7 @@ fun GroupsToolsScreen(
                 border = BorderStroke(1.dp, SoftGoldBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = if (isCloudSyncing) Icons.Outlined.CloudSync else Icons.Outlined.CloudDone,
@@ -282,7 +283,7 @@ fun GroupsToolsScreen(
                 border = BorderStroke(1.dp, SoftGoldBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = if (canEdit) Icons.Outlined.VerifiedUser else Icons.Outlined.AdminPanelSettings,
@@ -417,7 +418,7 @@ fun GroupsToolsScreen(
                 border = BorderStroke(1.dp, SoftGoldBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -549,7 +550,7 @@ fun GroupsToolsScreen(
                 border = BorderStroke(1.dp, SoftGoldBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Text(
                         text = strings.reportsSection,
                         style = MaterialTheme.typography.titleLarge,
@@ -561,7 +562,33 @@ fun GroupsToolsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Button(
+                        onClick = onOpenMasterRegisterClick,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FreshBluePrimary,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("tools_open_master_register_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.TableChart,
+                            contentDescription = strings.masterRegisterOpenAction,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.masterRegisterOpenAction,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -642,7 +669,7 @@ fun GroupsToolsScreen(
                 border = BorderStroke(1.dp, SoftGoldBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Text(
                         text = strings.backupSection,
                         style = MaterialTheme.typography.titleLarge,

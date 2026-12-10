@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bachatgat.app.data.export.ReportGenerator
+import com.bachatgat.app.data.model.BatchMemberEntryInput
 import com.bachatgat.app.data.model.DashboardDetailPage
 import com.bachatgat.app.data.model.DashboardMode
 import com.bachatgat.app.data.model.TransactionType
@@ -95,6 +96,8 @@ fun SummaryScreen(
     onOpenLedgerFiltered: (TransactionType?) -> Unit,
     onOpenMembersTab: () -> Unit,
     onExportPdf: () -> Unit,
+    onSaveMonthlyBatch: (List<BatchMemberEntryInput>) -> Unit,
+    onQuickBorrowFunds: () -> Unit,
     onQuickCollectSaving: () -> Unit,
     onQuickDisburseLoan: () -> Unit,
     onQuickCollectEmi: () -> Unit,
@@ -123,16 +126,18 @@ fun SummaryScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 1. View Info / Enter Data Mode Switcher (माहिती पहा / माहिती टाका)
-        item {
-            DashboardModeSwitcher(
-                currentMode = dashboardMode,
-                canEdit = uiState.canEdit,
-                onSelectMode = onSelectDashboardMode
-            )
+        // 1. View Info / Enter Data Mode Switcher — ONLY visible after President/Secretary logs in!
+        if (uiState.canEdit) {
+            item {
+                DashboardModeSwitcher(
+                    currentMode = dashboardMode,
+                    canEdit = uiState.canEdit,
+                    onSelectMode = onSelectDashboardMode
+                )
+            }
         }
 
         // 2. Saving Month Selector (बचत महिना: महिना वर्ष)
@@ -145,13 +150,24 @@ fun SummaryScreen(
         }
 
         if (dashboardMode == DashboardMode.ENTER_DATA && uiState.canEdit) {
-            // Officer Data Entry Panel (माहिती टाका)
+            // Officer Data Entry Mode: Horizontally scrollable Batch Member Entry Table + Quick Actions
+            item {
+                MonthlyBatchEntryTable(
+                    yearMonthKey = dash.yearMonthKey,
+                    monthLabel = dash.marathiMonthYearLabel,
+                    rows = uiState.batchEntryRows,
+                    isMonthEditable = uiState.isSelectedMonthEditable,
+                    onSaveBatch = onSaveMonthlyBatch
+                )
+            }
             item {
                 OfficerEnterDataPanel(
                     monthLabel = dash.marathiMonthYearLabel,
+                    availableBalance = dash.availableBalance,
                     pendingSavingsCount = dash.pendingSavings.size,
                     pendingEmiCount = dash.pendingEmis.size,
                     pendingLoanRequestsCount = dash.pendingLoanRequests.size,
+                    onQuickBorrowFunds = onQuickBorrowFunds,
                     onQuickCollectSaving = onQuickCollectSaving,
                     onQuickDisburseLoan = onQuickDisburseLoan,
                     onQuickCollectEmi = onQuickCollectEmi,
@@ -167,7 +183,7 @@ fun SummaryScreen(
             // 3. Five Prominent Financial Summary Strips (पांढऱ्या-गोल्डन रचनेत)
             item {
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                     border = BorderStroke(1.dp, SoftGoldBorder),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -183,8 +199,8 @@ fun SummaryScreen(
                                     )
                                 )
                             )
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         FinancialSummaryStripRow(
                             icon = Icons.Outlined.AccountBalance,
@@ -243,11 +259,11 @@ fun SummaryScreen(
 
             // 4. Two-Column Dashboard Tile Grid (सर्व मुख्य सुविधा एका दृष्टिक्षेपात)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     // Row 1: Member Loan Details | Monthly Loan Disbursement
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         DashboardFeatureTile(
                             title = strings.tileMemberLoanDetail,
@@ -280,7 +296,7 @@ fun SummaryScreen(
                     // Row 2: Pending Savings (count) | Pending Loan EMI (count)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         DashboardFeatureTile(
                             title = strings.tilePendingSavings,
@@ -313,7 +329,7 @@ fun SummaryScreen(
                     // Row 3: Monthly Other Expense | Monthly Other Income
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         DashboardFeatureTile(
                             title = strings.tileMonthlyOtherExpense,
@@ -346,7 +362,7 @@ fun SummaryScreen(
                     // Row 4: Loan Request & Risk | All Active Loans
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         DashboardFeatureTile(
                             title = strings.tileLoanRequestAndRisk,
@@ -379,7 +395,7 @@ fun SummaryScreen(
                     // Row 5: Group Rules & Notices | Monthly Report Download
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         DashboardFeatureTile(
                             title = strings.tileGroupRulesNotices,
@@ -409,10 +425,85 @@ fun SummaryScreen(
                         )
                     }
 
+                    // Prominent Full-Width Card: 23-Column Master Register (जमा - खर्च पुस्तक व खाते वही)
+                    Surface(
+                        onClick = { onOpenDetailPage(DashboardDetailPage.MASTER_REGISTER) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = PureWhiteSurface,
+                        border = BorderStroke(1.2.dp, FreshBluePrimary.copy(alpha = 0.45f)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tile_master_register_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(FreshBlueLightContainer.copy(alpha = 0.55f), SoftGoldChampagne.copy(alpha = 0.7f))
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = FreshBluePrimary,
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ReceiptLong,
+                                            contentDescription = strings.masterRegisterTitle,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = strings.masterRegisterTitle,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = FreshBlueDeepText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = strings.masterRegisterSubtitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = FreshGreenContainer,
+                                border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.4f))
+                            ) {
+                                Text(
+                                    text = strings.masterRegisterCardBadge,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = FreshGreenDeepText,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
                     // Quick Member Count Banner
                     Surface(
                         onClick = onOpenMembersTab,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = PureWhiteSurface,
                         border = BorderStroke(1.dp, SoftGoldBorder),
                         modifier = Modifier
@@ -420,7 +511,7 @@ fun SummaryScreen(
                             .testTag("tile_total_members_banner")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -629,7 +720,7 @@ private fun FinancialSummaryStripRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 9.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -697,9 +788,9 @@ private fun DashboardFeatureTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -766,9 +857,11 @@ private fun DashboardFeatureTile(
 @Composable
 private fun OfficerEnterDataPanel(
     monthLabel: String,
+    availableBalance: Double,
     pendingSavingsCount: Int,
     pendingEmiCount: Int,
     pendingLoanRequestsCount: Int,
+    onQuickBorrowFunds: () -> Unit,
     onQuickCollectSaving: () -> Unit,
     onQuickDisburseLoan: () -> Unit,
     onQuickCollectEmi: () -> Unit,
@@ -780,30 +873,69 @@ private fun OfficerEnterDataPanel(
     onOpenPendingEmi: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Card(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = FreshGreenContainer.copy(alpha = 0.75f)),
             border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.35f))
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text = "${strings.enterDataPanelTitle} ($monthLabel)",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = FreshGreenDeepText
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = strings.enterDataPanelSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = FreshGreenDeepText.copy(alpha = 0.9f)
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${strings.enterDataPanelTitle} ($monthLabel)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = FreshGreenDeepText
+                    )
+                    Text(
+                        text = "${strings.availableBalanceLabel} ${ReportGenerator.formatRupees(availableBalance)}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = FreshBlueDeepText
+                    )
+                }
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            DashboardFeatureTile(
+                title = strings.quickDisburseLoan,
+                primaryValue = "नवीन कर्ज",
+                badgeText = "१% / २%",
+                icon = Icons.Outlined.AddCard,
+                accentColor = FreshBluePrimary,
+                badgeContainer = FreshBlueLightContainer,
+                badgeContent = FreshBlueDeepText,
+                onClick = onQuickDisburseLoan,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_disburse_loan")
+            )
+            DashboardFeatureTile(
+                title = strings.quickBorrowFunds,
+                primaryValue = "उसने घ्या",
+                badgeText = "बाह्य निधी",
+                icon = Icons.Outlined.AccountBalance,
+                accentColor = FreshGreenAccent,
+                badgeContainer = FreshGreenContainer,
+                badgeContent = FreshGreenDeepText,
+                onClick = onQuickBorrowFunds,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_borrow_funds")
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             DashboardFeatureTile(
                 title = strings.quickCollectSaving,
@@ -819,25 +951,6 @@ private fun OfficerEnterDataPanel(
                     .testTag("enter_collect_saving")
             )
             DashboardFeatureTile(
-                title = strings.quickDisburseLoan,
-                primaryValue = "नवीन कर्ज",
-                badgeText = "१% / २%",
-                icon = Icons.Outlined.AddCard,
-                accentColor = FreshBluePrimary,
-                badgeContainer = FreshBlueLightContainer,
-                badgeContent = FreshBlueDeepText,
-                onClick = onQuickDisburseLoan,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("enter_disburse_loan")
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            DashboardFeatureTile(
                 title = strings.quickCollectEmi,
                 primaryValue = "बाकी: $pendingEmiCount",
                 badgeText = "हप्ता+व्याज",
@@ -850,24 +963,11 @@ private fun OfficerEnterDataPanel(
                     .weight(1f)
                     .testTag("enter_collect_emi")
             )
-            DashboardFeatureTile(
-                title = strings.tileLoanRequestAndRisk,
-                primaryValue = "मागणी: $pendingLoanRequestsCount",
-                badgeText = "मंजुरी",
-                icon = Icons.Outlined.Assessment,
-                accentColor = FreshOrangeSecondary,
-                badgeContainer = FreshOrangeContainer,
-                badgeContent = FreshOrangeDeepText,
-                onClick = onReviewLoanRequests,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("enter_review_requests")
-            )
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             DashboardFeatureTile(
                 title = strings.addMember,
@@ -899,18 +999,20 @@ private fun OfficerEnterDataPanel(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             DashboardFeatureTile(
-                title = strings.tilePendingSavings,
-                primaryValue = "यादी ($pendingSavingsCount)",
-                badgeText = "तक्ता",
-                icon = Icons.Outlined.PendingActions,
+                title = strings.tileLoanRequestAndRisk,
+                primaryValue = "मागणी: $pendingLoanRequestsCount",
+                badgeText = "मंजुरी",
+                icon = Icons.Outlined.Assessment,
                 accentColor = FreshOrangeSecondary,
                 badgeContainer = FreshOrangeContainer,
                 badgeContent = FreshOrangeDeepText,
-                onClick = onOpenPendingSavings,
-                modifier = Modifier.weight(1f)
+                onClick = onReviewLoanRequests,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("enter_review_requests")
             )
             DashboardFeatureTile(
                 title = strings.quickAddNotice,
@@ -927,33 +1029,61 @@ private fun OfficerEnterDataPanel(
             )
         }
 
-        // Direct link to Pending EMI table for quick batch collection
-        Surface(
-            onClick = onOpenPendingEmi,
-            shape = RoundedCornerShape(14.dp),
-            color = PureWhiteSurface,
-            border = BorderStroke(1.dp, SoftGoldBorder),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                onClick = onOpenPendingSavings,
+                shape = RoundedCornerShape(12.dp),
+                color = PureWhiteSurface,
+                border = BorderStroke(1.dp, SoftGoldBorder),
+                modifier = Modifier.weight(1f)
             ) {
-                Text(
-                    text = "${strings.tilePendingEmi} तक्ता उघडा (थेट वसुली)",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = FreshBlueDeepText
-                )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = FreshOrangeContainer
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "$pendingEmiCount बाकी",
+                        text = strings.tilePendingSavings,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = FreshBlueDeepText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "($pendingSavingsCount)",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = FreshOrangeDeepText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        color = FreshOrangeDeepText
+                    )
+                }
+            }
+            Surface(
+                onClick = onOpenPendingEmi,
+                shape = RoundedCornerShape(12.dp),
+                color = PureWhiteSurface,
+                border = BorderStroke(1.dp, SoftGoldBorder),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.tilePendingEmi,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = FreshBlueDeepText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "($pendingEmiCount)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = FreshOrangeDeepText
                     )
                 }
             }

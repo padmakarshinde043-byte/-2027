@@ -76,25 +76,25 @@ fun TransactionsScreen(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .padding(horizontal = 10.dp, vertical = 3.dp)
                 .testTag("ledger_search_input")
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         PeriodSelectorRow(
             selectedPeriod = uiState.selectedPeriod,
             onSelectPeriod = onSelectPeriod
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(
                 selected = uiState.selectedCategoryFilter == null,
@@ -122,12 +122,12 @@ fun TransactionsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             if (uiState.filteredTransactions.isEmpty()) {
                 item {
@@ -139,11 +139,12 @@ fun TransactionsScreen(
                 }
             } else {
                 items(uiState.filteredTransactions, key = { it.id }) { tx ->
+                    val txEditable = uiState.canEditTransaction(tx)
                     TransactionRowCard(
                         transaction = tx,
                         memberName = tx.memberId?.let { memberNames[it] },
-                        onClick = { if (uiState.canEdit) onEditTransaction(tx) },
-                        onDeleteClick = if (uiState.canEdit) ({ onDeleteTransaction(tx) }) else null
+                        onClick = { if (txEditable) onEditTransaction(tx) },
+                        onDeleteClick = if (txEditable) ({ onDeleteTransaction(tx) }) else null
                     )
                 }
             }

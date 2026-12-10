@@ -95,8 +95,8 @@ fun AllActiveLoansScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             DetailSubScreenTopBar(
@@ -230,8 +230,8 @@ fun MemberLoanDetailScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             DetailSubScreenTopBar(
@@ -507,8 +507,8 @@ fun LoanRequestRiskScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             DetailSubScreenTopBar(
@@ -521,14 +521,14 @@ fun LoanRequestRiskScreen(
         // Card 1: New Loan Request (Open to ANY member)
         item {
             Card(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                 border = BorderStroke(1.dp, SoftGoldBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(11.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = strings.newLoanRequestTitle,
@@ -868,8 +868,8 @@ fun GroupRulesNoticesScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             DetailSubScreenTopBar(
@@ -882,14 +882,14 @@ fun GroupRulesNoticesScreen(
         // Active Financial Rules Card
         item {
             Card(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                 border = BorderStroke(1.dp, SoftGoldBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1006,7 +1006,7 @@ fun GroupRulesNoticesScreen(
                     colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                     border = BorderStroke(1.dp, SoftGoldBorder)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(11.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

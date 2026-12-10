@@ -24,9 +24,11 @@ class UserPreferencesRepository(private val context: Context) {
         val LANGUAGE_CODE = stringPreferencesKey("language_code")
         val PRESIDENT_PWD_HASH = stringPreferencesKey("president_pwd_hash")
         val SECRETARY_PWD_HASH = stringPreferencesKey("secretary_pwd_hash")
+        val ELEVATED_PWD_HASH = stringPreferencesKey("elevated_pwd_hash")
         val CLOUD_SYNC_UID = stringPreferencesKey("cloud_sync_uid")
         val CLOUD_SYNC_VERSION = longPreferencesKey("cloud_sync_version")
         val CLOUD_LAST_SYNCED_MILLIS = longPreferencesKey("cloud_last_synced_millis")
+        val ESTABLISHMENT_DATE_MILLIS = longPreferencesKey("establishment_date_millis")
     }
 
     val selectedGroupId: Flow<String?> = context.userPreferencesDataStore.data.map { prefs ->
@@ -51,6 +53,16 @@ class UserPreferencesRepository(private val context: Context) {
 
     val cloudLastSyncedMillis: Flow<Long> = context.userPreferencesDataStore.data.map { prefs ->
         prefs[Keys.CLOUD_LAST_SYNCED_MILLIS] ?: 0L
+    }
+
+    val establishmentDateMillis: Flow<Long?> = context.userPreferencesDataStore.data.map { prefs ->
+        prefs[Keys.ESTABLISHMENT_DATE_MILLIS]
+    }
+
+    suspend fun setEstablishmentDateMillis(millis: Long) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ESTABLISHMENT_DATE_MILLIS] = millis
+        }
     }
 
     suspend fun getCloudSyncStateForUid(uid: String): Long {
@@ -101,5 +113,22 @@ class UserPreferencesRepository(private val context: Context) {
                 OfficerRole.SECRETARY -> prefs[Keys.SECRETARY_PWD_HASH] = hash
             }
         }
+    }
+
+    suspend fun getElevatedPasswordHash(): String {
+        val prefs = context.userPreferencesDataStore.data.first()
+        return prefs[Keys.ELEVATED_PWD_HASH]?.takeIf { it.isNotBlank() } ?: DEFAULT_ELEVATED_PWD_HASH
+    }
+
+    suspend fun setElevatedPasswordHash(hash: String) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ELEVATED_PWD_HASH] = hash
+        }
+    }
+
+    companion object {
+        // Salted PBKDF2WithHmacSHA256 hash (120,000 iterations) — no plaintext stored
+        private const val DEFAULT_ELEVATED_PWD_HASH =
+            "aIOikM5u+SMcgn+Adxk+3A==:9+XjmeCm4bZ/9YQ9HXk6TnduI6JzvTha0pt5/mxrq7Y="
     }
 }

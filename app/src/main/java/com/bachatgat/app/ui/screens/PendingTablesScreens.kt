@@ -131,7 +131,7 @@ fun BankingTableSectionCard(
         border = BorderStroke(1.dp, SoftGoldBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(9.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -291,10 +291,12 @@ fun PendingSavingsScreen(
     val group = uiState.activeGroup ?: return
     val dash = uiState.monthlyDashboard
 
+    val canCollectInMonth = uiState.canEdit && uiState.isSelectedMonthEditable
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             DetailSubScreenTopBar(
@@ -340,7 +342,7 @@ fun PendingSavingsScreen(
                         TableHeaderCell(strings.colMember, 1.9f, TextAlign.Start)
                         TableHeaderCell(strings.colSaving, 0.9f)
                         TableHeaderCell(strings.colFine, 0.75f)
-                        if (uiState.canEdit) {
+                        if (canCollectInMonth) {
                             TableHeaderCell(strings.colAction, 0.85f)
                         }
                     }
@@ -355,7 +357,7 @@ fun PendingSavingsScreen(
                                 color = if (row.calculatedFine > 0) FreshOrangeDeepText else MaterialTheme.colorScheme.onSurface,
                                 bold = true
                             )
-                            if (uiState.canEdit) {
+                            if (canCollectInMonth) {
                                 Box(
                                     modifier = Modifier.weight(0.85f),
                                     contentAlignment = Alignment.Center
@@ -458,10 +460,12 @@ fun PendingEmiScreen(
     val group = uiState.activeGroup ?: return
     val dash = uiState.monthlyDashboard
 
+    val canCollectInMonth = uiState.canEdit && uiState.isSelectedMonthEditable
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             DetailSubScreenTopBar(
@@ -509,7 +513,7 @@ fun PendingEmiScreen(
                         TableHeaderCell(strings.colRateShort, 0.55f)
                         TableHeaderCell(strings.colInterest, 0.75f)
                         TableHeaderCell(strings.colFine, 0.65f)
-                        if (uiState.canEdit) {
+                        if (canCollectInMonth) {
                             TableHeaderCell(strings.colAction, 0.7f)
                         }
                     }
@@ -531,7 +535,7 @@ fun PendingEmiScreen(
                                 color = if (row.calculatedFine > 0) FreshOrangeDeepText else MaterialTheme.colorScheme.onSurface,
                                 bold = true
                             )
-                            if (uiState.canEdit) {
+                            if (canCollectInMonth) {
                                 Box(
                                     modifier = Modifier.weight(0.7f),
                                     contentAlignment = Alignment.Center

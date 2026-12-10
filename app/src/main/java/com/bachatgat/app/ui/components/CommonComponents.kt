@@ -85,21 +85,30 @@ import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
 
 fun transactionIcon(type: TransactionType): ImageVector = when (type) {
     TransactionType.MONTHLY_SAVING -> Icons.Outlined.Savings
+    TransactionType.EXTRA_SAVING -> Icons.Outlined.Savings
+    TransactionType.SAVING_REFUND -> Icons.Outlined.Payments
     TransactionType.LOAN_DISBURSED -> Icons.Outlined.Payments
     TransactionType.LOAN_REPAYMENT -> Icons.Outlined.AddCard
     TransactionType.LOAN_INTEREST -> Icons.Outlined.Percent
     TransactionType.LATE_FEE -> Icons.Outlined.Gavel
     TransactionType.BANK_DEPOSIT -> Icons.Outlined.AccountBalance
     TransactionType.BANK_WITHDRAWAL -> Icons.Outlined.AccountBalanceWallet
+    TransactionType.BANK_LOAN_REPAYMENT -> Icons.Outlined.AccountBalance
+    TransactionType.BANK_INTEREST_RECEIVED -> Icons.Outlined.Percent
+    TransactionType.BANK_INTEREST_PAID -> Icons.Outlined.Percent
     TransactionType.OTHER_EXPENSE -> Icons.Outlined.ReceiptLong
     TransactionType.OTHER_INCOME -> Icons.Outlined.AttachMoney
+    TransactionType.EXTERNAL_BORROWING -> Icons.Outlined.AccountBalance
 }
 
 @Composable
 fun transactionBadgeColors(type: TransactionType): Pair<Color, Color> = when (type) {
     TransactionType.MONTHLY_SAVING,
+    TransactionType.EXTRA_SAVING,
     TransactionType.LOAN_REPAYMENT,
-    TransactionType.OTHER_INCOME -> FreshGreenContainer to FreshGreenAccent
+    TransactionType.OTHER_INCOME,
+    TransactionType.EXTERNAL_BORROWING,
+    TransactionType.BANK_INTEREST_RECEIVED -> FreshGreenContainer to FreshGreenAccent
 
     TransactionType.BANK_DEPOSIT,
     TransactionType.BANK_WITHDRAWAL -> FreshSkyContainer to FreshSkyBlue
@@ -108,6 +117,9 @@ fun transactionBadgeColors(type: TransactionType): Pair<Color, Color> = when (ty
     TransactionType.LATE_FEE -> FreshBlueLightContainer to FreshBluePrimary
 
     TransactionType.LOAN_DISBURSED,
+    TransactionType.SAVING_REFUND,
+    TransactionType.BANK_LOAN_REPAYMENT,
+    TransactionType.BANK_INTEREST_PAID,
     TransactionType.OTHER_EXPENSE -> FreshOrangeContainer to FreshOrangeSecondary
 }
 
@@ -122,8 +134,8 @@ fun BrandTopHeader(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
         color = PureWhiteSurface,
         border = BorderStroke(1.dp, SoftGoldBorder),
         shadowElevation = 2.dp
@@ -136,7 +148,7 @@ fun BrandTopHeader(
                         colors = listOf(SoftGoldChampagne.copy(alpha = 0.65f), PureWhiteSurface)
                     )
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -145,23 +157,23 @@ fun BrandTopHeader(
                 modifier = Modifier.weight(1f)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.5.dp, SoftGoldBorder),
                     shadowElevation = 1.dp,
-                    modifier = Modifier.size(46.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.maratha_seva_sangh_logo),
                         contentDescription = activeGroup.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .testTag("app_brand_logo")
                     )
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -172,7 +184,6 @@ fun BrandTopHeader(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("app_brand_title")
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = strings.splashMotto,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -184,12 +195,12 @@ fun BrandTopHeader(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
             val isLoggedIn = loggedInOfficer != null
             Surface(
                 onClick = onOfficerActionClick,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = if (isLoggedIn) FreshGreenContainer else FreshSkyContainer,
                 border = BorderStroke(
                     1.dp,
@@ -198,7 +209,7 @@ fun BrandTopHeader(
                 modifier = Modifier.testTag("header_officer_login_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -209,7 +220,7 @@ fun BrandTopHeader(
                             strings.officerLoginButton
                         },
                         tint = if (isLoggedIn) FreshGreenAccent else FreshBluePrimary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
@@ -239,8 +250,8 @@ fun PeriodSelectorRow(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         PeriodFilter.entries.forEach { period ->
             val selected = period == selectedPeriod
@@ -294,7 +305,7 @@ fun CashFlowBreakdownCard(
         border = BorderStroke(1.dp, SoftGoldBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -468,13 +479,13 @@ fun TransactionRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(badgeBg),
                 contentAlignment = Alignment.Center
             ) {
@@ -482,11 +493,11 @@ fun TransactionRowCard(
                     imageVector = transactionIcon(type),
                     contentDescription = strings.transactionTypeLabel(type),
                     tint = badgeFg,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -564,7 +575,7 @@ fun EmptyStateCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(28.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(

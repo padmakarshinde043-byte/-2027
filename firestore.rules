@@ -124,7 +124,7 @@ service cloud.firestore {
 
     function isValidMember(data, userId) {
       return hasOnlyFields(data, [
-          'userId', 'groupId', 'name', 'phone', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
+          'userId', 'groupId', 'name', 'phone', 'email', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
         ])
         && hasRequiredFields(data, [
           'userId', 'groupId', 'name', 'phone', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
@@ -133,6 +133,7 @@ service cloud.firestore {
         && isValidId(data.groupId)
         && isValidString(data.name, 1, 100)
         && isValidString(data.phone, 0, 25)
+        && isValidOptionalString(data, 'email', 0, 160)
         && data.role in ['PRESIDENT', 'SECRETARY', 'TREASURER', 'MEMBER']
         && isValidEpochMillis(data.joinedAtMillis)
         && isValidTimestamp(data.createdAt)
@@ -162,14 +163,20 @@ service cloud.firestore {
         && isValidOptionalString(data, 'memberId', 1, 128)
         && data.type in [
           'MONTHLY_SAVING',
+          'EXTRA_SAVING',
+          'SAVING_REFUND',
           'LOAN_DISBURSED',
           'LOAN_REPAYMENT',
           'LOAN_INTEREST',
           'LATE_FEE',
           'BANK_DEPOSIT',
           'BANK_WITHDRAWAL',
+          'BANK_LOAN_REPAYMENT',
+          'BANK_INTEREST_RECEIVED',
+          'BANK_INTEREST_PAID',
           'OTHER_EXPENSE',
-          'OTHER_INCOME'
+          'OTHER_INCOME',
+          'EXTERNAL_BORROWING'
         ]
         && isValidPositiveNumber(data.amount, 100000000)
         && isValidEpochMillis(data.dateMillis)

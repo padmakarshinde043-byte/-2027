@@ -445,6 +445,7 @@ class FirestoreCloudSyncRepository(
         "groupId" to m.groupId.take(128),
         "name" to m.name.trim().ifBlank { "सभासद" }.take(100),
         "phone" to m.phone.trim().take(25),
+        "email" to m.email.trim().take(160),
         "role" to m.role,
         "joinedAtMillis" to m.joinedAt.coerceAtLeast(0L),
         "createdAt" to FieldValue.serverTimestamp(),
@@ -455,6 +456,7 @@ class FirestoreCloudSyncRepository(
         "groupId" to m.groupId.take(128),
         "name" to m.name.trim().ifBlank { "सभासद" }.take(100),
         "phone" to m.phone.trim().take(25),
+        "email" to m.email.trim().take(160),
         "role" to m.role,
         "joinedAtMillis" to m.joinedAt.coerceAtLeast(0L),
         "updatedAt" to FieldValue.serverTimestamp()
@@ -593,6 +595,7 @@ class FirestoreCloudSyncRepository(
             groupId = groupId,
             name = name,
             phone = getString("phone").orEmpty(),
+            email = getString("email").orEmpty(),
             role = getString("role") ?: "MEMBER",
             joinedAt = getLong("joinedAtMillis") ?: System.currentTimeMillis()
         )

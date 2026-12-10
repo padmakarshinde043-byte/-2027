@@ -42,14 +42,20 @@ open class AppStrings {
     open val bankBalance: String = "बँक शिल्लक"
     open val outstandingLoans: String = "येणे कर्ज शिल्लक"
     open val monthlySavings: String = "मासिक वर्गणी जमा"
+    open val extraSavings: String = "जास्तीची बचत"
+    open val savingRefunds: String = "बचत परत / व्याज"
     open val loansDisbursed: String = "कर्ज वितरण"
     open val loanRepayments: String = "कर्ज हप्ता वसुली"
     open val interestEarned: String = "व्याज वसुली"
     open val lateFees: String = "दंडनीय आकार"
     open val bankDeposits: String = "बँक भरणा"
     open val bankWithdrawals: String = "बँकेतून रक्कम काढणे"
+    open val bankLoanRepayments: String = "बँक / उसने कर्ज परतफेड"
+    open val bankInterestReceived: String = "बँक व्याज मिळाले"
+    open val bankInterestPaid: String = "बँक व्याज भरलेले"
     open val otherExpenses: String = "मासिक इतर खर्च"
     open val otherIncome: String = "मासिक इतर उत्पन्न"
+    open val externalBorrowing: String = "उसने निधी (बाह्य कर्ज)"
     open val cashFlowBreakdown: String = "कालावधीतील जमा-नावे तपशील"
     open val inflow: String = "एकूण जमा"
     open val outflow: String = "एकूण नावे"
@@ -86,6 +92,7 @@ open class AppStrings {
     open val bankNameOptional: String = "संलग्न बँकेचे नाव (ऐच्छिक)"
     open val memberName: String = "सभासदाचे पूर्ण नाव"
     open val phone: String = "भ्रमणध्वनी क्रमांक"
+    open val memberEmail: String = "ई-मेल आयडी (ऐच्छिक)"
     open val role: String = "पदनाम"
     open val selectMember: String = "सभासद खाते निवडा"
     open val noMemberSelected: String = "गट खाते (थेट गटाचा व्यवहार)"
@@ -121,6 +128,18 @@ open class AppStrings {
     open val exportExcel: String = "एक्सेल पत्रक जतन करा"
     open val exportExcelShort: String = "एक्सेल पत्रक"
     open val sharePdf: String = "पीडीएफ पाठवा"
+    open val printNowAction: String = "थेट प्रिंट करा"
+    open val masterRegisterTitle: String = "जमा - खर्च पुस्तक व खाते वही"
+    open val masterRegisterSubtitle: String = "२३ रकान्यांचा संपूर्ण बचत गट इतिहास व ताळेबंद"
+    open val masterRegisterCardBadge: String = "२३ रकाने • PDF/Excel"
+    open val masterRegisterOpenAction: String = "संपूर्ण जमा-खर्च तक्ता (२३ रकाने)"
+    open val masterRegisterAsOfLabel: String = "अखेर दिनांक:"
+    open val masterRegisterMeetingDateLabel: String = "सभेची तारीख:"
+    open val masterRegisterEstDateLabel: String = "स्थापना दिनांक:"
+    open val masterRegisterPickDateHint: String = "तारीख बदला"
+    open val masterRegisterPdfSuccess: String = "जमा-खर्च तक्ता (A4 आडवे PDF) यशस्वीरित्या जतन झाला."
+    open val masterRegisterExcelSuccess: String = "जमा-खर्च तक्ता (Excel) यशस्वीरित्या जतन झाला."
+    open val masterRegisterPrintStarted: String = "प्रिंट प्रिव्ह्यू उघडत आहे..."
     open val backupSection: String = "माहिती सुरक्षितता व पुनर्प्राप्ती"
     open val backupSubtitle: String = "गटाची सर्व सभासद खाती, कर्जे व रोजकीर्द नोंदींची सुरक्षित प्रत मोबाईलवर जतन करा."
     open val backupData: String = "बॅकअप जतन करा"
@@ -180,7 +199,7 @@ open class AppStrings {
 
     // नवीन डॅशबोर्ड, बाकी यादी, कर्जवाटप, कर्ज मागणी व जोखीम संज्ञा
     open val viewInfoMode: String = "माहिती पहा"
-    open val enterDataMode: String = "माहिती टाका"
+    open val enterDataMode: String = "माहिती भरा"
     open val savingMonthPrefix: String = "बचत महिना:"
     open val groupTotalCorpusStrip: String = "बचतगटाची एकूण रक्कम"
     open val perMemberShareStrip: String = "बचतगटातील प्रत्येकी वाटा"
@@ -223,6 +242,35 @@ open class AppStrings {
     open val colRisk: String = "जोखीम"
     open val colAction: String = "क्रिया"
     open val colTotalRow: String = "एकूण"
+    open val colMemberName: String = "सभासदाचे नाव"
+    open val colSavingAmount: String = "बचत रक्कम"
+    open val colLoanInstallmentGroup: String = "कर्ज हप्ता"
+    open val colPrincipal: String = "मुद्दल"
+    open val colGrandTotal: String = "एकूण बेरीज"
+
+    // मासिक एकत्रित माहिती भरा तक्ता, महिना लॉक, शिल्लक नियंत्रण व उसने निधी
+    open val batchEntryTitle: String = "मासिक सभासद माहिती भरा"
+    open val batchEntrySubtitle: String = "सर्व सभासदांची बचत, कर्ज मुद्दल, व्याज व दंड आडवे स्क्रोल करून भरा व एकदाच जतन करा."
+    open val batchSaveAllAction: String = "सर्व नोंदी एकदाच जतन करा"
+    open val batchSavedSuccessMsg: String = "सर्व सभासदांच्या मासिक नोंदी यशस्वीरित्या जतन झाल्या."
+    open val batchScrollHint: String = "आडवे स्क्रोल करा →"
+    open val monthLockedMessage: String = "या महिन्याची मुदत संपली आहे. मागील महिन्यातील नोंदीत बदल करता येत नाही."
+    open val monthLockedBadge: String = "महिना बंद (लॉक)"
+    open val memberEditLockedMessage: String = "एकदा जतन केलेली सभासद माहिती बदलण्याची परवानगी नाही."
+    open val insufficientBalanceError: String = "गटात पुरेशी शिल्लक नाही! कृपया शिल्लक रकमेपेक्षा कमी रक्कम निवडा किंवा उसने निधी जोडा."
+    open val availableBalanceLabel: String = "उपलब्ध शिल्लक:"
+    open val borrowFundsAction: String = "इतर गट / बँकेकडून उसने घ्या"
+    open val quickBorrowFunds: String = "उसने निधी नोंद (इतर गट / बँक)"
+    open val borrowFundsTitle: String = "उसने (उष्ण) निधी नोंद"
+    open val borrowSourceLabel: String = "निधीचा स्त्रोत"
+    open val borrowSourceGroup: String = "इतर बचत गट"
+    open val borrowSourceBank: String = "बँक"
+    open val borrowSourceOther: String = "इतर संस्था / व्यक्ती"
+    open val borrowLenderNameLabel: String = "कोणाकडून घेतले (गट / बँक / व्यक्तीचे नाव)"
+    open val borrowContactLabel: String = "संपर्क क्रमांक / खाते तपशील (ऐच्छिक)"
+    open val borrowDueNoteLabel: String = "परतफेड मुदत / तारीख (ऐच्छिक)"
+    open val borrowInterestRateLabel: String = "व्याजदर % (ऐच्छिक)"
+    open val borrowSuccessMsg: String = "उसने निधी यशस्वीरित्या गट खात्यात जमा झाला."
 
     // नियम माहिती पट्ट्या
     open val currentSavingRulePrefix: String = "सध्याचा बचतहप्ता:"
@@ -327,14 +375,20 @@ open class AppStrings {
 
     fun transactionTypeLabel(type: TransactionType): String = when (type) {
         TransactionType.MONTHLY_SAVING -> monthlySavings
+        TransactionType.EXTRA_SAVING -> extraSavings
+        TransactionType.SAVING_REFUND -> savingRefunds
         TransactionType.LOAN_DISBURSED -> loansDisbursed
         TransactionType.LOAN_REPAYMENT -> loanRepayments
         TransactionType.LOAN_INTEREST -> interestEarned
         TransactionType.LATE_FEE -> lateFees
         TransactionType.BANK_DEPOSIT -> bankDeposits
         TransactionType.BANK_WITHDRAWAL -> bankWithdrawals
+        TransactionType.BANK_LOAN_REPAYMENT -> bankLoanRepayments
+        TransactionType.BANK_INTEREST_RECEIVED -> bankInterestReceived
+        TransactionType.BANK_INTEREST_PAID -> bankInterestPaid
         TransactionType.OTHER_EXPENSE -> otherExpenses
         TransactionType.OTHER_INCOME -> otherIncome
+        TransactionType.EXTERNAL_BORROWING -> externalBorrowing
     }
 
     fun periodLabel(period: PeriodFilter): String = when (period) {

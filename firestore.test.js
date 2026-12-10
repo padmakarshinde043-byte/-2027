@@ -206,13 +206,14 @@ test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests
   const updated = new Date(nowMillis - 1000);
   const userDoc = aliceDb.collection("users").doc(ALICE_UID);
 
-  // Member create, list, oversized-name rejection
+  // Member create with email, list, oversized-name rejection
   await assertSucceeds(
     userDoc.collection("members").doc("m1").set({
       userId: ALICE_UID,
       groupId: GROUP_ID,
       name: "श्री. महेश साळुंके",
       phone: "9876543210",
+      email: "mahesh@example.com",
       role: "PRESIDENT",
       joinedAtMillis: nowMillis,
       createdAt: created,
@@ -220,6 +221,19 @@ test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests
     })
   );
   await assertSucceeds(userDoc.collection("members").limit(200).get());
+  await assertFails(
+    userDoc.collection("members").doc("m_bad_email").set({
+      userId: ALICE_UID,
+      groupId: GROUP_ID,
+      name: "Valid Name",
+      phone: "",
+      email: "a".repeat(200),
+      role: "MEMBER",
+      joinedAtMillis: nowMillis,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
   await assertFails(
     userDoc.collection("members").doc("m_bad").set({
       userId: ALICE_UID,
@@ -283,6 +297,40 @@ test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests
       updatedAt: created,
     })
   );
+  await assertSucceeds(
+    userDoc.collection("transactions").doc("t3").set({
+      userId: ALICE_UID,
+      groupId: GROUP_ID,
+      type: "EXTERNAL_BORROWING",
+      amount: 25000.0,
+      dateMillis: nowMillis,
+      note: "इतर बचत गट | नवजीवन गट | व्याजदर: 1%",
+      billingYearMonth: "2026-11",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  for (const [idx, newType] of [
+    "EXTRA_SAVING",
+    "SAVING_REFUND",
+    "BANK_LOAN_REPAYMENT",
+    "BANK_INTEREST_RECEIVED",
+    "BANK_INTEREST_PAID",
+  ].entries()) {
+    await assertSucceeds(
+      userDoc.collection("transactions").doc(`t_new_${idx}`).set({
+        userId: ALICE_UID,
+        groupId: GROUP_ID,
+        type: newType,
+        amount: 500.0,
+        dateMillis: nowMillis,
+        note: `test_${newType}`,
+        billingYearMonth: "2026-11",
+        createdAt: created,
+        updatedAt: created,
+      })
+    );
+  }
   // Bounded query mirroring FirestoreCloudSyncRepository
   await assertSucceeds(
     userDoc

@@ -42,6 +42,7 @@ data class MemberEntity(
     val groupId: String,
     val name: String,
     val phone: String = "",
+    val email: String = "",
     val role: String = MemberRole.MEMBER.name,
     val joinedAt: Long = System.currentTimeMillis()
 )

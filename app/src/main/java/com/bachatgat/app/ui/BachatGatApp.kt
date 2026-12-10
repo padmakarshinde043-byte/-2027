@@ -91,6 +91,7 @@ import com.bachatgat.app.R
 import com.bachatgat.app.data.local.TransactionEntity
 import com.bachatgat.app.data.model.DashboardDetailPage
 import com.bachatgat.app.data.model.DashboardMode
+import com.bachatgat.app.data.model.MasterRegisterSnapshot
 import com.bachatgat.app.data.model.MemberFinancials
 import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.data.model.PendingEmiRow
@@ -100,6 +101,7 @@ import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
 import com.bachatgat.app.ui.screens.AddNoticeDialog
 import com.bachatgat.app.ui.screens.AllActiveLoansScreen
+import com.bachatgat.app.ui.screens.BorrowFundsDialog
 import com.bachatgat.app.ui.screens.ChangePasswordDialog
 import com.bachatgat.app.ui.screens.CollectEmiDialog
 import com.bachatgat.app.ui.screens.CollectSavingDialog
@@ -109,6 +111,7 @@ import com.bachatgat.app.ui.screens.GroupFormDialog
 import com.bachatgat.app.ui.screens.GroupRulesNoticesScreen
 import com.bachatgat.app.ui.screens.GroupsToolsScreen
 import com.bachatgat.app.ui.screens.LoanRequestRiskScreen
+import com.bachatgat.app.ui.screens.MasterRegisterScreen
 import com.bachatgat.app.ui.screens.MemberFormDialog
 import com.bachatgat.app.ui.screens.MemberLoanDetailScreen
 import com.bachatgat.app.ui.screens.MemberPassbookSheet
@@ -184,6 +187,8 @@ fun BachatGatApp(
 
     // Specialized Dialogs
     var showDisburseLoanDialog by remember { mutableStateOf(false) }
+    var showBorrowFundsDialog by remember { mutableStateOf(false) }
+    var borrowPrefillAmount by remember { mutableStateOf(0.0) }
     var showCollectSavingDialog by remember { mutableStateOf(false) }
     var preselectedPendingSaving by remember { mutableStateOf<PendingSavingRow?>(null) }
     var showCollectEmiDialog by remember { mutableStateOf(false) }
@@ -203,11 +208,33 @@ fun BachatGatApp(
         }
     }
 
+    var pendingMasterExportSnapshot by remember { mutableStateOf<MasterRegisterSnapshot?>(null) }
+
     // File launchers (SAF - zero storage permissions required)
     val exportPdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
         if (uri != null) viewModel.exportPdfToUri(context, uri)
+    }
+
+    val exportMasterPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val snap = pendingMasterExportSnapshot
+        if (uri != null && snap != null) {
+            viewModel.exportMasterRegisterPdfToUri(context, uri, snap)
+        }
+        pendingMasterExportSnapshot = null
+    }
+
+    val exportMasterExcelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.ms-excel")
+    ) { uri ->
+        val snap = pendingMasterExportSnapshot
+        if (uri != null && snap != null) {
+            viewModel.exportMasterRegisterExcelToUri(context, uri, snap)
+        }
+        pendingMasterExportSnapshot = null
     }
 
     val exportExcelLauncher = rememberLauncherForActivityResult(
@@ -245,6 +272,22 @@ fun BachatGatApp(
 
     fun triggerSharePdf() {
         viewModel.generateShareablePdf(context) { file ->
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, strings.sharePdf))
+        }
+    }
+
+    fun triggerShareMasterRegisterPdf(snapshot: MasterRegisterSnapshot) {
+        viewModel.generateShareableMasterRegisterPdf(context, snapshot) { file ->
             val uri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
@@ -407,6 +450,25 @@ fun BachatGatApp(
                                     )
 
                                     when {
+                                        activeDetailPage == DashboardDetailPage.MASTER_REGISTER -> MasterRegisterScreen(
+                                            uiState = uiState,
+                                            buildSnapshot = viewModel::buildMasterRegisterSnapshot,
+                                            onUpdateEstablishmentDate = viewModel::updateEstablishmentDate,
+                                            onPrintClick = { snap ->
+                                                viewModel.printMasterRegister(context, snap)
+                                            },
+                                            onSavePdfClick = { snap ->
+                                                pendingMasterExportSnapshot = snap
+                                                exportMasterPdfLauncher.launch("jama_kharch_register_${snap.yearMonthKey}.pdf")
+                                            },
+                                            onSharePdfClick = ::triggerShareMasterRegisterPdf,
+                                            onSaveExcelClick = { snap ->
+                                                pendingMasterExportSnapshot = snap
+                                                exportMasterExcelLauncher.launch("jama_kharch_register_${snap.yearMonthKey}.xls")
+                                            },
+                                            onBack = { activeDetailPage = null }
+                                        )
+
                                         currentTab == MainTab.SUMMARY && activeDetailPage != null -> {
                                             when (activeDetailPage!!) {
                                                 DashboardDetailPage.PENDING_SAVINGS -> PendingSavingsScreen(
@@ -414,10 +476,10 @@ fun BachatGatApp(
                                                     onPreviousMonth = viewModel::selectPreviousMonth,
                                                     onNextMonth = viewModel::selectNextMonth,
                                                     onQuickCollectPendingSaving = { row ->
-                                                        if (uiState.canEdit) {
+                                                        if (uiState.canEdit && uiState.isSelectedMonthEditable) {
                                                             preselectedPendingSaving = row
                                                             showCollectSavingDialog = true
-                                                        } else {
+                                                        } else if (!uiState.canEdit) {
                                                             openOfficerAuth(OfficerRole.PRESIDENT)
                                                         }
                                                     },
@@ -429,10 +491,10 @@ fun BachatGatApp(
                                                     onPreviousMonth = viewModel::selectPreviousMonth,
                                                     onNextMonth = viewModel::selectNextMonth,
                                                     onQuickCollectPendingEmi = { row ->
-                                                        if (uiState.canEdit) {
+                                                        if (uiState.canEdit && uiState.isSelectedMonthEditable) {
                                                             preselectedPendingEmi = row
                                                             showCollectEmiDialog = true
-                                                        } else {
+                                                        } else if (!uiState.canEdit) {
                                                             openOfficerAuth(OfficerRole.PRESIDENT)
                                                         }
                                                     },
@@ -487,6 +549,8 @@ fun BachatGatApp(
                                                     onDeleteNotice = viewModel::deleteGroupNotice,
                                                     onBack = { activeDetailPage = null }
                                                 )
+
+                                                DashboardDetailPage.MASTER_REGISTER -> Unit
                                             }
                                         }
 
@@ -510,6 +574,16 @@ fun BachatGatApp(
                                             onOpenMembersTab = { currentTab = MainTab.MEMBERS },
                                             onExportPdf = {
                                                 exportPdfLauncher.launch("${suggestedFileBase()}_report.pdf")
+                                            },
+                                            onSaveMonthlyBatch = { entries ->
+                                                viewModel.saveMonthlyBatchEntries(
+                                                    billingYearMonth = uiState.monthlyDashboard.yearMonthKey,
+                                                    entries = entries
+                                                )
+                                            },
+                                            onQuickBorrowFunds = {
+                                                borrowPrefillAmount = 0.0
+                                                showBorrowFundsDialog = true
                                             },
                                             onQuickCollectSaving = {
                                                 preselectedPendingSaving = uiState.monthlyDashboard.pendingSavings.firstOrNull()
@@ -538,14 +612,14 @@ fun BachatGatApp(
                                             onSelectCategory = viewModel::selectCategoryFilter,
                                             onSearchQueryChange = viewModel::updateSearchQuery,
                                             onEditTransaction = { tx ->
-                                                if (uiState.canEdit) {
+                                                if (uiState.canEditTransaction(tx)) {
                                                     editingTransaction = tx
                                                     preselectedMemberId = tx.memberId
                                                     showTransactionDialog = true
                                                 }
                                             },
                                             onDeleteTransaction = { tx ->
-                                                if (uiState.canEdit) {
+                                                if (uiState.canEditTransaction(tx)) {
                                                     deletingTransaction = tx
                                                 }
                                             }
@@ -566,11 +640,9 @@ fun BachatGatApp(
                                                 inspectingMemberId = member.memberId
                                             },
                                             onEditMemberClick = { member ->
-                                                if (uiState.canEdit) {
+                                                if (uiState.canEditExistingMembers) {
                                                     editingMember = member
                                                     showMemberDialog = true
-                                                } else {
-                                                    openOfficerAuth(OfficerRole.PRESIDENT)
                                                 }
                                             },
                                             onQuickTransactionForMember = { memberId ->
@@ -611,6 +683,9 @@ fun BachatGatApp(
                                                 } else {
                                                     openOfficerAuth(OfficerRole.PRESIDENT)
                                                 }
+                                            },
+                                            onOpenMasterRegisterClick = {
+                                                activeDetailPage = DashboardDetailPage.MASTER_REGISTER
                                             },
                                             onExportPdfClick = {
                                                 exportPdfLauncher.launch("${suggestedFileBase()}_report.pdf")
@@ -710,10 +785,41 @@ fun BachatGatApp(
                     DisburseLoanDialog(
                         activeGroup = activeGroup,
                         members = uiState.members,
+                        availableBalance = uiState.monthlyDashboard.availableBalance,
+                        isDateEditable = { millis ->
+                            uiState.isYearMonthEditable(BachatGatViewModel.yearMonthFromMillis(millis))
+                        },
+                        onOpenBorrowFunds = { shortfall ->
+                            borrowPrefillAmount = shortfall
+                            showBorrowFundsDialog = true
+                        },
                         onDismiss = { showDisburseLoanDialog = false },
                         onConfirm = { memberId, amount, rate, dateMillis, note ->
                             viewModel.disburseNewLoan(memberId, amount, rate, dateMillis, note)
                             showDisburseLoanDialog = false
+                        }
+                    )
+                }
+
+                if (showBorrowFundsDialog) {
+                    BorrowFundsDialog(
+                        initialAmount = borrowPrefillAmount,
+                        isDateEditable = { millis ->
+                            uiState.isYearMonthEditable(BachatGatViewModel.yearMonthFromMillis(millis))
+                        },
+                        onDismiss = { showBorrowFundsDialog = false },
+                        onConfirm = { sourceLabel, lenderName, contactInfo, amount, rate, dueNote, dateMillis, extraNote ->
+                            viewModel.recordExternalBorrowing(
+                                sourceLabel = sourceLabel,
+                                lenderName = lenderName,
+                                contactInfo = contactInfo,
+                                amount = amount,
+                                interestRatePercent = rate,
+                                repaymentDueNote = dueNote,
+                                dateMillis = dateMillis,
+                                extraNote = extraNote
+                            )
+                            showBorrowFundsDialog = false
                         }
                     )
                 }
@@ -780,15 +886,19 @@ fun BachatGatApp(
                     MemberFormDialog(
                         initialMember = editingMember,
                         onDismiss = { showMemberDialog = false },
-                        onSave = { name, phone, role ->
-                            viewModel.saveMember(editingMember?.memberId, name, phone, role)
+                        onSave = { name, phone, email, role ->
+                            viewModel.saveMember(editingMember?.memberId, name, phone, email, role)
                             showMemberDialog = false
                         },
-                        onDelete = editingMember?.let { target ->
-                            {
-                                showMemberDialog = false
-                                deletingMember = target
+                        onDelete = if (uiState.canEditExistingMembers) {
+                            editingMember?.let { target ->
+                                {
+                                    showMemberDialog = false
+                                    deletingMember = target
+                                }
                             }
+                        } else {
+                            null
                         }
                     )
                 }
@@ -799,6 +909,14 @@ fun BachatGatApp(
                         members = uiState.members,
                         initialTransaction = editingTransaction,
                         preselectedMemberId = preselectedMemberId,
+                        availableBalance = uiState.monthlyDashboard.availableBalance,
+                        isDateEditable = { millis ->
+                            uiState.isYearMonthEditable(BachatGatViewModel.yearMonthFromMillis(millis))
+                        },
+                        onOpenBorrowFunds = { shortfall ->
+                            borrowPrefillAmount = shortfall
+                            showBorrowFundsDialog = true
+                        },
                         onDismiss = { showTransactionDialog = false },
                         onSave = { memberId, type, amount, dateMillis, note ->
                             viewModel.saveTransaction(
@@ -822,6 +940,7 @@ fun BachatGatApp(
                         member = inspectedMember,
                         memberTransactions = uiState.allGroupTransactions.filter { it.memberId == inspectedMember.memberId },
                         canEdit = uiState.canEdit,
+                        canEditTransaction = uiState::canEditTransaction,
                         onDismiss = { inspectingMemberId = null },
                         onAddTransactionClick = {
                             val mId = inspectedMember.memberId
@@ -831,10 +950,12 @@ fun BachatGatApp(
                             showTransactionDialog = true
                         },
                         onEditTransactionClick = { tx ->
-                            inspectingMemberId = null
-                            editingTransaction = tx
-                            preselectedMemberId = tx.memberId
-                            showTransactionDialog = true
+                            if (uiState.canEditTransaction(tx)) {
+                                inspectingMemberId = null
+                                editingTransaction = tx
+                                preselectedMemberId = tx.memberId
+                                showTransactionDialog = true
+                            }
                         }
                     )
                 }

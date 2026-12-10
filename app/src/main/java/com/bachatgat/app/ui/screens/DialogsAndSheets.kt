@@ -1,5 +1,6 @@
 package com.bachatgat.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,14 +17,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -64,6 +68,10 @@ import com.bachatgat.app.data.model.TransactionType
 import com.bachatgat.app.ui.components.TransactionRowCard
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshGreenAccent
+import com.bachatgat.app.ui.theme.FreshGreenContainer
+import com.bachatgat.app.ui.theme.FreshGreenDeepText
+import com.bachatgat.app.ui.theme.FreshOrangeContainer
+import com.bachatgat.app.ui.theme.FreshOrangeDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeSecondary
 import com.bachatgat.app.ui.theme.FreshSkyBlue
 import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
@@ -250,12 +258,13 @@ fun GroupFormDialog(
 fun MemberFormDialog(
     initialMember: MemberFinancials?,
     onDismiss: () -> Unit,
-    onSave: (name: String, phone: String, role: MemberRole) -> Unit,
+    onSave: (name: String, phone: String, email: String, role: MemberRole) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     var name by remember(initialMember) { mutableStateOf(initialMember?.name.orEmpty()) }
     var phone by remember(initialMember) { mutableStateOf(initialMember?.phone.orEmpty()) }
+    var email by remember(initialMember) { mutableStateOf(initialMember?.email.orEmpty()) }
     var role by remember(initialMember) { mutableStateOf(initialMember?.role ?: MemberRole.MEMBER) }
     var showError by remember { mutableStateOf(false) }
 
@@ -270,7 +279,7 @@ fun MemberFormDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
                     value = name,
@@ -298,6 +307,17 @@ fun MemberFormDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("member_phone_input")
+                )
+
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text(strings.memberEmail) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("member_email_input")
                 )
 
                 Text(
@@ -351,7 +371,7 @@ fun MemberFormDialog(
                     if (name.isBlank()) {
                         showError = true
                     } else {
-                        onSave(name, phone, role)
+                        onSave(name, phone, email, role)
                     }
                 },
                 modifier = Modifier.testTag("member_save_button")
@@ -374,6 +394,9 @@ fun TransactionFormDialog(
     members: List<MemberEntity>,
     initialTransaction: TransactionEntity?,
     preselectedMemberId: String?,
+    availableBalance: Double,
+    isDateEditable: (Long) -> Boolean,
+    onOpenBorrowFunds: (shortfall: Double) -> Unit,
     onDismiss: () -> Unit,
     onSave: (memberId: String?, type: TransactionType, amount: Double, dateMillis: Long, note: String) -> Unit
 ) {
@@ -407,6 +430,24 @@ fun TransactionFormDialog(
     var amountError by remember { mutableStateOf(false) }
 
     val selectedMemberName = members.firstOrNull { it.id == selectedMemberId }?.name
+    val outflowBalanceCheckedTypes = setOf(
+        TransactionType.LOAN_DISBURSED,
+        TransactionType.SAVING_REFUND,
+        TransactionType.BANK_LOAN_REPAYMENT,
+        TransactionType.BANK_INTEREST_PAID,
+        TransactionType.OTHER_EXPENSE
+    )
+    val requiresBalanceCheck = selectedType in outflowBalanceCheckedTypes
+    val previousOutflowCredit = if (initialTransaction != null && initialType in outflowBalanceCheckedTypes) {
+        initialTransaction.amount
+    } else {
+        0.0
+    }
+    val effectiveAvailable = (availableBalance + previousOutflowCredit).coerceAtLeast(0.0)
+    val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+    val isInsufficient = requiresBalanceCheck && parsedAmount > effectiveAvailable + 0.009
+    val shortfall = (parsedAmount - effectiveAvailable).coerceAtLeast(0.0)
+    val dateLocked = !isDateEditable(dateMillis)
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
@@ -494,6 +535,25 @@ fun TransactionFormDialog(
                     }
                 }
 
+                if (requiresBalanceCheck) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (effectiveAvailable > 0.0) FreshGreenContainer else FreshOrangeContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            if (effectiveAvailable > 0.0) FreshGreenAccent.copy(alpha = 0.4f) else FreshOrangeSecondary.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${strings.availableBalanceLabel} ${ReportGenerator.formatRupees(effectiveAvailable)}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = if (effectiveAvailable > 0.0) FreshGreenDeepText else FreshOrangeDeepText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = {
@@ -502,15 +562,40 @@ fun TransactionFormDialog(
                     },
                     label = { Text(strings.amount) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = amountError,
-                    supportingText = if (amountError) {
-                        { Text(strings.invalidAmountError) }
-                    } else null,
+                    isError = amountError || isInsufficient,
+                    supportingText = when {
+                        isInsufficient -> ({ Text(strings.insufficientBalanceError) })
+                        amountError -> ({ Text(strings.invalidAmountError) })
+                        else -> null
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tx_amount_input")
                 )
+
+                if (isInsufficient) {
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenBorrowFunds(shortfall)
+                        },
+                        border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = FreshOrangeDeepText),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("tx_open_borrow_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AccountBalance,
+                            contentDescription = strings.borrowFundsAction,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.borrowFundsAction)
+                    }
+                }
 
                 // Member Selector
                 if (members.isNotEmpty()) {
@@ -578,6 +663,14 @@ fun TransactionFormDialog(
                     Text("${strings.date}: ${ReportGenerator.formatDate(dateMillis)}")
                 }
 
+                if (dateLocked) {
+                    Text(
+                        text = strings.monthLockedMessage,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                        color = FreshOrangeDeepText
+                    )
+                }
+
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -592,6 +685,7 @@ fun TransactionFormDialog(
         },
         confirmButton = {
             Button(
+                enabled = !isInsufficient && !dateLocked,
                 onClick = {
                     val parsed = amountText.toDoubleOrNull()
                     if (parsed == null || parsed <= 0.0) {
@@ -619,6 +713,7 @@ fun MemberPassbookSheet(
     member: MemberFinancials,
     memberTransactions: List<TransactionEntity>,
     canEdit: Boolean,
+    canEditTransaction: (TransactionEntity) -> Boolean,
     onDismiss: () -> Unit,
     onAddTransactionClick: () -> Unit,
     onEditTransactionClick: (TransactionEntity) -> Unit
@@ -633,8 +728,8 @@ fun MemberPassbookSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 22.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -658,6 +753,13 @@ fun MemberPassbookSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (member.email.isNotBlank()) {
+                        Text(
+                            text = member.email,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 if (canEdit) {
@@ -670,11 +772,11 @@ fun MemberPassbookSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 PassbookStatBox(
                     label = strings.totalSavings,
@@ -696,35 +798,35 @@ fun MemberPassbookSheet(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider()
             Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = "${strings.memberTransactions} (${memberTransactions.size})",
                 style = MaterialTheme.typography.titleMedium
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             if (memberTransactions.isEmpty()) {
                 Text(
                     text = strings.noTransactionsYet,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp)
+                    modifier = Modifier.padding(vertical = 12.dp)
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(memberTransactions, key = { it.id }) { tx ->
                         TransactionRowCard(
                             transaction = tx,
                             memberName = null,
-                            onClick = { if (canEdit) onEditTransactionClick(tx) }
+                            onClick = { if (canEditTransaction(tx)) onEditTransactionClick(tx) }
                         )
                     }
                 }

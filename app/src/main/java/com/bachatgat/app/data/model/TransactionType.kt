@@ -8,14 +8,20 @@ enum class TransactionType(
     val requiresMember: Boolean
 ) {
     MONTHLY_SAVING(isCashInflow = true, requiresMember = true),
+    EXTRA_SAVING(isCashInflow = true, requiresMember = true),
+    SAVING_REFUND(isCashInflow = false, requiresMember = true),
     LOAN_DISBURSED(isCashInflow = false, requiresMember = true),
     LOAN_REPAYMENT(isCashInflow = true, requiresMember = true),
     LOAN_INTEREST(isCashInflow = true, requiresMember = true),
     LATE_FEE(isCashInflow = true, requiresMember = true),
     BANK_DEPOSIT(isCashInflow = false, requiresMember = false),
     BANK_WITHDRAWAL(isCashInflow = true, requiresMember = false),
+    BANK_LOAN_REPAYMENT(isCashInflow = false, requiresMember = false),
+    BANK_INTEREST_RECEIVED(isCashInflow = true, requiresMember = false),
+    BANK_INTEREST_PAID(isCashInflow = false, requiresMember = false),
     OTHER_EXPENSE(isCashInflow = false, requiresMember = false),
-    OTHER_INCOME(isCashInflow = true, requiresMember = false)
+    OTHER_INCOME(isCashInflow = true, requiresMember = false),
+    EXTERNAL_BORROWING(isCashInflow = true, requiresMember = false)
 }
 
 enum class PeriodFilter {
@@ -58,7 +64,8 @@ enum class DashboardDetailPage {
     ALL_ACTIVE_LOANS,
     MEMBER_LOANS,
     LOAN_REQUEST_RISK,
-    GROUP_RULES_NOTICES
+    GROUP_RULES_NOTICES,
+    MASTER_REGISTER
 }
 
 enum class LoanRiskLevel {
@@ -69,20 +76,27 @@ enum class LoanRiskLevel {
 
 data class PeriodSummary(
     val totalSavings: Double = 0.0,
+    val totalExtraSavings: Double = 0.0,
+    val totalSavingRefunds: Double = 0.0,
     val totalLoansDisbursed: Double = 0.0,
     val totalLoanRepayments: Double = 0.0,
     val totalInterestEarned: Double = 0.0,
     val totalLateFees: Double = 0.0,
     val totalBankDeposits: Double = 0.0,
     val totalBankWithdrawals: Double = 0.0,
+    val totalBankLoanRepayments: Double = 0.0,
+    val totalBankInterestReceived: Double = 0.0,
+    val totalBankInterestPaid: Double = 0.0,
     val totalOtherExpenses: Double = 0.0,
     val totalOtherIncome: Double = 0.0,
+    val totalExternalBorrowing: Double = 0.0,
     val transactionCount: Int = 0
 ) {
     val cashInHand: Double
-        get() = (totalSavings + totalLoanRepayments + totalInterestEarned + totalLateFees +
-            totalBankWithdrawals + totalOtherIncome) -
-            (totalLoansDisbursed + totalBankDeposits + totalOtherExpenses)
+        get() = (totalSavings + totalExtraSavings + totalLoanRepayments + totalInterestEarned + totalLateFees +
+            totalBankWithdrawals + totalOtherIncome + totalExternalBorrowing + totalBankInterestReceived) -
+            (totalLoansDisbursed + totalSavingRefunds + totalBankDeposits + totalOtherExpenses +
+                totalBankLoanRepayments + totalBankInterestPaid)
 
     val netBankBalance: Double
         get() = totalBankDeposits - totalBankWithdrawals
@@ -97,16 +111,19 @@ data class PeriodSummary(
         get() = totalLiquidFunds + outstandingLoans
 
     val totalInflow: Double
-        get() = totalSavings + totalLoanRepayments + totalInterestEarned + totalLateFees + totalOtherIncome
+        get() = totalSavings + totalExtraSavings + totalLoanRepayments + totalInterestEarned +
+            totalLateFees + totalOtherIncome + totalExternalBorrowing + totalBankInterestReceived
 
     val totalOutflow: Double
-        get() = totalLoansDisbursed + totalOtherExpenses
+        get() = totalLoansDisbursed + totalSavingRefunds + totalOtherExpenses +
+            totalBankLoanRepayments + totalBankInterestPaid
 }
 
 data class MemberFinancials(
     val memberId: String,
     val name: String,
     val phone: String,
+    val email: String = "",
     val role: MemberRole,
     val joinedAt: Long,
     val totalSavings: Double,
@@ -119,6 +136,29 @@ data class MemberFinancials(
     val activeLoanBalance: Double
         get() = (totalLoanTaken - totalLoanRepaid).coerceAtLeast(0.0)
 }
+
+data class MonthlyBatchMemberRow(
+    val memberId: String,
+    val memberName: String,
+    val activeLoanId: String?,
+    val activeLoanRemaining: Double,
+    val activeLoanRatePercent: Double,
+    val suggestedMonthlyInterest: Double,
+    val savingAmount: Double,
+    val principalPaid: Double,
+    val interestPaid: Double,
+    val finePaid: Double,
+    val hasExistingMonthEntry: Boolean
+)
+
+data class BatchMemberEntryInput(
+    val memberId: String,
+    val activeLoanId: String?,
+    val savingAmount: Double,
+    val principalPaid: Double,
+    val interestPaid: Double,
+    val finePaid: Double
+)
 
 data class ActiveLoanItem(
     val loanId: String,

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -72,11 +73,12 @@ fun MembersScreen(
 ) {
     val strings = LocalAppStrings.current
     val canEdit = uiState.canEdit
+    val canEditExisting = uiState.canEditExistingMembers
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             Row(
@@ -123,7 +125,7 @@ fun MembersScreen(
                     colors = CardDefaults.cardColors(containerColor = FreshOrangeContainer),
                     border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.4f))
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Outlined.Lock,
@@ -180,7 +182,8 @@ fun MembersScreen(
             items(uiState.memberFinancials, key = { it.memberId }) { member ->
                 MemberCard(
                     member = member,
-                    canEdit = canEdit,
+                    canAddTx = canEdit,
+                    canEditMemberInfo = canEditExisting,
                     onClick = { onMemberClick(member) },
                     onEditClick = { onEditMemberClick(member) },
                     onQuickAddTransaction = { onQuickTransactionForMember(member.memberId) }
@@ -193,7 +196,8 @@ fun MembersScreen(
 @Composable
 private fun MemberCard(
     member: MemberFinancials,
-    canEdit: Boolean,
+    canAddTx: Boolean,
+    canEditMemberInfo: Boolean,
     onClick: () -> Unit,
     onEditClick: () -> Unit,
     onQuickAddTransaction: () -> Unit
@@ -217,14 +221,14 @@ private fun MemberCard(
         border = BorderStroke(1.dp, SoftGoldBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(11.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(FreshSkyContainer),
                     contentAlignment = Alignment.Center
@@ -236,7 +240,7 @@ private fun MemberCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -248,7 +252,7 @@ private fun MemberCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = FreshOrangeContainer
@@ -257,7 +261,7 @@ private fun MemberCard(
                                 text = strings.roleLabel(member.role),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = FreshOrangeDeepText,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -278,9 +282,28 @@ private fun MemberCard(
                             )
                         }
                     }
+                    if (member.email.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Email,
+                                contentDescription = strings.memberEmail,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = member.email,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
-                if (canEdit) {
+                if (canAddTx) {
                     IconButton(
                         onClick = onQuickAddTransaction,
                         modifier = Modifier.testTag("member_quick_tx_${member.memberId}")
@@ -291,7 +314,9 @@ private fun MemberCard(
                             tint = FreshGreenAccent
                         )
                     }
+                }
 
+                if (canEditMemberInfo) {
                     IconButton(
                         onClick = onEditClick,
                         modifier = Modifier.testTag("member_edit_${member.memberId}")
@@ -305,9 +330,9 @@ private fun MemberCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(7.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
