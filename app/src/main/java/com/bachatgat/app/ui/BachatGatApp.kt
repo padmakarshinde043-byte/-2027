@@ -106,6 +106,7 @@ import com.bachatgat.app.ui.screens.ChangePasswordDialog
 import com.bachatgat.app.ui.screens.CollectEmiDialog
 import com.bachatgat.app.ui.screens.CollectSavingDialog
 import com.bachatgat.app.ui.screens.ConfirmDeleteDialog
+import com.bachatgat.app.ui.screens.ConsolidatedOpeningScreen
 import com.bachatgat.app.ui.screens.DisburseLoanDialog
 import com.bachatgat.app.ui.screens.GroupFormDialog
 import com.bachatgat.app.ui.screens.GroupRulesNoticesScreen
@@ -469,6 +470,28 @@ fun BachatGatApp(
                                             onBack = { activeDetailPage = null }
                                         )
 
+                                        activeDetailPage == DashboardDetailPage.CONSOLIDATED_OPENING -> {
+                                            val initialOpening = remember(activeGroup.id, uiState.allGroupTransactions.size, uiState.loanAccounts.size) {
+                                                viewModel.loadConsolidatedOpeningInput()
+                                            }
+                                            if (initialOpening != null) {
+                                                ConsolidatedOpeningScreen(
+                                                    uiState = uiState,
+                                                    initialInput = initialOpening,
+                                                    onQuickAddMember = {
+                                                        editingMember = null
+                                                        showMemberDialog = true
+                                                    },
+                                                    onSaveConsolidated = { input ->
+                                                        viewModel.saveConsolidatedOpeningData(input) {
+                                                            activeDetailPage = null
+                                                        }
+                                                    },
+                                                    onBack = { activeDetailPage = null }
+                                                )
+                                            }
+                                        }
+
                                         currentTab == MainTab.SUMMARY && activeDetailPage != null -> {
                                             when (activeDetailPage!!) {
                                                 DashboardDetailPage.PENDING_SAVINGS -> PendingSavingsScreen(
@@ -550,7 +573,8 @@ fun BachatGatApp(
                                                     onBack = { activeDetailPage = null }
                                                 )
 
-                                                DashboardDetailPage.MASTER_REGISTER -> Unit
+                                                DashboardDetailPage.MASTER_REGISTER,
+                                                DashboardDetailPage.CONSOLIDATED_OPENING -> Unit
                                             }
                                         }
 
@@ -603,7 +627,14 @@ fun BachatGatApp(
                                                 editingMember = null
                                                 showMemberDialog = true
                                             },
-                                            onQuickAddNotice = { showAddNoticeDialog = true }
+                                            onQuickAddNotice = { showAddNoticeDialog = true },
+                                            onOpenConsolidatedOpening = {
+                                                if (uiState.canEdit) {
+                                                    activeDetailPage = DashboardDetailPage.CONSOLIDATED_OPENING
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
+                                            }
                                         )
 
                                         currentTab == MainTab.TRANSACTIONS -> TransactionsScreen(
@@ -680,6 +711,13 @@ fun BachatGatApp(
                                             onEditGroupSettingsClick = {
                                                 if (uiState.canEdit) {
                                                     showGroupSettingsDialog = true
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
+                                            },
+                                            onOpenConsolidatedOpeningClick = {
+                                                if (uiState.canEdit) {
+                                                    activeDetailPage = DashboardDetailPage.CONSOLIDATED_OPENING
                                                 } else {
                                                     openOfficerAuth(OfficerRole.PRESIDENT)
                                                 }

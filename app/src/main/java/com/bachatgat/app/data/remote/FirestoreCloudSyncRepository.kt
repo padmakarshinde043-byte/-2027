@@ -321,6 +321,84 @@ class FirestoreCloudSyncRepository(
         return res
     }
 
+    suspend fun deleteLoanAccount(loanId: String, group: SavingGroupEntity?): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val path = "users/$uid/loanAccounts/$loanId"
+        val res = deleteDoc(loanAccountsCol(uid).document(loanId), path)
+        if (res.isSuccess && group != null) bumpSyncVersion(group)
+        return res
+    }
+
+    /**
+     * Quota-safe batch synchronization for consolidated opening / migration records.
+     * Commits brand-new creates and deletes in chunked WriteBatches (up to 400 ops/commit),
+     * updates modified existing docs preserving immutable `createdAt`, and increments
+     * `syncVersion` exactly once at the end.
+     */
+    suspend fun syncConsolidatedOpeningBatch(
+        group: SavingGroupEntity,
+        createdTransactions: List<TransactionEntity>,
+        updatedTransactions: List<TransactionEntity>,
+        deletedTransactionIds: List<String>,
+        createdLoans: List<LoanAccountEntity>,
+        updatedLoans: List<LoanAccountEntity>,
+        deletedLoanIds: List<String>
+    ): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val basePath = "users/$uid/groups/${group.id}"
+        return try {
+            val batchOps = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Map<String, Any>?>>()
+            createdLoans.forEach { loan ->
+                batchOps += loanAccountsCol(uid).document(loan.id) to loanAccountCreateMap(uid, loan)
+            }
+            createdTransactions.forEach { tx ->
+                batchOps += transactionsCol(uid).document(tx.id) to transactionCreateMap(uid, tx)
+            }
+            deletedLoanIds.forEach { id ->
+                batchOps += loanAccountsCol(uid).document(id) to null
+            }
+            deletedTransactionIds.forEach { id ->
+                batchOps += transactionsCol(uid).document(id) to null
+            }
+
+            batchOps.chunked(BATCH_CHUNK_SIZE).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { (ref, payload) ->
+                    if (payload != null) {
+                        batch.set(ref, payload)
+                    } else {
+                        batch.delete(ref)
+                    }
+                }
+                batch.commit().await()
+            }
+
+            for (loan in updatedLoans) {
+                upsertWithCreatedAtPreserved(
+                    docRef = loanAccountsCol(uid).document(loan.id),
+                    path = "users/$uid/loanAccounts/${loan.id}",
+                    updateMap = loanAccountUpdateMap(loan),
+                    createMap = loanAccountCreateMap(uid, loan)
+                ).getOrThrow()
+            }
+            for (tx in updatedTransactions) {
+                upsertWithCreatedAtPreserved(
+                    docRef = transactionsCol(uid).document(tx.id),
+                    path = "users/$uid/transactions/${tx.id}",
+                    updateMap = transactionUpdateMap(tx),
+                    createMap = transactionCreateMap(uid, tx)
+                ).getOrThrow()
+            }
+
+            bumpSyncVersion(group)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, basePath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun saveLoanRequest(req: LoanRequestEntity, group: SavingGroupEntity?): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val path = "users/$uid/loanRequests/${req.id}"

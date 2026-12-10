@@ -18,6 +18,9 @@ import com.bachatgat.app.data.local.TransactionEntity
 import com.bachatgat.app.data.model.ActiveLoanItem
 import com.bachatgat.app.data.model.AppLanguage
 import com.bachatgat.app.data.model.BatchMemberEntryInput
+import com.bachatgat.app.data.model.ConsolidatedGroupOpeningInput
+import com.bachatgat.app.data.model.ConsolidatedOpeningIds
+import com.bachatgat.app.data.model.ConsolidatedOpeningMapper
 import com.bachatgat.app.data.model.LoanRiskLevel
 import com.bachatgat.app.data.model.MasterRegisterCalculator
 import com.bachatgat.app.data.model.MasterRegisterSnapshot
@@ -1604,6 +1607,283 @@ class BachatGatViewModel(
             meetingDateMillis = meetingDateMillis,
             establishmentDateMillis = state.establishmentDateMillis ?: group.createdAt
         )
+    }
+
+    // --- Consolidated Opening Setup for Existing Running Bachat Gats ---
+
+    fun loadConsolidatedOpeningInput(): ConsolidatedGroupOpeningInput? {
+        val state = uiState.value
+        val group = state.activeGroup ?: return null
+        return ConsolidatedOpeningMapper.loadExisting(
+            group = group,
+            members = state.members,
+            allTransactions = state.allGroupTransactions,
+            loanAccounts = state.loanAccounts,
+            establishmentDateMillis = state.establishmentDateMillis
+        )
+    }
+
+    fun saveConsolidatedOpeningData(
+        input: ConsolidatedGroupOpeningInput,
+        onSaved: () -> Unit = {}
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val state = uiState.value
+        val activeGroup = state.activeGroup ?: return
+
+        val invalidLoanRow = input.memberRows.any {
+            it.totalLoanRepaid > it.totalLoanTaken + 0.009
+        }
+        if (invalidLoanRow) {
+            viewModelScope.launch {
+                _messages.emit(MarathiBankingStrings.consolidatedLoanRepaidExceedsError)
+            }
+            return
+        }
+
+        val cutoffMillis = input.cutoffDateMillis
+        val cutoffYm = ConsolidatedOpeningIds.yearMonthFromMillis(cutoffMillis)
+        val cutoffLabel = java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).format(java.util.Date(cutoffMillis))
+        val tag = ConsolidatedOpeningIds.NOTE_PREFIX
+
+        val existingOpeningTxById = state.allGroupTransactions
+            .filter { ConsolidatedOpeningIds.isOpeningId(it.id) }
+            .associateBy { it.id }
+        val existingOpeningLoansById = state.loanAccounts
+            .filter { ConsolidatedOpeningIds.isOpeningId(it.id) }
+            .associateBy { it.id }
+
+        // Preserve any regular post-opening EMI repayments already recorded against opening loan accounts
+        val postOpeningRepaidByLoanId = state.allGroupTransactions
+            .filter {
+                !ConsolidatedOpeningIds.isOpeningId(it.id) &&
+                    parseTransactionType(it.type) == TransactionType.LOAN_REPAYMENT &&
+                    !it.loanId.isNullOrBlank()
+            }
+            .groupBy { it.loanId!! }
+            .mapValues { (_, txs) -> txs.sumOf { it.amount } }
+
+        val desiredTx = LinkedHashMap<String, TransactionEntity>()
+        val desiredLoans = LinkedHashMap<String, LoanAccountEntity>()
+
+        fun addOpeningTx(
+            id: String,
+            memberId: String?,
+            type: TransactionType,
+            amount: Double,
+            note: String,
+            loanId: String? = null,
+            ratePercent: Double? = null
+        ) {
+            if (amount <= 0.009) return
+            val prev = existingOpeningTxById[id]
+            desiredTx[id] = TransactionEntity(
+                id = id,
+                groupId = activeGroup.id,
+                memberId = memberId,
+                type = type.name,
+                amount = amount,
+                dateMillis = cutoffMillis,
+                note = note.take(200),
+                createdAt = prev?.createdAt ?: System.currentTimeMillis(),
+                loanId = loanId,
+                interestRatePercent = ratePercent?.coerceIn(0.0, 25.0),
+                billingYearMonth = cutoffYm
+            )
+        }
+
+        input.memberRows.forEach { row ->
+            val mId = row.memberId
+            val loanId = ConsolidatedOpeningIds.memberLoanAccount(mId)
+            val hasLoan = row.totalLoanTaken > 0.009
+
+            if (hasLoan) {
+                val postRepaid = postOpeningRepaidByLoanId[loanId] ?: 0.0
+                val rem = (row.totalLoanTaken - row.totalLoanRepaid - postRepaid).coerceAtLeast(0.0)
+                val safeRate = row.loanInterestRate.coerceIn(0.0, 25.0)
+                desiredLoans[loanId] = LoanAccountEntity(
+                    id = loanId,
+                    groupId = activeGroup.id,
+                    memberId = mId,
+                    principalAmount = row.totalLoanTaken,
+                    remainingPrincipal = if (rem <= 0.01) 0.0 else rem,
+                    interestRatePercent = safeRate,
+                    disbursedAtMillis = cutoffMillis,
+                    status = if (rem <= 0.01) LoanAccountEntity.STATUS_CLOSED else LoanAccountEntity.STATUS_ACTIVE,
+                    note = "$tag $cutoffLabel अखेर संकलित कर्ज (${formatRate(safeRate)})"
+                )
+            }
+
+            addOpeningTx(
+                id = ConsolidatedOpeningIds.memberSaving(mId),
+                memberId = mId,
+                type = TransactionType.MONTHLY_SAVING,
+                amount = row.totalSaving,
+                note = "$tag $cutoffLabel अखेर संकलित बचत"
+            )
+            addOpeningTx(
+                id = ConsolidatedOpeningIds.memberExtraSaving(mId),
+                memberId = mId,
+                type = TransactionType.EXTRA_SAVING,
+                amount = row.extraSaving,
+                note = "$tag $cutoffLabel अखेर जास्तीची बचत"
+            )
+            addOpeningTx(
+                id = ConsolidatedOpeningIds.memberSavingRefund(mId),
+                memberId = mId,
+                type = TransactionType.SAVING_REFUND,
+                amount = row.savingRefund,
+                note = "$tag $cutoffLabel अखेर बचत परत"
+            )
+            if (hasLoan) {
+                addOpeningTx(
+                    id = ConsolidatedOpeningIds.memberLoanDisbursed(mId),
+                    memberId = mId,
+                    type = TransactionType.LOAN_DISBURSED,
+                    amount = row.totalLoanTaken,
+                    note = "$tag $cutoffLabel अखेर घेतलेले कर्ज",
+                    loanId = loanId,
+                    ratePercent = row.loanInterestRate
+                )
+            }
+            addOpeningTx(
+                id = ConsolidatedOpeningIds.memberLoanRepaid(mId),
+                memberId = mId,
+                type = TransactionType.LOAN_REPAYMENT,
+                amount = row.totalLoanRepaid,
+                note = "$tag $cutoffLabel अखेर कर्ज परतफेड",
+                loanId = if (hasLoan) loanId else null,
+                ratePercent = if (hasLoan) row.loanInterestRate else null
+            )
+            addOpeningTx(
+                id = ConsolidatedOpeningIds.memberLoanInterest(mId),
+                memberId = mId,
+                type = TransactionType.LOAN_INTEREST,
+                amount = row.totalInterestPaid,
+                note = "$tag $cutoffLabel अखेर भरलेले व्याज",
+                loanId = if (hasLoan) loanId else null,
+                ratePercent = if (hasLoan) row.loanInterestRate else null
+            )
+            addOpeningTx(
+                id = ConsolidatedOpeningIds.memberFine(mId),
+                memberId = mId,
+                type = TransactionType.LATE_FEE,
+                amount = row.totalFinePaid,
+                note = "$tag $cutoffLabel अखेर भरलेला दंड"
+            )
+            addOpeningTx(
+                id = ConsolidatedOpeningIds.memberOtherInflow(mId),
+                memberId = mId,
+                type = TransactionType.OTHER_INCOME,
+                amount = row.totalOtherInflow,
+                note = "$tag $cutoffLabel अखेर इतर जमा"
+            )
+        }
+
+        // Group-level consolidated opening balances
+        addOpeningTx(
+            id = ConsolidatedOpeningIds.GROUP_BANK_DEPOSIT,
+            memberId = null,
+            type = TransactionType.BANK_DEPOSIT,
+            amount = input.bankBalance,
+            note = "$tag $cutoffLabel अखेर बँक खाते शिल्लक"
+        )
+        addOpeningTx(
+            id = ConsolidatedOpeningIds.GROUP_BANK_LOAN_TAKEN,
+            memberId = null,
+            type = TransactionType.EXTERNAL_BORROWING,
+            amount = input.bankLoanTaken,
+            note = "$tag $cutoffLabel अखेर बँक / बाह्य कर्ज घेतले"
+        )
+        addOpeningTx(
+            id = ConsolidatedOpeningIds.GROUP_BANK_LOAN_REPAID,
+            memberId = null,
+            type = TransactionType.BANK_LOAN_REPAYMENT,
+            amount = input.bankLoanRepaid,
+            note = "$tag $cutoffLabel अखेर बँक / बाह्य कर्ज परतफेड"
+        )
+        addOpeningTx(
+            id = ConsolidatedOpeningIds.GROUP_BANK_INT_RECEIVED,
+            memberId = null,
+            type = TransactionType.BANK_INTEREST_RECEIVED,
+            amount = input.bankInterestReceived,
+            note = "$tag $cutoffLabel अखेर बँक व्याज मिळाले"
+        )
+        addOpeningTx(
+            id = ConsolidatedOpeningIds.GROUP_BANK_INT_PAID,
+            memberId = null,
+            type = TransactionType.BANK_INTEREST_PAID,
+            amount = input.bankInterestPaid,
+            note = "$tag $cutoffLabel अखेर बँक व्याज भरलेले"
+        )
+        addOpeningTx(
+            id = ConsolidatedOpeningIds.GROUP_EXPENSE,
+            memberId = null,
+            type = TransactionType.OTHER_EXPENSE,
+            amount = input.totalGroupExpense,
+            note = "$tag $cutoffLabel अखेर गटाचा संकलित खर्च"
+        )
+        addOpeningTx(
+            id = ConsolidatedOpeningIds.GROUP_OTHER_INCOME,
+            memberId = null,
+            type = TransactionType.OTHER_INCOME,
+            amount = input.totalGroupOtherIncome,
+            note = "$tag $cutoffLabel अखेर गटाचे इतर उत्पन्न"
+        )
+
+        val createdLoans = mutableListOf<LoanAccountEntity>()
+        val updatedLoans = mutableListOf<LoanAccountEntity>()
+        val deletedLoanIds = existingOpeningLoansById.keys.filter { it !in desiredLoans }
+        desiredLoans.forEach { (id, loan) ->
+            val old = existingOpeningLoansById[id]
+            when {
+                old == null -> createdLoans += loan
+                old != loan -> updatedLoans += loan
+            }
+        }
+
+        val createdTx = mutableListOf<TransactionEntity>()
+        val updatedTx = mutableListOf<TransactionEntity>()
+        val deletedTxIds = existingOpeningTxById.keys.filter { it !in desiredTx }
+        desiredTx.forEach { (id, tx) ->
+            val old = existingOpeningTxById[id]
+            when {
+                old == null -> createdTx += tx
+                old.amount != tx.amount || old.dateMillis != tx.dateMillis || old.billingYearMonth != tx.billingYearMonth ||
+                    old.loanId != tx.loanId || old.interestRatePercent != tx.interestRatePercent || old.note != tx.note ->
+                    updatedTx += tx
+            }
+        }
+
+        viewModelScope.launch {
+            preferences.setEstablishmentDateMillis(input.establishmentDateMillis)
+
+            // Apply to local Room DB first (instant UI refresh)
+            deletedTxIds.forEach { repository.deleteTransaction(it) }
+            deletedLoanIds.forEach { repository.deleteLoanAccount(it) }
+            (createdLoans + updatedLoans).forEach { repository.saveLoanAccount(it) }
+            (createdTx + updatedTx).forEach { repository.saveTransaction(it) }
+
+            val anyCloudChange = createdLoans.isNotEmpty() || updatedLoans.isNotEmpty() ||
+                deletedLoanIds.isNotEmpty() || createdTx.isNotEmpty() ||
+                updatedTx.isNotEmpty() || deletedTxIds.isNotEmpty()
+            if (anyCloudChange) {
+                cloudSync.syncConsolidatedOpeningBatch(
+                    group = activeGroup,
+                    createdTransactions = createdTx,
+                    updatedTransactions = updatedTx,
+                    deletedTransactionIds = deletedTxIds,
+                    createdLoans = createdLoans,
+                    updatedLoans = updatedLoans,
+                    deletedLoanIds = deletedLoanIds
+                )
+                    .onSuccess { markLocalCloudWriteSuccess() }
+                    .onFailure(::handleBackgroundSyncFailure)
+            }
+
+            _messages.emit(MarathiBankingStrings.consolidatedSavedSuccess)
+            onSaved()
+        }
     }
 
     fun exportMasterRegisterPdfToUri(context: Context, uri: Uri, snapshot: MasterRegisterSnapshot) {

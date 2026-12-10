@@ -65,7 +65,8 @@ enum class DashboardDetailPage {
     MEMBER_LOANS,
     LOAN_REQUEST_RISK,
     GROUP_RULES_NOTICES,
-    MASTER_REGISTER
+    MASTER_REGISTER,
+    CONSOLIDATED_OPENING
 }
 
 enum class LoanRiskLevel {

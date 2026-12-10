@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.CreditScore
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.Payments
@@ -104,6 +105,7 @@ fun SummaryScreen(
     onQuickOtherTransaction: () -> Unit,
     onQuickAddMember: () -> Unit,
     onQuickAddNotice: () -> Unit,
+    onOpenConsolidatedOpening: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -174,6 +176,7 @@ fun SummaryScreen(
                     onQuickOtherTransaction = onQuickOtherTransaction,
                     onQuickAddMember = onQuickAddMember,
                     onQuickAddNotice = onQuickAddNotice,
+                    onOpenConsolidatedOpening = onOpenConsolidatedOpening,
                     onReviewLoanRequests = { onOpenDetailPage(DashboardDetailPage.LOAN_REQUEST_RISK) },
                     onOpenPendingSavings = { onOpenDetailPage(DashboardDetailPage.PENDING_SAVINGS) },
                     onOpenPendingEmi = { onOpenDetailPage(DashboardDetailPage.PENDING_EMI) }
@@ -868,6 +871,7 @@ private fun OfficerEnterDataPanel(
     onQuickOtherTransaction: () -> Unit,
     onQuickAddMember: () -> Unit,
     onQuickAddNotice: () -> Unit,
+    onOpenConsolidatedOpening: () -> Unit,
     onReviewLoanRequests: () -> Unit,
     onOpenPendingSavings: () -> Unit,
     onOpenPendingEmi: () -> Unit
@@ -896,6 +900,79 @@ private fun OfficerEnterDataPanel(
                         text = "${strings.availableBalanceLabel} ${ReportGenerator.formatRupees(availableBalance)}",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = FreshBlueDeepText
+                    )
+                }
+            }
+        }
+
+        Surface(
+            onClick = onOpenConsolidatedOpening,
+            shape = RoundedCornerShape(14.dp),
+            color = PureWhiteSurface,
+            border = BorderStroke(1.2.dp, FreshGreenAccent.copy(alpha = 0.55f)),
+            shadowElevation = 1.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("enter_consolidated_opening_card")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(FreshGreenContainer.copy(alpha = 0.55f), SoftGoldChampagne.copy(alpha = 0.65f))
+                        )
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = FreshGreenAccent,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.HistoryEdu,
+                                contentDescription = strings.consolidatedOpeningTitle,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = strings.consolidatedOpeningTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = FreshGreenDeepText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = strings.consolidatedOpeningSubtitle,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = FreshBlueLightContainer
+                ) {
+                    Text(
+                        text = strings.consolidatedOpeningBadge,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = FreshBlueDeepText,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                     )
                 }
             }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -91,6 +92,7 @@ fun GroupsToolsScreen(
     onChangePasswordClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onEditGroupSettingsClick: () -> Unit,
+    onOpenConsolidatedOpeningClick: () -> Unit,
     onOpenMasterRegisterClick: () -> Unit,
     onExportPdfClick: () -> Unit,
     onSharePdfClick: () -> Unit,
@@ -537,6 +539,34 @@ fun GroupsToolsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(strings.editGroupSettings)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = onOpenConsolidatedOpeningClick,
+                        border = BorderStroke(1.2.dp, FreshGreenAccent.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = FreshGreenContainer.copy(alpha = 0.45f),
+                            contentColor = FreshGreenDeepText
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("tools_open_consolidated_opening_button")
+                    ) {
+                        Icon(
+                            imageVector = if (canEdit) Icons.Outlined.HistoryEdu else Icons.Outlined.Lock,
+                            contentDescription = strings.consolidatedOpeningButton,
+                            tint = FreshGreenAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.consolidatedOpeningButton,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
