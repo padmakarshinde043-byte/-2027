@@ -3,6 +3,7 @@ package com.bachatgat.app.data.preferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -25,9 +26,10 @@ class UserPreferencesRepository(private val context: Context) {
         val PRESIDENT_PWD_HASH = stringPreferencesKey("president_pwd_hash")
         val SECRETARY_PWD_HASH = stringPreferencesKey("secretary_pwd_hash")
         val ELEVATED_PWD_HASH = stringPreferencesKey("elevated_pwd_hash")
-        val CLOUD_SYNC_UID = stringPreferencesKey("cloud_sync_uid")
+        val CLOUD_SYNC_GROUP_ID = stringPreferencesKey("cloud_sync_group_id")
         val CLOUD_SYNC_VERSION = longPreferencesKey("cloud_sync_version")
         val CLOUD_LAST_SYNCED_MILLIS = longPreferencesKey("cloud_last_synced_millis")
+        val HAS_PENDING_LOCAL_SYNC = booleanPreferencesKey("has_pending_local_sync")
         val ESTABLISHMENT_DATE_MILLIS = longPreferencesKey("establishment_date_millis")
     }
 
@@ -55,8 +57,16 @@ class UserPreferencesRepository(private val context: Context) {
         prefs[Keys.CLOUD_LAST_SYNCED_MILLIS] ?: 0L
     }
 
+    val hasPendingLocalSync: Flow<Boolean> = context.userPreferencesDataStore.data.map { prefs ->
+        prefs[Keys.HAS_PENDING_LOCAL_SYNC] ?: false
+    }
+
     val establishmentDateMillis: Flow<Long?> = context.userPreferencesDataStore.data.map { prefs ->
         prefs[Keys.ESTABLISHMENT_DATE_MILLIS]
+    }
+
+    suspend fun getEstablishmentDateMillis(): Long? {
+        return context.userPreferencesDataStore.data.first()[Keys.ESTABLISHMENT_DATE_MILLIS]
     }
 
     suspend fun setEstablishmentDateMillis(millis: Long) {
@@ -65,18 +75,32 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun getCloudSyncStateForUid(uid: String): Long {
+    suspend fun getHasPendingLocalSync(): Boolean {
+        return context.userPreferencesDataStore.data.first()[Keys.HAS_PENDING_LOCAL_SYNC] ?: false
+    }
+
+    suspend fun setHasPendingLocalSync(pending: Boolean) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.HAS_PENDING_LOCAL_SYNC] = pending
+        }
+    }
+
+    suspend fun getSharedGroupSyncVersion(groupId: String): Long {
         val prefs = context.userPreferencesDataStore.data.first()
-        return if (prefs[Keys.CLOUD_SYNC_UID] == uid) {
+        return if (prefs[Keys.CLOUD_SYNC_GROUP_ID] == groupId) {
             prefs[Keys.CLOUD_SYNC_VERSION] ?: 0L
         } else {
             0L
         }
     }
 
-    suspend fun updateCloudSyncState(uid: String, version: Long, syncedAtMillis: Long = System.currentTimeMillis()) {
+    suspend fun updateSharedGroupSyncState(
+        groupId: String,
+        version: Long,
+        syncedAtMillis: Long = System.currentTimeMillis()
+    ) {
         context.userPreferencesDataStore.edit { prefs ->
-            prefs[Keys.CLOUD_SYNC_UID] = uid
+            prefs[Keys.CLOUD_SYNC_GROUP_ID] = groupId
             prefs[Keys.CLOUD_SYNC_VERSION] = version
             prefs[Keys.CLOUD_LAST_SYNCED_MILLIS] = syncedAtMillis
         }

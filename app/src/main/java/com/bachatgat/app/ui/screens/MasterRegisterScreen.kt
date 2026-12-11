@@ -5,12 +5,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,10 +28,13 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.HistoryEdu
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bachatgat.app.data.model.MasterRegisterCalculator
 import com.bachatgat.app.data.model.MasterRegisterSnapshot
+import com.bachatgat.app.ui.components.pressScaleFeedback
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
@@ -103,6 +110,8 @@ fun MasterRegisterScreen(
     onSavePdfClick: (MasterRegisterSnapshot) -> Unit,
     onSharePdfClick: (MasterRegisterSnapshot) -> Unit,
     onSaveExcelClick: (MasterRegisterSnapshot) -> Unit,
+    onOpenConsolidatedOpening: () -> Unit,
+    onOfficerLoginClick: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -309,8 +318,11 @@ fun MasterRegisterScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val printInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = { onPrintClick(snapshot) },
+                            interactionSource = printInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = FreshBluePrimary,
                                 contentColor = Color.White
@@ -319,14 +331,18 @@ fun MasterRegisterScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(printInteraction)
                                 .testTag("register_print_button")
                         ) {
                             Icon(Icons.Outlined.Print, contentDescription = strings.printNowAction, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("प्रिंट", maxLines = 1, fontSize = 13.sp)
+                            Text("प्रिंट", maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
+                        val pdfInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = { onSavePdfClick(snapshot) },
+                            interactionSource = pdfInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = FreshOrangeSecondary,
                                 contentColor = Color.White
@@ -335,14 +351,18 @@ fun MasterRegisterScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(pdfInteraction)
                                 .testTag("register_save_pdf_button")
                         ) {
                             Icon(Icons.Outlined.PictureAsPdf, contentDescription = strings.exportPdf, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("PDF", maxLines = 1, fontSize = 13.sp)
+                            Text("PDF", maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
+                        val shareInteraction = remember { MutableInteractionSource() }
                         FilledTonalButton(
                             onClick = { onSharePdfClick(snapshot) },
+                            interactionSource = shareInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = FreshSkyContainer,
                                 contentColor = FreshSkyDeepText
@@ -351,25 +371,30 @@ fun MasterRegisterScreen(
                             modifier = Modifier
                                 .weight(0.95f)
                                 .height(48.dp)
+                                .pressScaleFeedback(shareInteraction)
                                 .testTag("register_share_pdf_button")
                         ) {
                             Icon(Icons.Outlined.Share, contentDescription = strings.sharePdf, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("शेअर", maxLines = 1, fontSize = 13.sp)
+                            Text("शेअर", maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
+                        val excelInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = { onSaveExcelClick(snapshot) },
+                            interactionSource = excelInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.65f)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = FreshGreenDeepText),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(excelInteraction)
                                 .testTag("register_save_excel_button")
                         ) {
                             Icon(Icons.Outlined.TableChart, contentDescription = strings.exportExcel, tint = FreshGreenAccent, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Excel", maxLines = 1, fontSize = 13.sp)
+                            Text("Excel", maxLines = 1, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -391,7 +416,7 @@ fun MasterRegisterScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${snapshot.groupName} (२३ रकाने)",
+                            text = "${snapshot.groupName} (23 रकाने)",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                             color = FreshBlueDeepText,
                             maxLines = 1,
@@ -457,12 +482,12 @@ fun MasterRegisterScreen(
                     "बँकेतून काढलेले (+)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthBankWithdrawal)}",
                     "बँक / उसने कर्ज मिळाले (+)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthBankLoanReceived)}",
                     "इतर जमा व बँक व्याज (+)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthGroupOtherIncome + cb.monthBankInterestReceived)}",
-                    "सभासद एकूण जमा (९) (+)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthMemberInflowCol9)}",
+                    "सभासद एकूण जमा (9) (+)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthMemberInflowCol9)}",
                     "एकूण जमा बाजू" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.inflowGrandTotal)}",
                     "बँकेत भरलेले (-)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthBankDeposit)}",
                     "बँक कर्ज परतफेड (-)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthBankLoanRepaid)}",
                     "गटाचा खर्च व बँक व्याज (-)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthGroupExpense + cb.monthBankInterestPaid)}",
-                    "दिलेले कर्ज व बचत परत (१२) (-)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthMemberOutflowCol12)}",
+                    "दिलेले कर्ज व बचत परत (12) (-)" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.monthMemberOutflowCol12)}",
                     "अखेर रोख शिल्लक" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.closingCashBalance)}",
                     "बँक बचत खाते शिल्लक" to "₹${MasterRegisterCalculator.formatCompactAmount(cb.closingBankBalance)}"
                 )
@@ -527,6 +552,145 @@ fun MasterRegisterScreen(
                 }
             }
         }
+
+        // 6. Consolidated Opening Setup (जुना बचत संकलित नोंदणी) ONLY at the bottom of खाते वही page
+        item {
+            val consolidatedInteraction = remember { MutableInteractionSource() }
+            Surface(
+                onClick = onOpenConsolidatedOpening,
+                interactionSource = consolidatedInteraction,
+                shape = RoundedCornerShape(16.dp),
+                color = PureWhiteSurface,
+                border = BorderStroke(1.2.dp, FreshGreenAccent.copy(alpha = 0.5f)),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScaleFeedback(consolidatedInteraction)
+                    .testTag("register_consolidated_opening_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    FreshGreenContainer.copy(alpha = 0.55f),
+                                    SoftGoldChampagne.copy(alpha = 0.65f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = FreshGreenAccent,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.HistoryEdu,
+                                    contentDescription = strings.consolidatedOpeningTitle,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = strings.consolidatedOpeningTitle,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = FreshGreenDeepText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = strings.consolidatedOpeningSubtitle,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = FreshBlueLightContainer
+                    ) {
+                        Text(
+                            text = strings.consolidatedOpeningBadge,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = FreshBlueDeepText,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 7. Single Officer Login Prompt ("प्रवेश करा") shown ONCE on the last visible page when not logged in
+        if (!uiState.canEdit) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                    border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.35f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = strings.officerSectionTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = FreshBlueDeepText
+                        )
+                        Text(
+                            text = strings.officerSectionSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val loginInteraction = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = onOfficerLoginClick,
+                            interactionSource = loginInteraction,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FreshBluePrimary,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .pressScaleFeedback(loginInteraction)
+                                .testTag("register_officer_login_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = strings.loginAction,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.loginAction,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -571,18 +735,23 @@ private fun MasterRegisterTable23Columns(snapshot: MasterRegisterSnapshot) {
     val hScroll = rememberScrollState()
     val wSr = 34.dp
     val wName = 112.dp
-    val wNum = 60.dp
-    val wTotal = 66.dp
-    val wRemark = 74.dp
+    val wNum = 62.dp
+    val wTotal = 68.dp
+    val wRemark = 76.dp
     val wSign = 76.dp
     val borderCol = SoftGoldBorder
 
-    val numLabels = listOf(
-        "१", "२", "३", "४", "५", "६", "७", "८", "९", "१०", "११", "१२",
-        "१३", "१४", "१५", "१६", "१७", "१८", "१९", "२०", "२१", "२२", "२३"
+    val hRow1 = 28.dp
+    val hRow2 = 36.dp
+    val hRow3 = 22.dp
+    val hData = 32.dp
+    val hFooter = 34.dp
+
+    val scrollNumLabels = listOf(
+        "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
+        "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"
     )
-    val widths = listOf(
-        wSr, wName,
+    val scrollWidths = listOf(
         wNum, wNum, wNum, wNum, wNum, wNum, wTotal,
         wNum, wNum, wTotal,
         wRemark,
@@ -590,162 +759,218 @@ private fun MasterRegisterTable23Columns(snapshot: MasterRegisterSnapshot) {
         wTotal, wTotal, wTotal, wNum, wNum, wNum,
         wSign
     )
-    val subHeaders = listOf(
-        "अ.क्र.", "सभासदाचे नांव",
-        "मासिक बचत", "जा. बचत", "कर्ज परतफेड", "व्याज", "दंड", "इतर जमा", "एकूण ३ते८",
-        "दिलेले कर्ज", "बचतपरत/व्याज", "एकूण १०ते११",
+    val scrollSubHeaders = listOf(
+        "मासिक बचत", "जा. बचत", "कर्ज परतफेड", "व्याज", "दंड", "इतर जमा", "एकूण 3ते8",
+        "दिलेले कर्ज", "बचतपरत/व्याज", "एकूण 10ते11",
         "शेरा",
         "एकूण बचत", "जा. बचत", "बचत परत",
         "घेतलेले कर्ज", "परतफेड कर्ज", "कर्ज बाकी (17-18)", "व्याज", "दंड", "इतर जमा",
         "सही"
     )
+    val t = snapshot.totals
+    val scrollTotalVals = listOf(
+        MasterRegisterCalculator.formatCompactAmount(t.monthSaving),
+        MasterRegisterCalculator.formatCompactAmount(t.monthExtraSaving),
+        MasterRegisterCalculator.formatCompactAmount(t.monthLoanRepaid),
+        MasterRegisterCalculator.formatCompactAmount(t.monthInterest),
+        MasterRegisterCalculator.formatCompactAmount(t.monthFine),
+        MasterRegisterCalculator.formatCompactAmount(t.monthOtherInflow),
+        MasterRegisterCalculator.formatCompactAmount(t.monthInflowTotal),
+        MasterRegisterCalculator.formatCompactAmount(t.monthLoanDisbursed),
+        MasterRegisterCalculator.formatCompactAmount(t.monthSavingRefund),
+        MasterRegisterCalculator.formatCompactAmount(t.monthOutflowTotal),
+        "",
+        MasterRegisterCalculator.formatCompactAmount(t.cumTotalSaving),
+        MasterRegisterCalculator.formatCompactAmount(t.cumExtraSaving),
+        MasterRegisterCalculator.formatCompactAmount(t.cumSavingRefund),
+        MasterRegisterCalculator.formatCompactAmount(t.cumLoanTaken),
+        MasterRegisterCalculator.formatCompactAmount(t.cumLoanRepaid),
+        MasterRegisterCalculator.formatCompactAmount(t.cumLoanBalance),
+        MasterRegisterCalculator.formatCompactAmount(t.cumInterest),
+        MasterRegisterCalculator.formatCompactAmount(t.cumFine),
+        MasterRegisterCalculator.formatCompactAmount(t.cumOtherInflow),
+        ""
+    )
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(hScroll)
-            .border(1.dp, borderCol, RoundedCornerShape(10.dp))
+            .height(IntrinsicSize.Min)
+            .border(1.dp, borderCol, RoundedCornerShape(12.dp))
     ) {
-        // Row 1: Group Headers
-        Row {
-            TableCellBox("अ.क्र.", wSr, 26.dp, SoftGoldChampagne, FreshBlueDeepText, borderCol, bold = true)
-            TableCellBox("सभासदाचे नांव", wName, 26.dp, SoftGoldChampagne, FreshBlueDeepText, borderCol, bold = true)
-            TableCellBox("जमा (चालू महिना)", wNum * 6 + wTotal, 26.dp, FreshSkyContainer, FreshBlueDeepText, borderCol, bold = true)
-            TableCellBox("नावे", wNum * 2 + wTotal, 26.dp, FreshOrangeContainer, FreshOrangeDeepText, borderCol, bold = true)
-            TableCellBox("शेरा", wRemark, 26.dp, SoftGoldChampagne, FreshBlueDeepText, borderCol, bold = true)
-            TableCellBox("आज अखेर बचत", wTotal + wNum * 2, 26.dp, FreshGreenContainer, FreshGreenDeepText, borderCol, bold = true)
-            TableCellBox("आज अखेर अर्थ सहाय्य", wTotal * 3 + wNum * 3, 26.dp, SoftGoldChampagne, FreshOrangeDeepText, borderCol, bold = true)
-            TableCellBox("हजर सही", wSign, 26.dp, SoftGoldChampagne, FreshBlueDeepText, borderCol, bold = true)
-        }
-
-        // Row 2: Sub-Column Titles
-        Row {
-            subHeaders.forEachIndexed { idx, title ->
-                TableCellBox(
-                    text = title,
-                    width = widths[idx],
-                    height = 34.dp,
-                    bg = FreshBlueLightContainer.copy(alpha = 0.45f),
-                    fg = FreshBlueDeepText,
-                    borderColor = borderCol,
-                    bold = true,
-                    fontSize = 10.sp
-                )
-            }
-        }
-
-        // Row 3: Column Numbers (१..२३)
-        Row {
-            numLabels.forEachIndexed { idx, num ->
-                TableCellBox(
-                    text = num,
-                    width = widths[idx],
-                    height = 20.dp,
-                    bg = SoftGoldChampagne.copy(alpha = 0.55f),
-                    fg = MaterialTheme.colorScheme.onSurfaceVariant,
-                    borderColor = borderCol,
-                    bold = true,
-                    fontSize = 10.sp
-                )
-            }
-        }
-
-        // Member Data Rows
-        snapshot.rows.forEachIndexed { idx, r ->
-            val bg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.22f)
-            val values = listOf(
-                "${r.srNo}",
-                r.memberName,
-                MasterRegisterCalculator.formatCompactAmount(r.monthSaving),
-                MasterRegisterCalculator.formatCompactAmount(r.monthExtraSaving),
-                MasterRegisterCalculator.formatCompactAmount(r.monthLoanRepaid),
-                MasterRegisterCalculator.formatCompactAmount(r.monthInterest),
-                MasterRegisterCalculator.formatCompactAmount(r.monthFine),
-                MasterRegisterCalculator.formatCompactAmount(r.monthOtherInflow),
-                MasterRegisterCalculator.formatCompactAmount(r.monthInflowTotal),
-                MasterRegisterCalculator.formatCompactAmount(r.monthLoanDisbursed),
-                MasterRegisterCalculator.formatCompactAmount(r.monthSavingRefund),
-                MasterRegisterCalculator.formatCompactAmount(r.monthOutflowTotal),
-                r.remarks.ifBlank { "-" },
-                MasterRegisterCalculator.formatCompactAmount(r.cumTotalSaving),
-                MasterRegisterCalculator.formatCompactAmount(r.cumExtraSaving),
-                MasterRegisterCalculator.formatCompactAmount(r.cumSavingRefund),
-                MasterRegisterCalculator.formatCompactAmount(r.cumLoanTaken),
-                MasterRegisterCalculator.formatCompactAmount(r.cumLoanRepaid),
-                MasterRegisterCalculator.formatCompactAmount(r.cumLoanBalance),
-                MasterRegisterCalculator.formatCompactAmount(r.cumInterest),
-                MasterRegisterCalculator.formatCompactAmount(r.cumFine),
-                MasterRegisterCalculator.formatCompactAmount(r.cumOtherInflow),
-                ""
-            )
+        // Sticky Left Column: Sr.No + Member Name (Cols 1-2)
+        Column(modifier = Modifier.width(wSr + wName)) {
             Row {
-                values.forEachIndexed { colIdx, text ->
-                    val highlight = colIdx in listOf(8, 11, 18)
-                    val align = when (colIdx) {
-                        0, 22 -> TextAlign.Center
-                        1, 12 -> TextAlign.Start
-                        else -> TextAlign.End
-                    }
-                    val fg = when {
-                        colIdx == 8 -> FreshGreenDeepText
-                        colIdx == 11 || colIdx == 18 -> FreshOrangeDeepText
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
+                TableCellBox("अ.क्र.", wSr, hRow1, FreshBluePrimary, Color.White, borderCol, bold = true)
+                TableCellBox("सभासदाचे नांव", wName, hRow1, FreshBluePrimary, Color.White, borderCol, bold = true)
+            }
+            Row {
+                TableCellBox("अ.क्र.", wSr, hRow2, FreshBlueLightContainer, FreshBlueDeepText, borderCol, bold = true, fontSize = 10.sp)
+                TableCellBox("सभासदाचे नांव", wName, hRow2, FreshBlueLightContainer, FreshBlueDeepText, borderCol, bold = true, fontSize = 10.sp, align = TextAlign.Start)
+            }
+            Row {
+                TableCellBox("1", wSr, hRow3, SoftGoldChampagne, MaterialTheme.colorScheme.onSurfaceVariant, borderCol, bold = true, fontSize = 10.sp)
+                TableCellBox("2", wName, hRow3, SoftGoldChampagne, MaterialTheme.colorScheme.onSurfaceVariant, borderCol, bold = true, fontSize = 10.sp)
+            }
+            snapshot.rows.forEachIndexed { idx, r ->
+                val bg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.6f)
+                Row {
                     TableCellBox(
-                        text = text,
-                        width = widths[colIdx],
-                        height = 30.dp,
+                        text = "${r.srNo}",
+                        width = wSr,
+                        height = hData,
                         bg = bg,
-                        fg = fg,
+                        fg = FreshBlueDeepText,
                         borderColor = borderCol,
-                        bold = highlight || colIdx <= 1,
-                        align = align,
+                        bold = true,
+                        align = TextAlign.Center,
+                        fontSize = 11.sp
+                    )
+                    TableCellBox(
+                        text = r.memberName,
+                        width = wName,
+                        height = hData,
+                        bg = bg,
+                        fg = MaterialTheme.colorScheme.onSurface,
+                        borderColor = borderCol,
+                        bold = true,
+                        align = TextAlign.Start,
                         fontSize = 11.sp
                     )
                 }
             }
+            Row {
+                TableCellBox("", wSr, hFooter, FreshBlueLightContainer, FreshBlueDeepText, borderCol, bold = true, align = TextAlign.Center, fontSize = 11.sp)
+                TableCellBox("एकूण :", wName, hFooter, FreshBlueLightContainer, FreshBlueDeepText, borderCol, bold = true, align = TextAlign.End, fontSize = 11.sp)
+            }
         }
 
-        // Grand Total Footer Row
-        val t = snapshot.totals
-        val totalVals = listOf(
-            "",
-            "एकूण :",
-            MasterRegisterCalculator.formatCompactAmount(t.monthSaving),
-            MasterRegisterCalculator.formatCompactAmount(t.monthExtraSaving),
-            MasterRegisterCalculator.formatCompactAmount(t.monthLoanRepaid),
-            MasterRegisterCalculator.formatCompactAmount(t.monthInterest),
-            MasterRegisterCalculator.formatCompactAmount(t.monthFine),
-            MasterRegisterCalculator.formatCompactAmount(t.monthOtherInflow),
-            MasterRegisterCalculator.formatCompactAmount(t.monthInflowTotal),
-            MasterRegisterCalculator.formatCompactAmount(t.monthLoanDisbursed),
-            MasterRegisterCalculator.formatCompactAmount(t.monthSavingRefund),
-            MasterRegisterCalculator.formatCompactAmount(t.monthOutflowTotal),
-            "",
-            MasterRegisterCalculator.formatCompactAmount(t.cumTotalSaving),
-            MasterRegisterCalculator.formatCompactAmount(t.cumExtraSaving),
-            MasterRegisterCalculator.formatCompactAmount(t.cumSavingRefund),
-            MasterRegisterCalculator.formatCompactAmount(t.cumLoanTaken),
-            MasterRegisterCalculator.formatCompactAmount(t.cumLoanRepaid),
-            MasterRegisterCalculator.formatCompactAmount(t.cumLoanBalance),
-            MasterRegisterCalculator.formatCompactAmount(t.cumInterest),
-            MasterRegisterCalculator.formatCompactAmount(t.cumFine),
-            MasterRegisterCalculator.formatCompactAmount(t.cumOtherInflow),
-            ""
+        // Crisp vertical divider separating sticky member pane from horizontally scrolling data pane
+        Box(
+            modifier = Modifier
+                .width(1.5.dp)
+                .fillMaxHeight()
+                .background(FreshBluePrimary.copy(alpha = 0.35f))
         )
-        Row {
-            totalVals.forEachIndexed { colIdx, text ->
-                TableCellBox(
-                    text = text,
-                    width = widths[colIdx],
-                    height = 32.dp,
-                    bg = SoftGoldChampagne,
-                    fg = FreshBlueDeepText,
-                    borderColor = borderCol,
-                    bold = true,
-                    align = if (colIdx <= 1) TextAlign.Center else TextAlign.End,
-                    fontSize = 11.sp
+
+        // Horizontally Scrollable Columns (Cols 3..23)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(hScroll)
+        ) {
+            // Row 1: Group Headers
+            Row {
+                TableCellBox("जमा (चालू महिना)", wNum * 6 + wTotal, hRow1, FreshSkyContainer, FreshBlueDeepText, borderCol, bold = true)
+                TableCellBox("नावे", wNum * 2 + wTotal, hRow1, FreshOrangeContainer, FreshOrangeDeepText, borderCol, bold = true)
+                TableCellBox("शेरा", wRemark, hRow1, SoftGoldChampagne, FreshBlueDeepText, borderCol, bold = true)
+                TableCellBox("आज अखेर बचत", wTotal + wNum * 2, hRow1, FreshGreenContainer, FreshGreenDeepText, borderCol, bold = true)
+                TableCellBox("आज अखेर अर्थ सहाय्य", wTotal * 3 + wNum * 3, hRow1, FreshOrangeContainer.copy(alpha = 0.85f), FreshOrangeDeepText, borderCol, bold = true)
+                TableCellBox("हजर सही", wSign, hRow1, SoftGoldChampagne, FreshBlueDeepText, borderCol, bold = true)
+            }
+
+            // Row 2: Sub-Column Titles
+            Row {
+                scrollSubHeaders.forEachIndexed { idx, title ->
+                    TableCellBox(
+                        text = title,
+                        width = scrollWidths[idx],
+                        height = hRow2,
+                        bg = FreshBlueLightContainer.copy(alpha = 0.55f),
+                        fg = FreshBlueDeepText,
+                        borderColor = borderCol,
+                        bold = true,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+
+            // Row 3: Column Numbers (3..23)
+            Row {
+                scrollNumLabels.forEachIndexed { idx, num ->
+                    TableCellBox(
+                        text = num,
+                        width = scrollWidths[idx],
+                        height = hRow3,
+                        bg = SoftGoldChampagne,
+                        fg = MaterialTheme.colorScheme.onSurfaceVariant,
+                        borderColor = borderCol,
+                        bold = true,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+
+            // Member Data Rows (Cols 3..23)
+            snapshot.rows.forEachIndexed { idx, r ->
+                val bg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.6f)
+                val values = listOf(
+                    MasterRegisterCalculator.formatCompactAmount(r.monthSaving),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthExtraSaving),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthLoanRepaid),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthInterest),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthFine),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthOtherInflow),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthInflowTotal),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthLoanDisbursed),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthSavingRefund),
+                    MasterRegisterCalculator.formatCompactAmount(r.monthOutflowTotal),
+                    r.remarks.ifBlank { "-" },
+                    MasterRegisterCalculator.formatCompactAmount(r.cumTotalSaving),
+                    MasterRegisterCalculator.formatCompactAmount(r.cumExtraSaving),
+                    MasterRegisterCalculator.formatCompactAmount(r.cumSavingRefund),
+                    MasterRegisterCalculator.formatCompactAmount(r.cumLoanTaken),
+                    MasterRegisterCalculator.formatCompactAmount(r.cumLoanRepaid),
+                    MasterRegisterCalculator.formatCompactAmount(r.cumLoanBalance),
+                    MasterRegisterCalculator.formatCompactAmount(r.cumInterest),
+                    MasterRegisterCalculator.formatCompactAmount(r.cumFine),
+                    MasterRegisterCalculator.formatCompactAmount(r.cumOtherInflow),
+                    ""
                 )
+                Row {
+                    values.forEachIndexed { colOffset, text ->
+                        val actualColIdx = colOffset + 2
+                        val highlight = actualColIdx in listOf(8, 11, 18)
+                        val align = when (actualColIdx) {
+                            22 -> TextAlign.Center
+                            12 -> TextAlign.Start
+                            else -> TextAlign.End
+                        }
+                        val fg = when {
+                            actualColIdx == 8 -> FreshGreenDeepText
+                            actualColIdx == 11 || actualColIdx == 18 -> FreshOrangeDeepText
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        TableCellBox(
+                            text = text,
+                            width = scrollWidths[colOffset],
+                            height = hData,
+                            bg = bg,
+                            fg = fg,
+                            borderColor = borderCol,
+                            bold = highlight,
+                            align = align,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+
+            // Grand Total Footer Row (Cols 3..23)
+            Row {
+                scrollTotalVals.forEachIndexed { colOffset, text ->
+                    TableCellBox(
+                        text = text,
+                        width = scrollWidths[colOffset],
+                        height = hFooter,
+                        bg = FreshBlueLightContainer,
+                        fg = FreshBlueDeepText,
+                        borderColor = borderCol,
+                        bold = true,
+                        align = TextAlign.End,
+                        fontSize = 11.sp
+                    )
+                }
             }
         }
     }

@@ -2,37 +2,39 @@ package com.bachatgat.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Fresh White & Light Golden Base with Sky Blue, Royal Blue, Saffron Orange, and Emerald Green Accents
+// Cooperative Fintech Palette: Deep Royal Blue (#1E3A8A) + Rich Saffron-Gold (#D97706)
+// paired with Clean Off-White (#F8FAFC), Pure White Cards (#FFFFFF), and Crisp Slate Text (#0F172A)
 
-// Base Canvas & Surfaces (White + Soft Light Gold)
-val WarmWhiteGoldenBg = Color(0xFFFFFCF3)
+// Base Canvas & Surfaces
+val WarmWhiteGoldenBg = Color(0xFFF8FAFC)
 val PureWhiteSurface = Color(0xFFFFFFFF)
-val SoftGoldChampagne = Color(0xFFFFF4D4)
-val SoftGoldBorder = Color(0xFFEDD9A3)
-val WarmGoldAccent = Color(0xFFD99B16)
+val SoftGoldChampagne = Color(0xFFF1F5F9)
+val SoftGoldBorder = Color(0xFFE2E8F0)
+val WarmGoldAccent = Color(0xFFD97706)
 
-// Fresh Vibrant Blue (Primary — bright & fresh, NOT dark navy)
-val FreshBluePrimary = Color(0xFF1A73E8)
-val FreshBlueLightContainer = Color(0xFFE3F0FF)
-val FreshBlueDeepText = Color(0xFF0A3D8A)
+// Deep Royal Blue (Primary Trustworthy Brand Color)
+val FreshBluePrimary = Color(0xFF1E3A8A)
+val FreshBlueLightContainer = Color(0xFFE0E7FF)
+val FreshBlueDeepText = Color(0xFF172554)
 
-// Fresh Light Sky Blue (आकाशी)
-val FreshSkyBlue = Color(0xFF18A0DC)
-val FreshSkyContainer = Color(0xFFE1F5FE)
-val FreshSkyDeepText = Color(0xFF074E73)
+// Crisp Sky / Cobalt Accent
+val FreshSkyBlue = Color(0xFF0284C7)
+val FreshSkyContainer = Color(0xFFE0F2FE)
+val FreshSkyDeepText = Color(0xFF075985)
 
-// Fresh Saffron Orange (केशरी)
-val FreshOrangeSecondary = Color(0xFFEF7A14)
-val FreshOrangeContainer = Color(0xFFFFEFE0)
-val FreshOrangeDeepText = Color(0xFF873A00)
+// Rich Saffron-Gold (Secondary Accent)
+val FreshOrangeSecondary = Color(0xFFD97706)
+val FreshOrangeContainer = Color(0xFFFEF3C7)
+val FreshOrangeDeepText = Color(0xFF92400E)
 
-// Fresh Emerald Green (हिरवा)
-val FreshGreenAccent = Color(0xFF169C5E)
-val FreshGreenContainer = Color(0xFFE1F7EC)
-val FreshGreenDeepText = Color(0xFF064E2C)
+// Semantic Emerald Green (Positive Inflow & Savings)
+val FreshGreenAccent = Color(0xFF059669)
+val FreshGreenContainer = Color(0xFFDCFCE7)
+val FreshGreenDeepText = Color(0xFF065F46)
 
-// Crisp High-Contrast Charcoal-Slate Text on White/Gold (no pure black)
-val CrispInkPrimary = Color(0xFF111827)
-val CrispInkSecondary = Color(0xFF2B3A4E)
-val SoftWarmOutline = Color(0xFFE5D7B2)
-val SoftWarmDivider = Color(0xFFF1E6C8)
+// Crisp High-Contrast Ink & Subtle Dividers
+val CrispInkPrimary = Color(0xFF0F172A)
+val CrispInkSecondary = Color(0xFF475569)
+val SoftWarmOutline = Color(0xFFCBD5E1)
+val SoftWarmDivider = Color(0xFFE2E8F0)
+

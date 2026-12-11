@@ -6,12 +6,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,6 +81,8 @@ import com.bachatgat.app.data.model.ConsolidatedGroupOpeningInput
 import com.bachatgat.app.data.model.ConsolidatedMemberOpeningRow
 import com.bachatgat.app.data.model.ConsolidatedOpeningMapper
 import com.bachatgat.app.data.model.MasterRegisterCalculator
+import com.bachatgat.app.ui.components.fintechTextFieldColors
+import com.bachatgat.app.ui.components.pressScaleFeedback
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
@@ -390,8 +395,11 @@ fun ConsolidatedOpeningScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val addMemberInteraction = remember { MutableInteractionSource() }
                         FilledTonalButton(
                             onClick = onQuickAddMember,
+                            interactionSource = addMemberInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = FreshBlueLightContainer,
                                 contentColor = FreshBlueDeepText
@@ -400,6 +408,7 @@ fun ConsolidatedOpeningScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(addMemberInteraction)
                                 .testTag("consolidated_add_member_button")
                         ) {
                             Icon(
@@ -416,15 +425,19 @@ fun ConsolidatedOpeningScreen(
                             )
                         }
 
+                        val quickFillInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = { showQuickFillDialog = true },
+                            interactionSource = quickFillInteraction,
                             enabled = uiState.members.isNotEmpty(),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = FreshGreenDeepText),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(quickFillInteraction, enabled = uiState.members.isNotEmpty())
                                 .testTag("consolidated_quick_fill_button")
                         ) {
                             Icon(
@@ -638,12 +651,12 @@ fun ConsolidatedOpeningScreen(
                     HorizontalDivider(color = SoftGoldBorder.copy(alpha = 0.6f))
 
                     ReconLineRow(
-                        label = "एकूण संचित बचत (१४ + १५ - १६)",
+                        label = "एकूण संचित बचत (14 + 15 - 16)",
                         value = ReportGenerator.formatRupees(recon.netSavings),
                         valueColor = FreshGreenDeepText
                     )
                     ReconLineRow(
-                        label = "एकूण येणे कर्ज बाकी (१९)",
+                        label = "एकूण येणे कर्ज बाकी (19)",
                         value = ReportGenerator.formatRupees(recon.totalOutstandingLoans),
                         valueColor = FreshBlueDeepText
                     )
@@ -680,9 +693,12 @@ fun ConsolidatedOpeningScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
+                    val saveConsolidatedInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = { showConfirmSaveDialog = true },
+                        interactionSource = saveConsolidatedInteraction,
                         enabled = !hasLoanRepaidError && uiState.members.isNotEmpty(),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = FreshGreenAccent,
                             contentColor = Color.White
@@ -690,6 +706,10 @@ fun ConsolidatedOpeningScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
+                            .pressScaleFeedback(
+                                saveConsolidatedInteraction,
+                                enabled = !hasLoanRepaidError && uiState.members.isNotEmpty()
+                            )
                             .testTag("consolidated_save_all_button")
                     ) {
                         Icon(
@@ -932,153 +952,196 @@ private fun ConsolidatedMemberEditableTable(
     val totalFineSum = members.sumOf { parseNonNegDouble(memberFields[it.first]?.totalFinePaid) }
     val totalOtherSum = members.sumOf { parseNonNegDouble(memberFields[it.first]?.totalOtherInflow) }
 
-    Column(
+    val hHeader = 44.dp
+    val hRow = 42.dp
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(hScroll)
-            .border(1.dp, SoftGoldBorder, RoundedCornerShape(10.dp))
+            .height(IntrinsicSize.Min)
+            .border(1.dp, SoftGoldBorder, RoundedCornerShape(12.dp))
     ) {
-        // Header Row
-        Row(modifier = Modifier.background(FreshBlueLightContainer)) {
-            OpeningHeaderCell("अ.क्र.", wSr, FreshBlueLightContainer, FreshBlueDeepText)
-            OpeningHeaderCell("सभासदाचे नाव", wName, FreshBlueLightContainer, FreshBlueDeepText)
-            OpeningHeaderCell("एकूण बचत\n(१४)", wNum, FreshGreenContainer, FreshGreenDeepText)
-            OpeningHeaderCell("जा. बचत\n(१५)", wNum, FreshGreenContainer, FreshGreenDeepText)
-            OpeningHeaderCell("बचत परत\n(१६)", wNum, FreshOrangeContainer, FreshOrangeDeepText)
-            OpeningHeaderCell("घेतलेले कर्ज\n(१७)", wNum, FreshBlueLightContainer, FreshBlueDeepText)
-            OpeningHeaderCell("परतफेड कर्ज\n(१८)", wNum, FreshBlueLightContainer, FreshBlueDeepText)
-            OpeningHeaderCell("कर्ज बाकी\n(१९)", wNum, SoftGoldChampagne, FreshOrangeDeepText)
-            OpeningHeaderCell("व्याजदर\n(%)", wRate, SoftGoldChampagne, FreshBlueDeepText)
-            OpeningHeaderCell("व्याज\n(२०)", wNum, FreshSkyContainer, FreshSkyDeepText)
-            OpeningHeaderCell("दंड\n(२१)", wNum, FreshSkyContainer, FreshSkyDeepText)
-            OpeningHeaderCell("इतर जमा\n(२२)", wNum, FreshSkyContainer, FreshSkyDeepText)
-        }
-
-        // Member Rows
-        members.forEachIndexed { idx, (memberId, memberName) ->
-            val f = memberFields[memberId] ?: EditableMemberOpeningFields(
-                memberId = memberId,
-                memberName = memberName,
-                totalSaving = "",
-                extraSaving = "",
-                savingRefund = "",
-                totalLoanTaken = "",
-                totalLoanRepaid = "",
-                loanInterestRate = regularRate,
-                totalInterestPaid = "",
-                totalFinePaid = "",
-                totalOtherInflow = ""
-            )
-            val taken = parseNonNegDouble(f.totalLoanTaken)
-            val repaid = parseNonNegDouble(f.totalLoanRepaid)
-            val remBal = (taken - repaid).coerceAtLeast(0.0)
-            val isLoanErr = repaid > taken + 0.009
-            val rowBg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.25f)
-
-            Row(
-                modifier = Modifier.background(rowBg),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OpeningStaticCell("${idx + 1}", wSr, TextAlign.Center, FreshBlueDeepText)
-                OpeningStaticCell(memberName, wName, TextAlign.Start, MaterialTheme.colorScheme.onSurface)
-                OpeningInputCell(
-                    value = f.totalSaving,
-                    width = wNum,
-                    onValueChange = { onFieldChange(memberId, f.copy(totalSaving = filterDecimal(it))) }
-                )
-                OpeningInputCell(
-                    value = f.extraSaving,
-                    width = wNum,
-                    onValueChange = { onFieldChange(memberId, f.copy(extraSaving = filterDecimal(it))) }
-                )
-                OpeningInputCell(
-                    value = f.savingRefund,
-                    width = wNum,
-                    onValueChange = { onFieldChange(memberId, f.copy(savingRefund = filterDecimal(it))) }
-                )
-                OpeningInputCell(
-                    value = f.totalLoanTaken,
-                    width = wNum,
-                    onValueChange = { onFieldChange(memberId, f.copy(totalLoanTaken = filterDecimal(it))) }
-                )
-                OpeningInputCell(
-                    value = f.totalLoanRepaid,
-                    width = wNum,
-                    isError = isLoanErr,
-                    onValueChange = { onFieldChange(memberId, f.copy(totalLoanRepaid = filterDecimal(it))) }
-                )
-                OpeningStaticCell(
-                    text = MasterRegisterCalculator.formatCompactAmount(remBal),
-                    width = wNum,
-                    align = TextAlign.End,
-                    color = if (isLoanErr) Color(0xFFB71C1C) else if (remBal > 0.0) FreshOrangeDeepText else FreshGreenDeepText,
-                    bg = if (remBal > 0.0) FreshOrangeContainer.copy(alpha = 0.45f) else Color.Transparent
-                )
-                // Rate toggle chip (1% / 2%)
-                Box(
-                    modifier = Modifier
-                        .width(wRate)
-                        .height(40.dp)
-                        .border(0.5.dp, SoftGoldBorder.copy(alpha = 0.6f))
-                        .clickable {
-                            val nextRate = if (kotlin.math.abs(f.loanInterestRate - regularRate) < 0.05) {
-                                secondaryRate
-                            } else {
-                                regularRate
-                            }
-                            onFieldChange(memberId, f.copy(loanInterestRate = nextRate))
-                        },
-                    contentAlignment = Alignment.Center
+        // Sticky Left Pane: Sr.No + Member Name
+        Column(modifier = Modifier.width(wSr + wName)) {
+            Row(modifier = Modifier.background(FreshBluePrimary)) {
+                OpeningHeaderCell("अ.क्र.", wSr, FreshBluePrimary, Color.White, hHeader)
+                OpeningHeaderCell("सभासदाचे नाव", wName, FreshBluePrimary, Color.White, hHeader)
+            }
+            members.forEachIndexed { idx, (_, memberName) ->
+                val rowBg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.6f)
+                Row(
+                    modifier = Modifier.background(rowBg),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val rateText = if (f.loanInterestRate % 1.0 == 0.0) {
-                        "${f.loanInterestRate.toInt()}%"
-                    } else {
-                        "${f.loanInterestRate}%"
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (remBal > 0.0) FreshBlueLightContainer else SoftGoldChampagne.copy(alpha = 0.5f)
-                    ) {
-                        Text(
-                            text = rateText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = FreshBlueDeepText,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+                    OpeningStaticCell("${idx + 1}", wSr, TextAlign.Center, FreshBlueDeepText, height = hRow)
+                    OpeningStaticCell(memberName, wName, TextAlign.Start, MaterialTheme.colorScheme.onSurface, height = hRow)
                 }
-                OpeningInputCell(
-                    value = f.totalInterestPaid,
-                    width = wNum,
-                    onValueChange = { onFieldChange(memberId, f.copy(totalInterestPaid = filterDecimal(it))) }
-                )
-                OpeningInputCell(
-                    value = f.totalFinePaid,
-                    width = wNum,
-                    onValueChange = { onFieldChange(memberId, f.copy(totalFinePaid = filterDecimal(it))) }
-                )
-                OpeningInputCell(
-                    value = f.totalOtherInflow,
-                    width = wNum,
-                    onValueChange = { onFieldChange(memberId, f.copy(totalOtherInflow = filterDecimal(it))) }
-                )
+            }
+            Row(modifier = Modifier.background(FreshBlueLightContainer)) {
+                OpeningStaticCell("", wSr, TextAlign.Center, FreshBlueDeepText, height = hRow)
+                OpeningStaticCell("एकूण :", wName, TextAlign.End, FreshBlueDeepText, height = hRow)
             }
         }
 
-        // Totals Row
-        Row(modifier = Modifier.background(SoftGoldChampagne)) {
-            OpeningStaticCell("", wSr, TextAlign.Center, FreshBlueDeepText)
-            OpeningStaticCell("एकूण :", wName, TextAlign.End, FreshBlueDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalSavingSum), wNum, TextAlign.End, FreshGreenDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalExtraSum), wNum, TextAlign.End, FreshGreenDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalRefundSum), wNum, TextAlign.End, FreshOrangeDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalLoanTakenSum), wNum, TextAlign.End, FreshBlueDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalLoanRepaidSum), wNum, TextAlign.End, FreshBlueDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalLoanBalSum), wNum, TextAlign.End, FreshOrangeDeepText)
-            OpeningStaticCell("-", wRate, TextAlign.Center, FreshBlueDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalInterestSum), wNum, TextAlign.End, FreshSkyDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalFineSum), wNum, TextAlign.End, FreshSkyDeepText)
-            OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalOtherSum), wNum, TextAlign.End, FreshSkyDeepText)
+        // Crisp Sticky Divider
+        Box(
+            modifier = Modifier
+                .width(1.5.dp)
+                .fillMaxHeight()
+                .background(FreshBluePrimary.copy(alpha = 0.35f))
+        )
+
+        // Horizontally Scrollable Member Opening Data Columns
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(hScroll)
+        ) {
+            // Header Row
+            Row(modifier = Modifier.background(FreshBlueLightContainer)) {
+                OpeningHeaderCell("एकूण बचत\n(14)", wNum, FreshGreenContainer, FreshGreenDeepText, hHeader)
+                OpeningHeaderCell("जा. बचत\n(15)", wNum, FreshGreenContainer, FreshGreenDeepText, hHeader)
+                OpeningHeaderCell("बचत परत\n(16)", wNum, FreshOrangeContainer, FreshOrangeDeepText, hHeader)
+                OpeningHeaderCell("घेतलेले कर्ज\n(17)", wNum, FreshBlueLightContainer, FreshBlueDeepText, hHeader)
+                OpeningHeaderCell("परतफेड कर्ज\n(18)", wNum, FreshBlueLightContainer, FreshBlueDeepText, hHeader)
+                OpeningHeaderCell("कर्ज बाकी\n(19)", wNum, SoftGoldChampagne, FreshOrangeDeepText, hHeader)
+                OpeningHeaderCell("व्याजदर\n(%)", wRate, SoftGoldChampagne, FreshBlueDeepText, hHeader)
+                OpeningHeaderCell("व्याज\n(20)", wNum, FreshSkyContainer, FreshSkyDeepText, hHeader)
+                OpeningHeaderCell("दंड\n(21)", wNum, FreshSkyContainer, FreshSkyDeepText, hHeader)
+                OpeningHeaderCell("इतर जमा\n(22)", wNum, FreshSkyContainer, FreshSkyDeepText, hHeader)
+            }
+
+            // Member Rows
+            members.forEachIndexed { idx, (memberId, memberName) ->
+                val f = memberFields[memberId] ?: EditableMemberOpeningFields(
+                    memberId = memberId,
+                    memberName = memberName,
+                    totalSaving = "",
+                    extraSaving = "",
+                    savingRefund = "",
+                    totalLoanTaken = "",
+                    totalLoanRepaid = "",
+                    loanInterestRate = regularRate,
+                    totalInterestPaid = "",
+                    totalFinePaid = "",
+                    totalOtherInflow = ""
+                )
+                val taken = parseNonNegDouble(f.totalLoanTaken)
+                val repaid = parseNonNegDouble(f.totalLoanRepaid)
+                val remBal = (taken - repaid).coerceAtLeast(0.0)
+                val isLoanErr = repaid > taken + 0.009
+                val rowBg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.6f)
+
+                Row(
+                    modifier = Modifier.background(rowBg),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OpeningInputCell(
+                        value = f.totalSaving,
+                        width = wNum,
+                        height = hRow,
+                        onValueChange = { onFieldChange(memberId, f.copy(totalSaving = filterDecimal(it))) }
+                    )
+                    OpeningInputCell(
+                        value = f.extraSaving,
+                        width = wNum,
+                        height = hRow,
+                        onValueChange = { onFieldChange(memberId, f.copy(extraSaving = filterDecimal(it))) }
+                    )
+                    OpeningInputCell(
+                        value = f.savingRefund,
+                        width = wNum,
+                        height = hRow,
+                        onValueChange = { onFieldChange(memberId, f.copy(savingRefund = filterDecimal(it))) }
+                    )
+                    OpeningInputCell(
+                        value = f.totalLoanTaken,
+                        width = wNum,
+                        height = hRow,
+                        onValueChange = { onFieldChange(memberId, f.copy(totalLoanTaken = filterDecimal(it))) }
+                    )
+                    OpeningInputCell(
+                        value = f.totalLoanRepaid,
+                        width = wNum,
+                        height = hRow,
+                        isError = isLoanErr,
+                        onValueChange = { onFieldChange(memberId, f.copy(totalLoanRepaid = filterDecimal(it))) }
+                    )
+                    OpeningStaticCell(
+                        text = MasterRegisterCalculator.formatCompactAmount(remBal),
+                        width = wNum,
+                        align = TextAlign.End,
+                        color = if (isLoanErr) Color(0xFFB71C1C) else if (remBal > 0.0) FreshOrangeDeepText else FreshGreenDeepText,
+                        bg = if (remBal > 0.0) FreshOrangeContainer.copy(alpha = 0.45f) else Color.Transparent,
+                        height = hRow
+                    )
+                    // Rate toggle chip (1% / 2%)
+                    Box(
+                        modifier = Modifier
+                            .width(wRate)
+                            .height(hRow)
+                            .border(0.5.dp, SoftGoldBorder.copy(alpha = 0.6f))
+                            .clickable {
+                                val nextRate = if (kotlin.math.abs(f.loanInterestRate - regularRate) < 0.05) {
+                                    secondaryRate
+                                } else {
+                                    regularRate
+                                }
+                                onFieldChange(memberId, f.copy(loanInterestRate = nextRate))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val rateText = if (f.loanInterestRate % 1.0 == 0.0) {
+                            "${f.loanInterestRate.toInt()}%"
+                        } else {
+                            "${f.loanInterestRate}%"
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (remBal > 0.0) FreshBlueLightContainer else SoftGoldChampagne
+                        ) {
+                            Text(
+                                text = rateText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = FreshBlueDeepText,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    OpeningInputCell(
+                        value = f.totalInterestPaid,
+                        width = wNum,
+                        height = hRow,
+                        onValueChange = { onFieldChange(memberId, f.copy(totalInterestPaid = filterDecimal(it))) }
+                    )
+                    OpeningInputCell(
+                        value = f.totalFinePaid,
+                        width = wNum,
+                        height = hRow,
+                        onValueChange = { onFieldChange(memberId, f.copy(totalFinePaid = filterDecimal(it))) }
+                    )
+                    OpeningInputCell(
+                        value = f.totalOtherInflow,
+                        width = wNum,
+                        height = hRow,
+                        onValueChange = { onFieldChange(memberId, f.copy(totalOtherInflow = filterDecimal(it))) }
+                    )
+                }
+            }
+
+            // Totals Row
+            Row(modifier = Modifier.background(FreshBlueLightContainer)) {
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalSavingSum), wNum, TextAlign.End, FreshGreenDeepText, height = hRow)
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalExtraSum), wNum, TextAlign.End, FreshGreenDeepText, height = hRow)
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalRefundSum), wNum, TextAlign.End, FreshOrangeDeepText, height = hRow)
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalLoanTakenSum), wNum, TextAlign.End, FreshBlueDeepText, height = hRow)
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalLoanRepaidSum), wNum, TextAlign.End, FreshBlueDeepText, height = hRow)
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalLoanBalSum), wNum, TextAlign.End, FreshOrangeDeepText, height = hRow)
+                OpeningStaticCell("-", wRate, TextAlign.Center, FreshBlueDeepText, height = hRow)
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalInterestSum), wNum, TextAlign.End, FreshSkyDeepText, height = hRow)
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalFineSum), wNum, TextAlign.End, FreshSkyDeepText, height = hRow)
+                OpeningStaticCell(MasterRegisterCalculator.formatCompactAmount(totalOtherSum), wNum, TextAlign.End, FreshSkyDeepText, height = hRow)
+            }
         }
     }
 }
@@ -1088,12 +1151,13 @@ private fun OpeningHeaderCell(
     text: String,
     width: Dp,
     bgColor: Color,
-    textColor: Color
+    textColor: Color,
+    height: Dp = 44.dp
 ) {
     Box(
         modifier = Modifier
             .width(width)
-            .height(42.dp)
+            .height(height)
             .background(bgColor)
             .border(0.5.dp, SoftGoldBorder),
         contentAlignment = Alignment.Center
@@ -1118,12 +1182,13 @@ private fun OpeningStaticCell(
     width: Dp,
     align: TextAlign,
     color: Color,
-    bg: Color = Color.Transparent
+    bg: Color = Color.Transparent,
+    height: Dp = 42.dp
 ) {
     Box(
         modifier = Modifier
             .width(width)
-            .height(40.dp)
+            .height(height)
             .background(bg)
             .border(0.5.dp, SoftGoldBorder.copy(alpha = 0.6f))
             .padding(horizontal = 5.dp),
@@ -1152,12 +1217,13 @@ private fun OpeningInputCell(
     value: String,
     width: Dp,
     isError: Boolean = false,
+    height: Dp = 42.dp,
     onValueChange: (String) -> Unit
 ) {
     Box(
         modifier = Modifier
             .width(width)
-            .height(40.dp)
+            .height(height)
             .background(if (isError) FreshOrangeContainer else PureWhiteSurface)
             .border(
                 width = if (isError) 1.dp else 0.5.dp,
@@ -1210,7 +1276,7 @@ private fun OpeningDateChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
@@ -1253,6 +1319,8 @@ private fun NumericOpeningField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        shape = RoundedCornerShape(12.dp),
+        colors = fintechTextFieldColors(),
         label = {
             Text(
                 text = label,

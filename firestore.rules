@@ -3,13 +3,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- Core Authentication & Ownership Helpers ---
+    // --- Core Authentication & Validation Helpers ---
     function isSignedIn() {
       return request.auth != null;
     }
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAppGroup(groupId) {
+      return groupId == 'maratha_seva_sangh_majalgaon';
     }
 
     function isValidId(id) {
@@ -64,6 +68,10 @@ service cloud.firestore {
       return val is int && val >= 0;
     }
 
+    function isValidOptionalEpochMillis(data, field) {
+      return !(field in data) || isValidEpochMillis(data[field]);
+    }
+
     function isUnchanged(field) {
       return incoming()[field] == existing()[field];
     }
@@ -79,9 +87,9 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
-    function isValidSavingGroup(data, userId) {
+    function isValidSharedSavingGroup(data) {
       return hasOnlyFields(data, [
-          'userId',
+          'updatedByUid',
           'name',
           'monthlySavingAmount',
           'interestRatePercent',
@@ -90,12 +98,13 @@ service cloud.firestore {
           'dueDayOfMonth',
           'dailyFineAmount',
           'bankName',
+          'establishmentDateMillis',
           'syncVersion',
           'createdAt',
           'updatedAt'
         ])
         && hasRequiredFields(data, [
-          'userId',
+          'updatedByUid',
           'name',
           'monthlySavingAmount',
           'interestRatePercent',
@@ -108,7 +117,7 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && data.userId == userId
+        && data.updatedByUid == request.auth.uid
         && isValidString(data.name, 1, 120)
         && isValidNonNegativeNumber(data.monthlySavingAmount, 1000000)
         && isValidNonNegativeNumber(data.interestRatePercent, 25)
@@ -117,20 +126,21 @@ service cloud.firestore {
         && data.dueDayOfMonth is int && data.dueDayOfMonth >= 1 && data.dueDayOfMonth <= 28
         && isValidNonNegativeNumber(data.dailyFineAmount, 10000)
         && isValidString(data.bankName, 0, 120)
+        && isValidOptionalEpochMillis(data, 'establishmentDateMillis')
         && data.syncVersion is int && data.syncVersion >= 0
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
 
-    function isValidMember(data, userId) {
+    function isValidSharedMember(data, groupId) {
       return hasOnlyFields(data, [
-          'userId', 'groupId', 'name', 'phone', 'email', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
+          'updatedByUid', 'groupId', 'name', 'phone', 'email', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
         ])
         && hasRequiredFields(data, [
-          'userId', 'groupId', 'name', 'phone', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
+          'updatedByUid', 'groupId', 'name', 'phone', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
         ])
-        && data.userId == userId
-        && isValidId(data.groupId)
+        && data.updatedByUid == request.auth.uid
+        && data.groupId == groupId
         && isValidString(data.name, 1, 100)
         && isValidString(data.phone, 0, 25)
         && isValidOptionalString(data, 'email', 0, 160)
@@ -140,9 +150,9 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
-    function isValidTransaction(data, userId) {
+    function isValidSharedTransaction(data, groupId) {
       return hasOnlyFields(data, [
-          'userId',
+          'updatedByUid',
           'groupId',
           'memberId',
           'type',
@@ -156,10 +166,10 @@ service cloud.firestore {
           'updatedAt'
         ])
         && hasRequiredFields(data, [
-          'userId', 'groupId', 'type', 'amount', 'dateMillis', 'note', 'createdAt', 'updatedAt'
+          'updatedByUid', 'groupId', 'type', 'amount', 'dateMillis', 'note', 'createdAt', 'updatedAt'
         ])
-        && data.userId == userId
-        && isValidId(data.groupId)
+        && data.updatedByUid == request.auth.uid
+        && data.groupId == groupId
         && isValidOptionalString(data, 'memberId', 1, 128)
         && data.type in [
           'MONTHLY_SAVING',
@@ -188,9 +198,9 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
-    function isValidLoanAccount(data, userId) {
+    function isValidSharedLoanAccount(data, groupId) {
       return hasOnlyFields(data, [
-          'userId',
+          'updatedByUid',
           'groupId',
           'memberId',
           'principalAmount',
@@ -203,7 +213,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && hasRequiredFields(data, [
-          'userId',
+          'updatedByUid',
           'groupId',
           'memberId',
           'principalAmount',
@@ -215,8 +225,8 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && data.userId == userId
-        && isValidId(data.groupId)
+        && data.updatedByUid == request.auth.uid
+        && data.groupId == groupId
         && isValidId(data.memberId)
         && isValidPositiveNumber(data.principalAmount, 100000000)
         && isValidNonNegativeNumber(data.remainingPrincipal, 100000000)
@@ -228,9 +238,9 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
-    function isValidLoanRequest(data, userId) {
+    function isValidSharedLoanRequest(data, groupId) {
       return hasOnlyFields(data, [
-          'userId',
+          'updatedByUid',
           'groupId',
           'memberId',
           'requestedAmount',
@@ -242,7 +252,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && hasRequiredFields(data, [
-          'userId',
+          'updatedByUid',
           'groupId',
           'memberId',
           'requestedAmount',
@@ -253,8 +263,8 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && data.userId == userId
-        && isValidId(data.groupId)
+        && data.updatedByUid == request.auth.uid
+        && data.groupId == groupId
         && isValidId(data.memberId)
         && isValidPositiveNumber(data.requestedAmount, 100000000)
         && isValidNonNegativeNumber(data.interestRatePercent, 25)
@@ -265,9 +275,9 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
-    function isValidGroupNotice(data, userId) {
+    function isValidSharedGroupNotice(data, groupId) {
       return hasOnlyFields(data, [
-          'userId',
+          'updatedByUid',
           'groupId',
           'title',
           'content',
@@ -277,7 +287,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && hasRequiredFields(data, [
-          'userId',
+          'updatedByUid',
           'groupId',
           'title',
           'content',
@@ -286,8 +296,8 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && data.userId == userId
-        && isValidId(data.groupId)
+        && data.updatedByUid == request.auth.uid
+        && data.groupId == groupId
         && isValidString(data.title, 1, 120)
         && isValidString(data.content, 1, 600)
         && isValidEpochMillis(data.createdAtMillis)
@@ -296,7 +306,101 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
-    // --- Collection Rules (Zero-Trust Per-User Isolation, Zero get() Overhead) ---
+    // --- Shared Cooperative Group Rules (Single Group Across All APK Devices) ---
+    match /bachatGats/{groupId} {
+      allow get: if isSignedIn() && isAppGroup(groupId);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isAppGroup(groupId)
+        && isValidSharedSavingGroup(incoming());
+      allow update: if isSignedIn()
+        && isAppGroup(groupId)
+        && isValidSharedSavingGroup(incoming())
+        && isUnchanged('createdAt');
+      allow delete: if false;
+
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isAppGroup(groupId) && isValidId(memberId);
+        allow list: if isSignedIn() && isAppGroup(groupId);
+        allow create: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(memberId)
+          && isValidSharedMember(incoming(), groupId);
+        allow update: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(memberId)
+          && isValidSharedMember(incoming(), groupId)
+          && isUnchanged('groupId')
+          && isUnchanged('createdAt');
+        allow delete: if isSignedIn() && isAppGroup(groupId) && isValidId(memberId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isSignedIn() && isAppGroup(groupId) && isValidId(transactionId);
+        allow list: if isSignedIn() && isAppGroup(groupId);
+        allow create: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(transactionId)
+          && isValidSharedTransaction(incoming(), groupId);
+        allow update: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(transactionId)
+          && isValidSharedTransaction(incoming(), groupId)
+          && isUnchanged('groupId')
+          && isUnchanged('createdAt');
+        allow delete: if isSignedIn() && isAppGroup(groupId) && isValidId(transactionId);
+      }
+
+      match /loanAccounts/{loanId} {
+        allow get: if isSignedIn() && isAppGroup(groupId) && isValidId(loanId);
+        allow list: if isSignedIn() && isAppGroup(groupId);
+        allow create: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(loanId)
+          && isValidSharedLoanAccount(incoming(), groupId);
+        allow update: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(loanId)
+          && isValidSharedLoanAccount(incoming(), groupId)
+          && isUnchanged('groupId')
+          && isUnchanged('createdAt');
+        allow delete: if isSignedIn() && isAppGroup(groupId) && isValidId(loanId);
+      }
+
+      match /loanRequests/{requestId} {
+        allow get: if isSignedIn() && isAppGroup(groupId) && isValidId(requestId);
+        allow list: if isSignedIn() && isAppGroup(groupId);
+        allow create: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(requestId)
+          && isValidSharedLoanRequest(incoming(), groupId);
+        allow update: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(requestId)
+          && isValidSharedLoanRequest(incoming(), groupId)
+          && isUnchanged('groupId')
+          && isUnchanged('createdAt');
+        allow delete: if isSignedIn() && isAppGroup(groupId) && isValidId(requestId);
+      }
+
+      match /notices/{noticeId} {
+        allow get: if isSignedIn() && isAppGroup(groupId) && isValidId(noticeId);
+        allow list: if isSignedIn() && isAppGroup(groupId);
+        allow create: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(noticeId)
+          && isValidSharedGroupNotice(incoming(), groupId);
+        allow update: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(noticeId)
+          && isValidSharedGroupNotice(incoming(), groupId)
+          && isUnchanged('groupId')
+          && isUnchanged('createdAt');
+        allow delete: if isSignedIn() && isAppGroup(groupId) && isValidId(noticeId);
+      }
+    }
+
+    // --- User Profile & Read-Only Legacy Migration Path ---
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -310,88 +414,36 @@ service cloud.firestore {
         && isUnchanged('createdAt');
       allow delete: if isOwner(userId) && isValidId(userId);
 
+      // Legacy read-only access for one-time migration into /bachatGats/{groupId}
       match /groups/{groupId} {
         allow get: if isOwner(userId) && isValidId(groupId);
         allow list: if isOwner(userId);
-        allow create: if isOwner(userId)
-          && isValidId(groupId)
-          && isValidSavingGroup(incoming(), userId);
-        allow update: if isOwner(userId)
-          && isValidId(groupId)
-          && isValidSavingGroup(incoming(), userId)
-          && isUnchanged('userId')
-          && isUnchanged('createdAt');
-        allow delete: if isOwner(userId) && isValidId(groupId);
+        allow write: if false;
       }
-
       match /members/{memberId} {
         allow get: if isOwner(userId) && isValidId(memberId);
         allow list: if isOwner(userId);
-        allow create: if isOwner(userId)
-          && isValidId(memberId)
-          && isValidMember(incoming(), userId);
-        allow update: if isOwner(userId)
-          && isValidId(memberId)
-          && isValidMember(incoming(), userId)
-          && isUnchanged('userId')
-          && isUnchanged('createdAt');
-        allow delete: if isOwner(userId) && isValidId(memberId);
+        allow write: if false;
       }
-
       match /transactions/{transactionId} {
         allow get: if isOwner(userId) && isValidId(transactionId);
         allow list: if isOwner(userId);
-        allow create: if isOwner(userId)
-          && isValidId(transactionId)
-          && isValidTransaction(incoming(), userId);
-        allow update: if isOwner(userId)
-          && isValidId(transactionId)
-          && isValidTransaction(incoming(), userId)
-          && isUnchanged('userId')
-          && isUnchanged('createdAt');
-        allow delete: if isOwner(userId) && isValidId(transactionId);
+        allow write: if false;
       }
-
       match /loanAccounts/{loanId} {
         allow get: if isOwner(userId) && isValidId(loanId);
         allow list: if isOwner(userId);
-        allow create: if isOwner(userId)
-          && isValidId(loanId)
-          && isValidLoanAccount(incoming(), userId);
-        allow update: if isOwner(userId)
-          && isValidId(loanId)
-          && isValidLoanAccount(incoming(), userId)
-          && isUnchanged('userId')
-          && isUnchanged('createdAt');
-        allow delete: if isOwner(userId) && isValidId(loanId);
+        allow write: if false;
       }
-
       match /loanRequests/{requestId} {
         allow get: if isOwner(userId) && isValidId(requestId);
         allow list: if isOwner(userId);
-        allow create: if isOwner(userId)
-          && isValidId(requestId)
-          && isValidLoanRequest(incoming(), userId);
-        allow update: if isOwner(userId)
-          && isValidId(requestId)
-          && isValidLoanRequest(incoming(), userId)
-          && isUnchanged('userId')
-          && isUnchanged('createdAt');
-        allow delete: if isOwner(userId) && isValidId(requestId);
+        allow write: if false;
       }
-
       match /notices/{noticeId} {
         allow get: if isOwner(userId) && isValidId(noticeId);
         allow list: if isOwner(userId);
-        allow create: if isOwner(userId)
-          && isValidId(noticeId)
-          && isValidGroupNotice(incoming(), userId);
-        allow update: if isOwner(userId)
-          && isValidId(noticeId)
-          && isValidGroupNotice(incoming(), userId)
-          && isUnchanged('userId')
-          && isUnchanged('createdAt');
-        allow delete: if isOwner(userId) && isValidId(noticeId);
+        allow write: if false;
       }
     }
 

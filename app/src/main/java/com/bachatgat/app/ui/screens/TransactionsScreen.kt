@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bachatgat.app.data.local.TransactionEntity
 import com.bachatgat.app.data.model.PeriodFilter
@@ -35,7 +36,13 @@ import com.bachatgat.app.data.model.TransactionType
 import com.bachatgat.app.ui.components.EmptyStateCard
 import com.bachatgat.app.ui.components.PeriodSelectorRow
 import com.bachatgat.app.ui.components.TransactionRowCard
+import com.bachatgat.app.ui.components.fintechTextFieldColors
 import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.CrispInkSecondary
+import com.bachatgat.app.ui.theme.FreshBlueLightContainer
+import com.bachatgat.app.ui.theme.FreshBluePrimary
+import com.bachatgat.app.ui.theme.PureWhiteSurface
+import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.viewmodel.BachatGatUiState
 
 @Composable
@@ -59,7 +66,8 @@ fun TransactionsScreen(
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Outlined.Search,
-                    contentDescription = strings.searchPlaceholder
+                    contentDescription = strings.searchPlaceholder,
+                    tint = FreshBluePrimary
                 )
             },
             trailingIcon = {
@@ -73,10 +81,11 @@ fun TransactionsScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = fintechTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 3.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
                 .testTag("ledger_search_input")
         )
 
@@ -93,29 +102,59 @@ fun TransactionsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val allSelected = uiState.selectedCategoryFilter == null
             FilterChip(
-                selected = uiState.selectedCategoryFilter == null,
+                selected = allSelected,
                 onClick = { onSelectCategory(null) },
-                label = { Text(strings.allCategories) },
+                shape = RoundedCornerShape(12.dp),
+                label = {
+                    Text(
+                        text = strings.allCategories,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    containerColor = PureWhiteSurface,
+                    labelColor = CrispInkSecondary,
+                    selectedContainerColor = FreshBlueLightContainer,
+                    selectedLabelColor = FreshBluePrimary
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = allSelected,
+                    borderColor = SoftGoldBorder,
+                    selectedBorderColor = FreshBluePrimary
                 ),
                 modifier = Modifier.testTag("category_chip_all")
             )
             TransactionType.entries.forEach { type ->
+                val isSelected = uiState.selectedCategoryFilter == type
                 FilterChip(
-                    selected = uiState.selectedCategoryFilter == type,
+                    selected = isSelected,
                     onClick = {
-                        onSelectCategory(if (uiState.selectedCategoryFilter == type) null else type)
+                        onSelectCategory(if (isSelected) null else type)
                     },
-                    label = { Text(strings.transactionTypeLabel(type)) },
+                    shape = RoundedCornerShape(12.dp),
+                    label = {
+                        Text(
+                            text = strings.transactionTypeLabel(type),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        containerColor = PureWhiteSurface,
+                        labelColor = CrispInkSecondary,
+                        selectedContainerColor = FreshBlueLightContainer,
+                        selectedLabelColor = FreshBluePrimary
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = SoftGoldBorder,
+                        selectedBorderColor = FreshBluePrimary
                     ),
                     modifier = Modifier.testTag("category_chip_${type.name.lowercase()}")
                 )

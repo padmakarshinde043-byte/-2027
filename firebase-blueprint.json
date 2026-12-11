@@ -2,12 +2,12 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Google-authenticated user account metadata owning a private Bachat Gat cloud backup.",
+      "description": "Authenticated user session profile metadata (no Bachat Gat financial data stored per Google account).",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
-        "displayName": { "type": "string", "description": "Optional Google display name." },
-        "email": { "type": "string", "description": "Optional Google email address." },
+        "displayName": { "type": "string", "description": "Optional display name." },
+        "email": { "type": "string", "description": "Optional email address." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
       },
@@ -15,10 +15,10 @@
     },
     "SavingGroup": {
       "title": "SavingGroup",
-      "description": "Dedicated Maratha Seva Sangh Bachat Gat configuration and quota-safe syncVersion counter.",
+      "description": "Shared Maratha Seva Sangh Bachat Gat configuration and quota-safe syncVersion counter visible to all APK devices.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "updatedByUid": { "type": "string", "description": "Firebase Auth UID of the last authenticated updater." },
         "name": { "type": "string" },
         "monthlySavingAmount": { "type": "number" },
         "interestRatePercent": { "type": "number" },
@@ -27,12 +27,13 @@
         "dueDayOfMonth": { "type": "integer" },
         "dailyFineAmount": { "type": "number" },
         "bankName": { "type": "string" },
-        "syncVersion": { "type": "integer", "description": "Monotonic version incremented on every cloud write for 1-read delta detection." },
+        "establishmentDateMillis": { "type": "integer" },
+        "syncVersion": { "type": "integer", "description": "Monotonic version incremented on every cloud write for 1-read delta detection on app open." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "userId",
+        "updatedByUid",
         "name",
         "monthlySavingAmount",
         "interestRatePercent",
@@ -48,40 +49,47 @@
     },
     "Member": {
       "title": "Member",
-      "description": "Bachat Gat member account record.",
+      "description": "Shared Bachat Gat member account record.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
         "groupId": { "type": "string" },
         "name": { "type": "string" },
         "phone": { "type": "string" },
+        "email": { "type": "string" },
         "role": { "type": "string", "enum": ["PRESIDENT", "SECRETARY", "TREASURER", "MEMBER"] },
         "joinedAtMillis": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "groupId", "name", "phone", "role", "joinedAtMillis", "createdAt", "updatedAt"]
+      "required": ["updatedByUid", "groupId", "name", "phone", "role", "joinedAtMillis", "createdAt", "updatedAt"]
     },
     "Transaction": {
       "title": "Transaction",
-      "description": "Cooperative ledger entry for savings, loans, repayments, interest, late fees, bank transfers, and group income/expenses.",
+      "description": "Shared cooperative ledger entry for savings, loans, repayments, interest, late fees, bank transfers, and group income/expenses.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
         "groupId": { "type": "string" },
         "memberId": { "type": "string" },
         "type": {
           "type": "string",
           "enum": [
             "MONTHLY_SAVING",
+            "EXTRA_SAVING",
+            "SAVING_REFUND",
             "LOAN_DISBURSED",
             "LOAN_REPAYMENT",
             "LOAN_INTEREST",
             "LATE_FEE",
             "BANK_DEPOSIT",
             "BANK_WITHDRAWAL",
+            "BANK_LOAN_REPAYMENT",
+            "BANK_INTEREST_RECEIVED",
+            "BANK_INTEREST_PAID",
             "OTHER_EXPENSE",
-            "OTHER_INCOME"
+            "OTHER_INCOME",
+            "EXTERNAL_BORROWING"
           ]
         },
         "amount": { "type": "number" },
@@ -93,14 +101,14 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "groupId", "type", "amount", "dateMillis", "note", "createdAt", "updatedAt"]
+      "required": ["updatedByUid", "groupId", "type", "amount", "dateMillis", "note", "createdAt", "updatedAt"]
     },
     "LoanAccount": {
       "title": "LoanAccount",
-      "description": "Active or closed multi-rate (1% / 2%) loan account belonging to a member.",
+      "description": "Shared active or closed multi-rate (1% / 2%) loan account belonging to a member.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
         "groupId": { "type": "string" },
         "memberId": { "type": "string" },
         "principalAmount": { "type": "number" },
@@ -113,7 +121,7 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "userId",
+        "updatedByUid",
         "groupId",
         "memberId",
         "principalAmount",
@@ -128,10 +136,10 @@
     },
     "LoanRequest": {
       "title": "LoanRequest",
-      "description": "Pending or processed member loan demand awaiting officer approval.",
+      "description": "Shared pending or processed member loan demand awaiting officer approval.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
         "groupId": { "type": "string" },
         "memberId": { "type": "string" },
         "requestedAmount": { "type": "number" },
@@ -143,7 +151,7 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "userId",
+        "updatedByUid",
         "groupId",
         "memberId",
         "requestedAmount",
@@ -157,10 +165,10 @@
     },
     "GroupNotice": {
       "title": "GroupNotice",
-      "description": "Official Bachat Gat rule announcement or resolution posted by President/Secretary.",
+      "description": "Shared official Bachat Gat rule announcement or resolution posted by President/Secretary.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
         "groupId": { "type": "string" },
         "title": { "type": "string" },
         "content": { "type": "string" },
@@ -169,37 +177,37 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "groupId", "title", "content", "createdAtMillis", "createdByRole", "createdAt", "updatedAt"]
+      "required": ["updatedByUid", "groupId", "title", "content", "createdAtMillis", "createdByRole", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Authenticated user profile root document."
+      "description": "Authenticated session user profile document."
     },
-    "/users/{userId}/groups/{groupId}": {
+    "/bachatGats/{groupId}": {
       "schema": { "$ref": "#/entities/SavingGroup" },
-      "description": "Dedicated Bachat Gat settings and syncVersion metadata document."
+      "description": "Shared Bachat Gat settings and syncVersion metadata document across all APK devices."
     },
-    "/users/{userId}/members/{memberId}": {
+    "/bachatGats/{groupId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/Member" },
-      "description": "Bachat Gat member accounts."
+      "description": "Shared Bachat Gat member accounts."
     },
-    "/users/{userId}/transactions/{transactionId}": {
+    "/bachatGats/{groupId}/transactions/{transactionId}": {
       "schema": { "$ref": "#/entities/Transaction" },
-      "description": "Bachat Gat financial ledger transactions."
+      "description": "Shared Bachat Gat financial ledger transactions."
     },
-    "/users/{userId}/loanAccounts/{loanId}": {
+    "/bachatGats/{groupId}/loanAccounts/{loanId}": {
       "schema": { "$ref": "#/entities/LoanAccount" },
-      "description": "Member multi-rate loan accounts."
+      "description": "Shared member multi-rate loan accounts."
     },
-    "/users/{userId}/loanRequests/{requestId}": {
+    "/bachatGats/{groupId}/loanRequests/{requestId}": {
       "schema": { "$ref": "#/entities/LoanRequest" },
-      "description": "Member loan demand requests."
+      "description": "Shared member loan demand requests."
     },
-    "/users/{userId}/notices/{noticeId}": {
+    "/bachatGats/{groupId}/notices/{noticeId}": {
       "schema": { "$ref": "#/entities/GroupNotice" },
-      "description": "Bachat Gat rules and notices."
+      "description": "Shared Bachat Gat rules and notices."
     }
   }
 }

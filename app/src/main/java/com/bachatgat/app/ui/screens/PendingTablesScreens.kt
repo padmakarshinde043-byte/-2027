@@ -74,7 +74,7 @@ fun DetailSubScreenTopBar(
         color = PureWhiteSurface,
         border = BorderStroke(1.dp, SoftGoldBorder),
         shape = RoundedCornerShape(16.dp),
-        shadowElevation = 1.dp
+        shadowElevation = 2.dp
     ) {
         Row(
             modifier = Modifier
@@ -126,10 +126,10 @@ fun BankingTableSectionCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
         border = BorderStroke(1.dp, SoftGoldBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(9.dp)) {
             Text(

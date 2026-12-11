@@ -41,7 +41,7 @@ data class MasterRegisterMemberRow(
     val monthOutflowTotal: Double
         get() = monthLoanDisbursed + monthSavingRefund
 
-    /** Col 19: आज अखेर कर्ज बाकी (१७ - १८) */
+    /** Col 19: आज अखेर कर्ज बाकी (17 - 18) */
     val cumLoanBalance: Double
         get() = (cumLoanTaken - cumLoanRepaid).coerceAtLeast(0.0)
 }

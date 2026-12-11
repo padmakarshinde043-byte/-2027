@@ -3,6 +3,7 @@ package com.bachatgat.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.outlined.CreditScore
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.GroupAdd
-import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.Payments
@@ -50,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +68,10 @@ import com.bachatgat.app.data.model.BatchMemberEntryInput
 import com.bachatgat.app.data.model.DashboardDetailPage
 import com.bachatgat.app.data.model.DashboardMode
 import com.bachatgat.app.data.model.TransactionType
+import com.bachatgat.app.ui.components.pressScaleFeedback
 import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.CrispInkPrimary
+import com.bachatgat.app.ui.theme.CrispInkSecondary
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
 import com.bachatgat.app.ui.theme.FreshBluePrimary
@@ -105,7 +109,6 @@ fun SummaryScreen(
     onQuickOtherTransaction: () -> Unit,
     onQuickAddMember: () -> Unit,
     onQuickAddNotice: () -> Unit,
-    onOpenConsolidatedOpening: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -176,87 +179,178 @@ fun SummaryScreen(
                     onQuickOtherTransaction = onQuickOtherTransaction,
                     onQuickAddMember = onQuickAddMember,
                     onQuickAddNotice = onQuickAddNotice,
-                    onOpenConsolidatedOpening = onOpenConsolidatedOpening,
                     onReviewLoanRequests = { onOpenDetailPage(DashboardDetailPage.LOAN_REQUEST_RISK) },
                     onOpenPendingSavings = { onOpenDetailPage(DashboardDetailPage.PENDING_SAVINGS) },
                     onOpenPendingEmi = { onOpenDetailPage(DashboardDetailPage.PENDING_EMI) }
                 )
             }
         } else {
-            // 3. Five Prominent Financial Summary Strips (पांढऱ्या-गोल्डन रचनेत)
+            // 3. Modern Fintech Hero & Summary Cards (Deep Royal Blue + Saffron-Gold + Pure White Cards)
             item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
-                    border = BorderStroke(1.dp, SoftGoldBorder),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Hero Total Corpus Card
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = FreshBluePrimary),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        PureWhiteSurface,
-                                        SoftGoldChampagne.copy(alpha = 0.45f)
+                            .testTag("strip_total_corpus")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(FreshBlueDeepText, FreshBluePrimary)
                                     )
                                 )
-                            )
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        FinancialSummaryStripRow(
-                            icon = Icons.Outlined.AccountBalance,
-                            label = strings.groupTotalCorpusStrip,
-                            value = ReportGenerator.formatRupees(dash.totalGroupCorpus),
-                            accentColor = FreshBluePrimary,
-                            containerColor = FreshBlueLightContainer.copy(alpha = 0.7f),
-                            valueColor = FreshBlueDeepText,
-                            testTag = "strip_total_corpus"
-                        )
-                        FinancialSummaryStripRow(
-                            icon = Icons.Outlined.PieChart,
-                            label = strings.perMemberShareStrip,
-                            value = ReportGenerator.formatRupees(dash.perMemberShare),
-                            accentColor = FreshSkyBlue,
-                            containerColor = FreshSkyContainer.copy(alpha = 0.8f),
-                            valueColor = FreshSkyDeepText,
-                            testTag = "strip_per_member_share"
-                        )
-                        FinancialSummaryStripRow(
-                            icon = Icons.Outlined.AccountBalanceWallet,
-                            label = strings.groupBalanceStrip,
-                            value = ReportGenerator.formatRupees(dash.availableBalance),
-                            accentColor = FreshGreenAccent,
-                            containerColor = FreshGreenContainer.copy(alpha = 0.8f),
-                            valueColor = FreshGreenDeepText,
-                            testTag = "strip_available_balance"
-                        )
-                        FinancialSummaryStripRow(
-                            icon = Icons.Outlined.CreditScore,
-                            label = strings.groupTotalLoansStrip,
-                            value = ReportGenerator.formatRupees(dash.totalActiveLoansAmount),
-                            accentColor = FreshOrangeSecondary,
-                            containerColor = FreshOrangeContainer.copy(alpha = 0.8f),
-                            valueColor = FreshOrangeDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.ALL_ACTIVE_LOANS) },
-                            testTag = "strip_total_loans"
-                        )
-                        FinancialSummaryStripRow(
-                            icon = Icons.Outlined.MonetizationOn,
-                            label = if (selectedMemberName != null) {
-                                "${strings.selectedMemberLoanStrip} ($selectedMemberName)"
-                            } else {
-                                strings.selectedMemberLoanStrip
-                            },
-                            value = ReportGenerator.formatRupees(selectedMemberLoan),
-                            accentColor = WarmGoldAccent,
-                            containerColor = SoftGoldChampagne,
-                            valueColor = FreshOrangeDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.MEMBER_LOANS) },
-                            testTag = "strip_member_loan"
-                        )
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.groupTotalCorpusStrip,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White.copy(alpha = 0.88f)
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = ReportGenerator.formatRupees(dash.totalGroupCorpus),
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 26.sp
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = WarmGoldAccent.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.65f)),
+                                    modifier = Modifier.testTag("strip_per_member_share")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.End
+                                    ) {
+                                        Text(
+                                            text = strings.perMemberShareStrip,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = Color(0xFFFEF3C7),
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = ReportGenerator.formatRupees(dash.perMemberShare),
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 2-Column Highlight Metrics: Available Balance & Total Loans
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PureWhiteSurface,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("strip_available_balance")
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.AccountBalanceWallet,
+                                                contentDescription = strings.groupBalanceStrip,
+                                                tint = FreshGreenAccent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = strings.groupBalanceStrip,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = CrispInkSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = ReportGenerator.formatRupees(dash.availableBalance),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = FreshGreenDeepText,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+
+                                val loanCardInteraction = remember { MutableInteractionSource() }
+                                Surface(
+                                    onClick = { onOpenDetailPage(DashboardDetailPage.ALL_ACTIVE_LOANS) },
+                                    interactionSource = loanCardInteraction,
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PureWhiteSurface,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .pressScaleFeedback(loanCardInteraction)
+                                        .testTag("strip_total_loans")
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.CreditScore,
+                                                contentDescription = strings.groupTotalLoansStrip,
+                                                tint = FreshOrangeSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = strings.groupTotalLoansStrip,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = CrispInkSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = ReportGenerator.formatRupees(dash.totalActiveLoansAmount),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = FreshOrangeDeepText,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    // Selected Member Loan Highlight Card
+                    FinancialSummaryStripRow(
+                        icon = Icons.Outlined.MonetizationOn,
+                        label = if (selectedMemberName != null) {
+                            "${strings.selectedMemberLoanStrip} ($selectedMemberName)"
+                        } else {
+                            strings.selectedMemberLoanStrip
+                        },
+                        value = ReportGenerator.formatRupees(selectedMemberLoan),
+                        accentColor = WarmGoldAccent,
+                        containerColor = PureWhiteSurface,
+                        valueColor = FreshOrangeDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.MEMBER_LOANS) },
+                        testTag = "strip_member_loan"
+                    )
                 }
             }
 
@@ -426,81 +520,6 @@ fun SummaryScreen(
                                 .weight(1f)
                                 .testTag("tile_monthly_report")
                         )
-                    }
-
-                    // Prominent Full-Width Card: 23-Column Master Register (जमा - खर्च पुस्तक व खाते वही)
-                    Surface(
-                        onClick = { onOpenDetailPage(DashboardDetailPage.MASTER_REGISTER) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = PureWhiteSurface,
-                        border = BorderStroke(1.2.dp, FreshBluePrimary.copy(alpha = 0.45f)),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("tile_master_register_card")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(FreshBlueLightContainer.copy(alpha = 0.55f), SoftGoldChampagne.copy(alpha = 0.7f))
-                                    )
-                                )
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = FreshBluePrimary,
-                                    modifier = Modifier.size(38.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ReceiptLong,
-                                            contentDescription = strings.masterRegisterTitle,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = strings.masterRegisterTitle,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = FreshBlueDeepText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = strings.masterRegisterSubtitle,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = FreshGreenContainer,
-                                border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.4f))
-                            ) {
-                                Text(
-                                    text = strings.masterRegisterCardBadge,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = FreshGreenDeepText,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
                     }
 
                     // Quick Member Count Banner
@@ -711,19 +730,33 @@ private fun FinancialSummaryStripRow(
     testTag: String,
     onClick: (() -> Unit)? = null
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        border = BorderStroke(1.dp, SoftGoldBorder),
+        shadowElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .pressScaleFeedback(interactionSource)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = androidx.compose.material3.ripple(),
+                            onClick = onClick
+                        )
+                } else {
+                    Modifier
+                }
+            )
             .testTag(testTag)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = 7.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -733,23 +766,23 @@ private fun FinancialSummaryStripRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(PureWhiteSurface),
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(FreshOrangeContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
                         tint = accentColor,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = CrispInkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -780,10 +813,12 @@ private fun DashboardFeatureTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tileInteraction = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        interactionSource = tileInteraction,
+        modifier = modifier.pressScaleFeedback(tileInteraction),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
         border = BorderStroke(1.dp, SoftGoldBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -871,7 +906,6 @@ private fun OfficerEnterDataPanel(
     onQuickOtherTransaction: () -> Unit,
     onQuickAddMember: () -> Unit,
     onQuickAddNotice: () -> Unit,
-    onOpenConsolidatedOpening: () -> Unit,
     onReviewLoanRequests: () -> Unit,
     onOpenPendingSavings: () -> Unit,
     onOpenPendingEmi: () -> Unit
@@ -905,79 +939,6 @@ private fun OfficerEnterDataPanel(
             }
         }
 
-        Surface(
-            onClick = onOpenConsolidatedOpening,
-            shape = RoundedCornerShape(14.dp),
-            color = PureWhiteSurface,
-            border = BorderStroke(1.2.dp, FreshGreenAccent.copy(alpha = 0.55f)),
-            shadowElevation = 1.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("enter_consolidated_opening_card")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(FreshGreenContainer.copy(alpha = 0.55f), SoftGoldChampagne.copy(alpha = 0.65f))
-                        )
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = FreshGreenAccent,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.HistoryEdu,
-                                contentDescription = strings.consolidatedOpeningTitle,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = strings.consolidatedOpeningTitle,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = FreshGreenDeepText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = strings.consolidatedOpeningSubtitle,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = FreshBlueLightContainer
-                ) {
-                    Text(
-                        text = strings.consolidatedOpeningBadge,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = FreshBlueDeepText,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -985,7 +946,7 @@ private fun OfficerEnterDataPanel(
             DashboardFeatureTile(
                 title = strings.quickDisburseLoan,
                 primaryValue = "नवीन कर्ज",
-                badgeText = "१% / २%",
+                badgeText = "1% / 2%",
                 icon = Icons.Outlined.AddCard,
                 accentColor = FreshBluePrimary,
                 badgeContainer = FreshBlueLightContainer,

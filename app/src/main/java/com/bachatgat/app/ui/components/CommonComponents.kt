@@ -1,11 +1,16 @@
 package com.bachatgat.app.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,20 +43,29 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -68,6 +82,9 @@ import com.bachatgat.app.data.model.PeriodFilter
 import com.bachatgat.app.data.model.PeriodSummary
 import com.bachatgat.app.data.model.TransactionType
 import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.CrispInkPrimary
+import com.bachatgat.app.ui.theme.CrispInkSecondary
+import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
 import com.bachatgat.app.ui.theme.FreshBluePrimary
 import com.bachatgat.app.ui.theme.FreshGreenAccent
@@ -81,7 +98,108 @@ import com.bachatgat.app.ui.theme.FreshSkyContainer
 import com.bachatgat.app.ui.theme.PureWhiteSurface
 import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.theme.SoftGoldChampagne
+import com.bachatgat.app.ui.theme.SoftWarmOutline
+import com.bachatgat.app.ui.theme.WarmWhiteGoldenBg
 import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
+
+/**
+ * Lightweight native Android tactile press scale (0.98f) with snappy spring physics.
+ */
+fun Modifier.pressScaleFeedback(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.98f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "fintech_press_scale"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+@Composable
+fun fintechTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = FreshBluePrimary,
+    unfocusedBorderColor = SoftWarmOutline,
+    focusedLabelColor = FreshBluePrimary,
+    unfocusedLabelColor = CrispInkSecondary,
+    cursorColor = FreshBluePrimary,
+    focusedTextColor = CrispInkPrimary,
+    unfocusedTextColor = CrispInkPrimary,
+    focusedContainerColor = PureWhiteSurface,
+    unfocusedContainerColor = WarmWhiteGoldenBg.copy(alpha = 0.6f)
+)
+
+/**
+ * Crisp multi-color Google 'G' mark drawn purely with Jetpack Compose Canvas.
+ */
+@Composable
+fun GoogleGIcon(
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.21f
+        val inset = stroke / 2f
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        val topLeft = Offset(inset, inset)
+
+        // Red top-left arc
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = -140f,
+            sweepAngle = 95f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        // Yellow left arc
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 140f,
+            sweepAngle = 82f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        // Green bottom arc
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 42f,
+            sweepAngle = 100f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        // Blue right arc
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -10f,
+            sweepAngle = 55f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        // Blue horizontal crossbar
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(size.width * 0.50f, size.height * 0.50f),
+            end = Offset(size.width * 0.94f, size.height * 0.50f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Butt
+        )
+    }
+}
 
 fun transactionIcon(type: TransactionType): ImageVector = when (type) {
     TransactionType.MONTHLY_SAVING -> Icons.Outlined.Savings
@@ -126,67 +244,69 @@ fun transactionBadgeColors(type: TransactionType): Pair<Color, Color> = when (ty
 @Composable
 fun BrandTopHeader(
     activeGroup: SavingGroupEntity,
-    loggedInOfficer: OfficerRole?,
-    onOfficerActionClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth(),
         color = PureWhiteSurface,
-        border = BorderStroke(1.dp, SoftGoldBorder),
-        shadowElevation = 2.dp
+        shadowElevation = 3.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(SoftGoldChampagne.copy(alpha = 0.65f), PureWhiteSurface)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Subtle cooperative Royal Blue -> Saffron-Gold brand accent hairline
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(FreshBluePrimary, FreshOrangeSecondary, FreshBluePrimary)
+                        )
                     )
-                )
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+            )
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.5.dp, SoftGoldBorder),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.size(40.dp)
+                    shape = CircleShape,
+                    color = PureWhiteSurface,
+                    border = BorderStroke(2.dp, FreshOrangeSecondary.copy(alpha = 0.75f)),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.size(54.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.maratha_seva_sangh_logo),
                         contentDescription = activeGroup.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(54.dp)
+                            .padding(3.dp)
+                            .clip(CircleShape)
                             .testTag("app_brand_logo")
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = activeGroup.name,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = FreshBlueDeepText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("app_brand_title")
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = strings.splashMotto,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = FreshOrangeDeepText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -194,47 +314,7 @@ fun BrandTopHeader(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.width(6.dp))
-
-            val isLoggedIn = loggedInOfficer != null
-            Surface(
-                onClick = onOfficerActionClick,
-                shape = RoundedCornerShape(14.dp),
-                color = if (isLoggedIn) FreshGreenContainer else FreshSkyContainer,
-                border = BorderStroke(
-                    1.dp,
-                    if (isLoggedIn) FreshGreenAccent.copy(alpha = 0.4f) else FreshSkyBlue.copy(alpha = 0.4f)
-                ),
-                modifier = Modifier.testTag("header_officer_login_pill")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (isLoggedIn) Icons.Outlined.VerifiedUser else Icons.Outlined.Lock,
-                        contentDescription = if (isLoggedIn) {
-                            strings.officerRoleLabel(loggedInOfficer!!)
-                        } else {
-                            strings.officerLoginButton
-                        },
-                        tint = if (isLoggedIn) FreshGreenAccent else FreshBluePrimary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isLoggedIn) {
-                            strings.officerRoleLabel(loggedInOfficer!!)
-                        } else {
-                            strings.loginAction
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isLoggedIn) FreshGreenDeepText else FreshBluePrimary,
-                        maxLines = 1
-                    )
-                }
-            }
+            HorizontalDivider(color = SoftGoldBorder, thickness = 1.dp)
         }
     }
 }
@@ -250,31 +330,32 @@ fun PeriodSelectorRow(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PeriodFilter.entries.forEach { period ->
             val selected = period == selectedPeriod
             FilterChip(
                 selected = selected,
                 onClick = { onSelectPeriod(period) },
+                shape = RoundedCornerShape(12.dp),
                 label = {
                     Text(
                         text = strings.periodLabel(period),
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = PureWhiteSurface,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    selectedContainerColor = FreshSkyContainer,
+                    labelColor = CrispInkSecondary,
+                    selectedContainerColor = FreshBlueLightContainer,
                     selectedLabelColor = FreshBluePrimary
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = selected,
                     borderColor = SoftGoldBorder,
-                    selectedBorderColor = FreshSkyBlue
+                    selectedBorderColor = FreshBluePrimary
                 ),
                 modifier = Modifier.testTag("period_chip_${period.name.lowercase()}")
             )
@@ -300,12 +381,12 @@ fun CashFlowBreakdownCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
         border = BorderStroke(1.dp, SoftGoldBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -313,18 +394,18 @@ fun CashFlowBreakdownCard(
             ) {
                 Text(
                     text = strings.cashFlowBreakdown,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = CrispInkPrimary
                 )
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = FreshSkyContainer
+                    shape = RoundedCornerShape(50),
+                    color = FreshBlueLightContainer
                 ) {
                     Text(
                         text = "${summary.transactionCount} ${strings.entriesCountSuffix}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = FreshSkyBlue,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        color = FreshBluePrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -334,7 +415,7 @@ fun CashFlowBreakdownCard(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
+                    .height(12.dp)
             ) {
                 val radius = CornerRadius(size.height / 2f, size.height / 2f)
                 drawRoundRect(
@@ -390,7 +471,7 @@ fun CashFlowBreakdownCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
                             .background(FreshGreenContainer),
                         contentAlignment = Alignment.Center
@@ -407,7 +488,7 @@ fun CashFlowBreakdownCard(
                         Text(
                             text = strings.inflow,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = CrispInkSecondary
                         )
                         Text(
                             text = ReportGenerator.formatRupees(summary.totalInflow),
@@ -422,7 +503,7 @@ fun CashFlowBreakdownCard(
                         Text(
                             text = strings.outflow,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = CrispInkSecondary
                         )
                         Text(
                             text = ReportGenerator.formatRupees(summary.totalOutflow),
@@ -433,7 +514,7 @@ fun CashFlowBreakdownCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
                             .background(FreshOrangeContainer),
                         contentAlignment = Alignment.Center
@@ -468,24 +549,24 @@ fun TransactionRowCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("transaction_card_${transaction.id}"),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, SoftGoldBorder.copy(alpha = 0.75f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+        border = BorderStroke(1.dp, SoftGoldBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(badgeBg),
                 contentAlignment = Alignment.Center
             ) {
@@ -497,13 +578,13 @@ fun TransactionRowCard(
                 )
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(11.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = strings.transactionTypeLabel(type),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = CrispInkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -517,7 +598,7 @@ fun TransactionRowCard(
                 Text(
                     text = metaText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = CrispInkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -525,7 +606,7 @@ fun TransactionRowCard(
                     Text(
                         text = transaction.note,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        color = CrispInkSecondary.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -550,7 +631,7 @@ fun TransactionRowCard(
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = strings.delete,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = CrispInkSecondary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -568,41 +649,42 @@ fun EmptyStateCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
-        border = BorderStroke(1.dp, SoftGoldBorder)
+        border = BorderStroke(1.dp, SoftGoldBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
                     .size(58.dp)
                     .clip(CircleShape)
-                    .background(FreshSkyContainer),
+                    .background(FreshBlueLightContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = FreshSkyBlue,
+                    tint = FreshBluePrimary,
                     modifier = Modifier.size(28.dp)
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = CrispInkPrimary
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = CrispInkSecondary
             )
         }
     }

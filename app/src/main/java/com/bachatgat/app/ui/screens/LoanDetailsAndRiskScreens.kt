@@ -3,6 +3,7 @@ package com.bachatgat.app.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.model.LoanRiskLevel
 import com.bachatgat.app.data.model.MemberLoanHistoryRow
+import com.bachatgat.app.ui.components.fintechTextFieldColors
+import com.bachatgat.app.ui.components.pressScaleFeedback
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
@@ -251,6 +254,8 @@ fun MemberLoanDetailScreen(
                         value = selectedMember?.name ?: strings.chooseMemberToInspect,
                         onValueChange = {},
                         readOnly = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         label = { Text(strings.chooseMemberToInspect) },
                         trailingIcon = {
                             Icon(
@@ -552,6 +557,8 @@ fun LoanRequestRiskScreen(
                                 value = selectedMemberName,
                                 onValueChange = {},
                                 readOnly = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = fintechTextFieldColors(),
                                 label = { Text(strings.colMember) },
                                 trailingIcon = {
                                     Icon(
@@ -591,6 +598,8 @@ fun LoanRequestRiskScreen(
                                 amountError = false
                             },
                             label = { Text(strings.colLoanAmount) },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fintechTextFieldColors(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             isError = amountError,
                             supportingText = if (amountError) {
@@ -617,19 +626,28 @@ fun LoanRequestRiskScreen(
                                 group.secondaryInterestRatePercent
                             ).distinct()
                             rateOptions.forEach { rate ->
+                                val isRateSelected = selectedRate == rate
                                 FilterChip(
-                                    selected = selectedRate == rate,
+                                    selected = isRateSelected,
                                     onClick = { selectedRate = rate },
+                                    shape = RoundedCornerShape(12.dp),
                                     label = { Text(BachatGatViewModel.formatRate(rate)) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = FreshSkyContainer,
-                                        selectedLabelColor = FreshBlueDeepText
+                                        selectedContainerColor = FreshBlueLightContainer,
+                                        selectedLabelColor = FreshBluePrimary
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = isRateSelected,
+                                        borderColor = SoftGoldBorder,
+                                        selectedBorderColor = FreshBluePrimary
                                     ),
                                     modifier = Modifier.testTag("loan_req_rate_${rate.toInt()}")
                                 )
                             }
                         }
 
+                        val submitInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = {
                                 val parsed = amountText.toDoubleOrNull()
@@ -640,6 +658,8 @@ fun LoanRequestRiskScreen(
                                     amountText = ""
                                 }
                             },
+                            interactionSource = submitInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = FreshGreenAccent,
                                 contentColor = Color.White
@@ -647,6 +667,7 @@ fun LoanRequestRiskScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
+                                .pressScaleFeedback(submitInteraction)
                                 .testTag("loan_req_submit_button")
                         ) {
                             Text(
@@ -667,7 +688,6 @@ fun LoanRequestRiskScreen(
                 headerBanner = if (!uiState.canEdit && dash.pendingLoanRequests.isNotEmpty()) {
                     {
                         Surface(
-                            onClick = onOfficerLoginClick,
                             shape = RoundedCornerShape(10.dp),
                             color = FreshOrangeContainer,
                             modifier = Modifier.fillMaxWidth()
@@ -963,10 +983,16 @@ fun GroupRulesNoticesScreen(
                 }
 
                 if (uiState.canEdit) {
+                    val addNoticeInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = onAddNoticeClick,
+                        interactionSource = addNoticeInteraction,
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
-                        modifier = Modifier.testTag("add_notice_button")
+                        modifier = Modifier
+                            .height(48.dp)
+                            .pressScaleFeedback(addNoticeInteraction)
+                            .testTag("add_notice_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Add,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,8 +58,11 @@ import com.bachatgat.app.data.local.SavingGroupEntity
 import com.bachatgat.app.data.model.ActiveLoanItem
 import com.bachatgat.app.data.model.PendingEmiRow
 import com.bachatgat.app.data.model.PendingSavingRow
+import com.bachatgat.app.ui.components.fintechTextFieldColors
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
+import com.bachatgat.app.ui.theme.FreshBlueLightContainer
+import com.bachatgat.app.ui.theme.FreshBluePrimary
 import com.bachatgat.app.ui.theme.FreshGreenAccent
 import com.bachatgat.app.ui.theme.FreshGreenContainer
 import com.bachatgat.app.ui.theme.FreshGreenDeepText
@@ -66,6 +70,8 @@ import com.bachatgat.app.ui.theme.FreshOrangeContainer
 import com.bachatgat.app.ui.theme.FreshOrangeDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeSecondary
 import com.bachatgat.app.ui.theme.FreshSkyContainer
+import com.bachatgat.app.ui.theme.PureWhiteSurface
+import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,6 +122,8 @@ fun DisburseLoanDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = { Text(strings.recordLoanTitle, style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(
@@ -123,7 +131,7 @@ fun DisburseLoanDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = if (safeAvailable > 0.0) FreshGreenContainer else FreshOrangeContainer,
                     border = BorderStroke(
                         1.dp,
@@ -147,6 +155,8 @@ fun DisburseLoanDialog(
                             value = selectedMemberName,
                             onValueChange = {},
                             readOnly = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fintechTextFieldColors(),
                             label = { Text(strings.selectMember) },
                             trailingIcon = {
                                 Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = strings.selectMember)
@@ -174,6 +184,8 @@ fun DisburseLoanDialog(
                             showError = false
                         },
                         label = { Text(strings.colLoanAmount) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         isError = showError || isInsufficient,
                         supportingText = when {
@@ -193,11 +205,12 @@ fun DisburseLoanDialog(
                                 onDismiss()
                                 onOpenBorrowFunds(shortfall)
                             },
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = FreshOrangeDeepText),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("disburse_open_borrow_button")
                         ) {
                             Icon(
@@ -221,13 +234,21 @@ fun DisburseLoanDialog(
                             activeGroup.secondaryInterestRatePercent to strings.extraRateLabel
                         ).distinctBy { it.first }.forEach { (rate, label) ->
                             val rateStr = formatNum(rate)
+                            val isRateSelected = selectedRateText == rateStr
                             FilterChip(
-                                selected = selectedRateText == rateStr,
+                                selected = isRateSelected,
                                 onClick = { selectedRateText = rateStr },
+                                shape = RoundedCornerShape(12.dp),
                                 label = { Text("${BachatGatViewModel.formatRate(rate)} ($label)") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = FreshSkyContainer,
-                                    selectedLabelColor = FreshBlueDeepText
+                                    selectedContainerColor = FreshBlueLightContainer,
+                                    selectedLabelColor = FreshBluePrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isRateSelected,
+                                    borderColor = SoftGoldBorder,
+                                    selectedBorderColor = FreshBluePrimary
                                 )
                             )
                         }
@@ -237,6 +258,8 @@ fun DisburseLoanDialog(
                         value = selectedRateText,
                         onValueChange = { selectedRateText = it },
                         label = { Text(strings.colInterestRate) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -244,6 +267,7 @@ fun DisburseLoanDialog(
 
                     OutlinedButton(
                         onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -265,6 +289,8 @@ fun DisburseLoanDialog(
                         value = note,
                         onValueChange = { note = it },
                         label = { Text(strings.note) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -283,11 +309,18 @@ fun DisburseLoanDialog(
                         onConfirm(selectedMemberId, amt, rate, dateMillis, note)
                     }
                 },
-                modifier = Modifier.testTag("disburse_loan_save_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("disburse_loan_save_button")
             ) { Text(strings.save) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text(strings.cancel) }
         }
     )
 }
@@ -319,6 +352,8 @@ fun CollectSavingDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = { Text("${strings.quickCollectSaving} ($monthLabel)", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
@@ -333,6 +368,8 @@ fun CollectSavingDialog(
                             value = selectedMemberName,
                             onValueChange = {},
                             readOnly = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fintechTextFieldColors(),
                             label = { Text(strings.selectMember) },
                             trailingIcon = {
                                 Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = strings.selectMember)
@@ -360,6 +397,8 @@ fun CollectSavingDialog(
                             showError = false
                         },
                         label = { Text(strings.monthlySavingDefault) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         isError = showError,
                         singleLine = true,
@@ -372,6 +411,8 @@ fun CollectSavingDialog(
                         value = fineText,
                         onValueChange = { fineText = it },
                         label = { Text(strings.fineAmountLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -381,6 +422,8 @@ fun CollectSavingDialog(
                         value = note,
                         onValueChange = { note = it },
                         label = { Text(strings.note) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -399,11 +442,18 @@ fun CollectSavingDialog(
                         onConfirm(selectedMemberId, sav, fine.coerceAtLeast(0.0), note)
                     }
                 },
-                modifier = Modifier.testTag("collect_saving_save_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("collect_saving_save_button")
             ) { Text(strings.save) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text(strings.cancel) }
         }
     )
 }
@@ -438,6 +488,8 @@ fun CollectEmiDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = { Text("${strings.recordEmiTitle} ($monthLabel)", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
@@ -454,6 +506,8 @@ fun CollectEmiDialog(
                             } ?: strings.noActiveLoansEmpty,
                             onValueChange = {},
                             readOnly = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fintechTextFieldColors(),
                             label = { Text(strings.colLoan) },
                             trailingIcon = {
                                 Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = strings.colLoan)
@@ -484,6 +538,8 @@ fun CollectEmiDialog(
                             showError = false
                         },
                         label = { Text(strings.principalRepayLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier
@@ -498,6 +554,8 @@ fun CollectEmiDialog(
                             showError = false
                         },
                         label = { Text(strings.interestAmountLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier
@@ -509,6 +567,8 @@ fun CollectEmiDialog(
                         value = fineText,
                         onValueChange = { fineText = it },
                         label = { Text(strings.fineAmountLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -526,6 +586,8 @@ fun CollectEmiDialog(
                         value = note,
                         onValueChange = { note = it },
                         label = { Text(strings.note) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -545,11 +607,18 @@ fun CollectEmiDialog(
                         onConfirm(selectedLoanId, principal, interest, fine, note)
                     }
                 },
-                modifier = Modifier.testTag("collect_emi_save_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("collect_emi_save_button")
             ) { Text(strings.save) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text(strings.cancel) }
         }
     )
 }
@@ -566,6 +635,8 @@ fun AddNoticeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = { Text(strings.addNoticeAction, style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -576,6 +647,8 @@ fun AddNoticeDialog(
                         showError = false
                     },
                     label = { Text(strings.noticeTitleLabel) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     isError = showError && title.isBlank(),
                     singleLine = true,
                     modifier = Modifier
@@ -589,6 +662,8 @@ fun AddNoticeDialog(
                         showError = false
                     },
                     label = { Text(strings.noticeContentLabel) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     isError = showError && content.isBlank(),
                     minLines = 3,
                     maxLines = 5,
@@ -607,11 +682,18 @@ fun AddNoticeDialog(
                         onSave(title, content)
                     }
                 },
-                modifier = Modifier.testTag("notice_save_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("notice_save_button")
             ) { Text(strings.save) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text(strings.cancel) }
         }
     )
 }
@@ -674,6 +756,8 @@ fun BorrowFundsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = { Text(strings.borrowFundsTitle, style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(
@@ -692,13 +776,21 @@ fun BorrowFundsDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     sourceOptions.forEach { src ->
+                        val isSrcSelected = selectedSource == src
                         FilterChip(
-                            selected = selectedSource == src,
+                            selected = isSrcSelected,
                             onClick = { selectedSource = src },
+                            shape = RoundedCornerShape(12.dp),
                             label = { Text(src) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = FreshSkyContainer,
-                                selectedLabelColor = FreshBlueDeepText
+                                selectedContainerColor = FreshBlueLightContainer,
+                                selectedLabelColor = FreshBluePrimary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSrcSelected,
+                                borderColor = SoftGoldBorder,
+                                selectedBorderColor = FreshBluePrimary
                             )
                         )
                     }
@@ -711,6 +803,8 @@ fun BorrowFundsDialog(
                         showError = false
                     },
                     label = { Text(strings.borrowLenderNameLabel) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     isError = showError && lenderName.isBlank(),
                     supportingText = if (showError && lenderName.isBlank()) {
                         { Text(strings.requiredFieldError) }
@@ -728,6 +822,8 @@ fun BorrowFundsDialog(
                         showError = false
                     },
                     label = { Text(strings.amount) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = showError && (amountText.toDoubleOrNull() ?: 0.0) <= 0.0,
                     supportingText = if (showError && (amountText.toDoubleOrNull() ?: 0.0) <= 0.0) {
@@ -744,6 +840,8 @@ fun BorrowFundsDialog(
                         value = interestRateText,
                         onValueChange = { interestRateText = it },
                         label = { Text(strings.borrowInterestRateLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -752,6 +850,8 @@ fun BorrowFundsDialog(
                         value = repaymentDueNote,
                         onValueChange = { repaymentDueNote = it },
                         label = { Text(strings.borrowDueNoteLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -761,12 +861,15 @@ fun BorrowFundsDialog(
                     value = contactInfo,
                     onValueChange = { contactInfo = it },
                     label = { Text(strings.borrowContactLabel) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 OutlinedButton(
                     onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -788,6 +891,8 @@ fun BorrowFundsDialog(
                     value = extraNote,
                     onValueChange = { extraNote = it },
                     label = { Text(strings.note) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -813,15 +918,21 @@ fun BorrowFundsDialog(
                         )
                     }
                 },
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = FreshGreenAccent,
                     contentColor = Color.White
                 ),
-                modifier = Modifier.testTag("borrow_funds_save_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("borrow_funds_save_button")
             ) { Text(strings.save) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text(strings.cancel) }
         }
     )
 }

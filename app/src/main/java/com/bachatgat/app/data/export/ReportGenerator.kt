@@ -20,18 +20,34 @@ import java.util.Locale
 
 object ReportGenerator {
 
-    private val marathiLocale = Locale.Builder().setLanguage("mr").setRegion("IN").build()
+    private val marathiLocale = Locale.Builder()
+        .setLanguage("mr")
+        .setRegion("IN")
+        .setUnicodeLocaleKeyword("nu", "latn")
+        .build()
     private val indianNumberLocale = Locale.Builder().setLanguage("en").setRegion("IN").build()
     private val dateFormatter = SimpleDateFormat("dd MMM yyyy", marathiLocale)
+
+    private fun toEnglishDigits(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            if (ch in '\u0966'..'\u096F') {
+                sb.append(('0'.code + (ch.code - '\u0966'.code)).toChar())
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
 
     fun formatRupees(amount: Double): String {
         val formatter = NumberFormat.getNumberInstance(indianNumberLocale)
         formatter.maximumFractionDigits = 2
         formatter.minimumFractionDigits = if (amount % 1.0 == 0.0) 0 else 2
-        return "₹${formatter.format(amount)}"
+        return "₹${toEnglishDigits(formatter.format(amount))}"
     }
 
-    fun formatDate(millis: Long): String = dateFormatter.format(Date(millis))
+    fun formatDate(millis: Long): String = toEnglishDigits(dateFormatter.format(Date(millis)))
 
     /**
      * Generates a formatted multi-page PDF statement using Android's native PdfDocument API.

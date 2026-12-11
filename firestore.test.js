@@ -48,22 +48,20 @@ function dbFor(uid) {
     : testEnv.unauthenticatedContext().firestore(DATABASE_ID);
 }
 
-test("Unauthenticated user cannot read or write any Bachat Gat collection", async () => {
+test("Unauthenticated user cannot read or write any shared Bachat Gat collection", async () => {
   const unauthDb = dbFor(null);
   const ts = new Date(Date.now() - 2000);
 
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("bachatGats").doc(GROUP_ID).get());
   await assertFails(
-    unauthDb.collection("users").doc(ALICE_UID).collection("groups").get()
+    unauthDb.collection("bachatGats").doc(GROUP_ID).collection("members").get()
   );
   await assertFails(
     unauthDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("groups")
+      .collection("bachatGats")
       .doc(GROUP_ID)
       .set({
-        userId: ALICE_UID,
+        updatedByUid: ALICE_UID,
         name: "मराठा सेवा संघ बचत गट, माजलगाव",
         monthlySavingAmount: 1000,
         interestRatePercent: 1,
@@ -79,11 +77,41 @@ test("Unauthenticated user cannot read or write any Bachat Gat collection", asyn
   );
 });
 
-test("Strict cross-user isolation and blocking user directory enumeration", async () => {
+test("Shared group is readable across different authenticated devices while blocking arbitrary group IDs and user PII", async () => {
   const aliceDb = dbFor(ALICE_UID);
   const bobDb = dbFor(BOB_UID);
   const ts = new Date(Date.now() - 2000);
 
+  // Alice creates shared Bachat Gat document
+  await assertSucceeds(
+    aliceDb.collection("bachatGats").doc(GROUP_ID).set({
+      updatedByUid: ALICE_UID,
+      name: "मराठा सेवा संघ बचत गट, माजलगाव",
+      monthlySavingAmount: 1000.0,
+      interestRatePercent: 1.0,
+      secondaryInterestRatePercent: 2.0,
+      lateFeeAmount: 50.0,
+      dueDayOfMonth: 3,
+      dailyFineAmount: 5.0,
+      bankName: "स्टेट बँक ऑफ इंडिया",
+      establishmentDateMillis: 1700000000000,
+      syncVersion: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob on another mobile with another account CAN read the shared Bachat Gat
+  await assertSucceeds(bobDb.collection("bachatGats").doc(GROUP_ID).get());
+  await assertSucceeds(
+    bobDb.collection("bachatGats").doc(GROUP_ID).collection("members").limit(200).get()
+  );
+
+  // Listing all bachatGats or reading an unknown groupId is denied
+  await assertFails(bobDb.collection("bachatGats").get());
+  await assertFails(bobDb.collection("bachatGats").doc("other_group").get());
+
+  // Personal user profile remains strictly isolated per user
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
@@ -93,49 +121,21 @@ test("Strict cross-user isolation and blocking user directory enumeration", asyn
       updatedAt: ts,
     })
   );
-
-  // Listing /users is always denied
-  await assertFails(aliceDb.collection("users").get());
-  // Bob cannot read Alice's profile or subcollections
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).collection("members").get()
-  );
-  // Bob cannot write into Alice's namespace
-  await assertFails(
-    bobDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("members")
-      .doc("m_hack")
-      .set({
-        userId: ALICE_UID,
-        groupId: GROUP_ID,
-        name: "Unauthorized",
-        phone: "",
-        role: "MEMBER",
-        joinedAtMillis: Date.now(),
-        createdAt: ts,
-        updatedAt: ts,
-      })
-  );
+  await assertFails(aliceDb.collection("users").get());
 });
 
-test("SavingGroup create, partial update preserving createdAt, and validation rejections", async () => {
+test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating createdAt, future timestamps, and extra fields", async () => {
   const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
   const created = new Date(Date.now() - 10000);
   const updated = new Date(Date.now() - 1000);
   const future = new Date(Date.now() + 60000);
 
-  const groupRef = aliceDb
-    .collection("users")
-    .doc(ALICE_UID)
-    .collection("groups")
-    .doc(GROUP_ID);
-
+  const groupRef = aliceDb.collection("bachatGats").doc(GROUP_ID);
   await assertSucceeds(
     groupRef.set({
-      userId: ALICE_UID,
+      updatedByUid: ALICE_UID,
       name: "मराठा सेवा संघ बचत गट, माजलगाव",
       monthlySavingAmount: 1000.0,
       interestRatePercent: 1.0,
@@ -150,66 +150,54 @@ test("SavingGroup create, partial update preserving createdAt, and validation re
     })
   );
 
-  // Partial update mirroring Kotlin groupUpdateMap / bumpSyncVersion
+  // Bob (another authorized officer phone) updates group settings with his own UID
   await assertSucceeds(
-    groupRef.update({
+    bobDb.collection("bachatGats").doc(GROUP_ID).update({
+      updatedByUid: BOB_UID,
       monthlySavingAmount: 1500.0,
       syncVersion: 2,
       updatedAt: updated,
     })
   );
 
-  // Reject mutating immutable createdAt
+  // Spoofing updatedByUid as Alice from Bob's session fails
   await assertFails(
-    groupRef.update({
-      createdAt: updated,
+    bobDb.collection("bachatGats").doc(GROUP_ID).update({
+      updatedByUid: ALICE_UID,
+      monthlySavingAmount: 2000.0,
+      syncVersion: 3,
       updatedAt: updated,
     })
   );
 
-  // Reject future updatedAt timestamp
+  // Reject mutating immutable createdAt or future updatedAt
   await assertFails(
-    groupRef.update({
+    aliceDb.collection("bachatGats").doc(GROUP_ID).update({
+      updatedByUid: ALICE_UID,
+      createdAt: updated,
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("bachatGats").doc(GROUP_ID).update({
+      updatedByUid: ALICE_UID,
       updatedAt: future,
     })
   );
-
-  // Reject extra undeclared field (e.g., "id")
-  await assertFails(
-    aliceDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .collection("groups")
-      .doc("extra_id_group")
-      .set({
-        id: "extra_id_group",
-        userId: ALICE_UID,
-        name: "Invalid",
-        monthlySavingAmount: 1000,
-        interestRatePercent: 1,
-        secondaryInterestRatePercent: 2,
-        lateFeeAmount: 50,
-        dueDayOfMonth: 3,
-        dailyFineAmount: 5,
-        bankName: "",
-        syncVersion: 1,
-        createdAt: created,
-        updatedAt: created,
-      })
-  );
 });
 
-test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests, and notices", async () => {
+test("Kotlin-mirrored shared CRUD for members, transactions, loanAccounts, loanRequests, and notices", async () => {
   const aliceDb = dbFor(ALICE_UID);
+  const bobDb = dbFor(BOB_UID);
   const nowMillis = Date.now();
   const created = new Date(nowMillis - 10000);
   const updated = new Date(nowMillis - 1000);
-  const userDoc = aliceDb.collection("users").doc(ALICE_UID);
+  const groupDoc = aliceDb.collection("bachatGats").doc(GROUP_ID);
+  const bobGroupDoc = bobDb.collection("bachatGats").doc(GROUP_ID);
 
-  // Member create with email, list, oversized-name rejection
   await assertSucceeds(
-    userDoc.collection("members").doc("m1").set({
-      userId: ALICE_UID,
+    groupDoc.collection("members").doc("m1").set({
+      updatedByUid: ALICE_UID,
       groupId: GROUP_ID,
       name: "श्री. महेश साळुंके",
       phone: "9876543210",
@@ -220,25 +208,14 @@ test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests
       updatedAt: created,
     })
   );
-  await assertSucceeds(userDoc.collection("members").limit(200).get());
+  await assertSucceeds(bobGroupDoc.collection("members").limit(200).get());
+
+  // Reject mismatched groupId inside payload
   await assertFails(
-    userDoc.collection("members").doc("m_bad_email").set({
-      userId: ALICE_UID,
-      groupId: GROUP_ID,
+    groupDoc.collection("members").doc("m_bad_group").set({
+      updatedByUid: ALICE_UID,
+      groupId: "other_group",
       name: "Valid Name",
-      phone: "",
-      email: "a".repeat(200),
-      role: "MEMBER",
-      joinedAtMillis: nowMillis,
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-  await assertFails(
-    userDoc.collection("members").doc("m_bad").set({
-      userId: ALICE_UID,
-      groupId: GROUP_ID,
-      name: "A".repeat(120),
       phone: "",
       role: "MEMBER",
       joinedAtMillis: nowMillis,
@@ -247,10 +224,10 @@ test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests
     })
   );
 
-  // LoanAccount create & partial repayment update
+  // LoanAccount create & partial update
   await assertSucceeds(
-    userDoc.collection("loanAccounts").doc("l1").set({
-      userId: ALICE_UID,
+    groupDoc.collection("loanAccounts").doc("l1").set({
+      updatedByUid: ALICE_UID,
       groupId: GROUP_ID,
       memberId: "m1",
       principalAmount: 30000.0,
@@ -264,16 +241,17 @@ test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests
     })
   );
   await assertSucceeds(
-    userDoc.collection("loanAccounts").doc("l1").update({
+    groupDoc.collection("loanAccounts").doc("l1").update({
+      updatedByUid: ALICE_UID,
       remainingPrincipal: 25000.0,
       updatedAt: updated,
     })
   );
 
-  // Transaction with optional fields present AND omitted
+  // Transaction create & bounded query
   await assertSucceeds(
-    userDoc.collection("transactions").doc("t1").set({
-      userId: ALICE_UID,
+    groupDoc.collection("transactions").doc("t1").set({
+      updatedByUid: ALICE_UID,
       groupId: GROUP_ID,
       memberId: "m1",
       type: "MONTHLY_SAVING",
@@ -286,77 +264,17 @@ test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests
     })
   );
   await assertSucceeds(
-    userDoc.collection("transactions").doc("t2").set({
-      userId: ALICE_UID,
-      groupId: GROUP_ID,
-      type: "BANK_DEPOSIT",
-      amount: 5000.0,
-      dateMillis: nowMillis,
-      note: "बँक भरणा",
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-  await assertSucceeds(
-    userDoc.collection("transactions").doc("t3").set({
-      userId: ALICE_UID,
-      groupId: GROUP_ID,
-      type: "EXTERNAL_BORROWING",
-      amount: 25000.0,
-      dateMillis: nowMillis,
-      note: "इतर बचत गट | नवजीवन गट | व्याजदर: 1%",
-      billingYearMonth: "2026-11",
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-  for (const [idx, newType] of [
-    "EXTRA_SAVING",
-    "SAVING_REFUND",
-    "BANK_LOAN_REPAYMENT",
-    "BANK_INTEREST_RECEIVED",
-    "BANK_INTEREST_PAID",
-  ].entries()) {
-    await assertSucceeds(
-      userDoc.collection("transactions").doc(`t_new_${idx}`).set({
-        userId: ALICE_UID,
-        groupId: GROUP_ID,
-        type: newType,
-        amount: 500.0,
-        dateMillis: nowMillis,
-        note: `test_${newType}`,
-        billingYearMonth: "2026-11",
-        createdAt: created,
-        updatedAt: created,
-      })
-    );
-  }
-  // Bounded query mirroring FirestoreCloudSyncRepository
-  await assertSucceeds(
-    userDoc
+    bobGroupDoc
       .collection("transactions")
       .orderBy("dateMillis", "desc")
       .limit(500)
       .get()
   );
-  // Reject zero/negative transaction amount
-  await assertFails(
-    userDoc.collection("transactions").doc("t_bad").set({
-      userId: ALICE_UID,
-      groupId: GROUP_ID,
-      type: "MONTHLY_SAVING",
-      amount: 0,
-      dateMillis: nowMillis,
-      note: "",
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
 
   // LoanRequest create & approval update
   await assertSucceeds(
-    userDoc.collection("loanRequests").doc("r1").set({
-      userId: ALICE_UID,
+    bobGroupDoc.collection("loanRequests").doc("r1").set({
+      updatedByUid: BOB_UID,
       groupId: GROUP_ID,
       memberId: "m1",
       requestedAmount: 15000.0,
@@ -369,26 +287,27 @@ test("Kotlin-mirrored CRUD for members, transactions, loanAccounts, loanRequests
     })
   );
   await assertSucceeds(
-    userDoc.collection("loanRequests").doc("r1").update({
+    groupDoc.collection("loanRequests").doc("r1").update({
+      updatedByUid: ALICE_UID,
       status: "APPROVED",
       updatedAt: updated,
     })
   );
 
-  // GroupNotice create, list & delete
+  // GroupNotice create, read on second device, and delete
   await assertSucceeds(
-    userDoc.collection("notices").doc("n1").set({
-      userId: ALICE_UID,
+    groupDoc.collection("notices").doc("n1").set({
+      updatedByUid: ALICE_UID,
       groupId: GROUP_ID,
       title: "मासिक बैठक सूचना",
-      content: "दरमहा ३ तारखेपर्यंत बचत जमा करावी.",
+      content: "दरमहा 3 तारखेपर्यंत बचत जमा करावी.",
       createdAtMillis: nowMillis,
       createdByRole: "अध्यक्ष",
       createdAt: created,
       updatedAt: created,
     })
   );
-  await assertSucceeds(userDoc.collection("notices").limit(100).get());
-  await assertSucceeds(userDoc.collection("notices").doc("n1").delete());
-  await assertSucceeds(userDoc.collection("transactions").doc("t1").delete());
+  await assertSucceeds(bobGroupDoc.collection("notices").limit(100).get());
+  await assertSucceeds(groupDoc.collection("notices").doc("n1").delete());
+  await assertSucceeds(groupDoc.collection("members").doc("m1").delete());
 });

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,7 +53,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bachatgat.app.data.model.OfficerRole
+import com.bachatgat.app.ui.components.fintechTextFieldColors
 import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.FreshBlueLightContainer
 import com.bachatgat.app.ui.theme.FreshBluePrimary
 import com.bachatgat.app.ui.theme.FreshGreenAccent
 import com.bachatgat.app.ui.theme.FreshGreenContainer
@@ -60,8 +63,7 @@ import com.bachatgat.app.ui.theme.FreshGreenDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeContainer
 import com.bachatgat.app.ui.theme.FreshOrangeDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeSecondary
-import com.bachatgat.app.ui.theme.FreshSkyBlue
-import com.bachatgat.app.ui.theme.FreshSkyContainer
+import com.bachatgat.app.ui.theme.PureWhiteSurface
 import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.viewmodel.OfficerAuthResult
 import kotlinx.coroutines.launch
@@ -92,6 +94,8 @@ fun OfficerAuthDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         icon = {
             Icon(
                 imageVector = if (isPasswordConfigured) Icons.Outlined.Lock else Icons.Outlined.Key,
@@ -131,6 +135,7 @@ fun OfficerAuthDialog(
                                 confirmPassword = ""
                                 errorMessage = null
                             },
+                            shape = RoundedCornerShape(12.dp),
                             label = {
                                 Text(
                                     text = strings.officerRoleLabel(role),
@@ -138,14 +143,14 @@ fun OfficerAuthDialog(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = FreshSkyContainer,
+                                selectedContainerColor = FreshBlueLightContainer,
                                 selectedLabelColor = FreshBluePrimary
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selected,
                                 borderColor = SoftGoldBorder,
-                                selectedBorderColor = FreshSkyBlue
+                                selectedBorderColor = FreshBluePrimary
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -179,6 +184,8 @@ fun OfficerAuthDialog(
                     label = {
                         Text(if (isPasswordConfigured) strings.passwordLabel else strings.newPasswordLabel)
                     },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     singleLine = true,
                     visualTransformation = if (passwordVisible) {
                         VisualTransformation.None
@@ -215,6 +222,8 @@ fun OfficerAuthDialog(
                             errorMessage = null
                         },
                         label = { Text(strings.confirmPasswordLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         singleLine = true,
                         visualTransformation = if (passwordVisible) {
                             VisualTransformation.None
@@ -256,11 +265,14 @@ fun OfficerAuthDialog(
                         }
                     }
                 },
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isPasswordConfigured) FreshBluePrimary else FreshGreenAccent,
                     contentColor = Color.White
                 ),
-                modifier = Modifier.testTag("officer_auth_submit_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("officer_auth_submit_button")
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(
@@ -278,7 +290,8 @@ fun OfficerAuthDialog(
         dismissButton = {
             TextButton(
                 enabled = !isSubmitting,
-                onClick = onDismiss
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text(strings.cancel)
             }
@@ -297,6 +310,8 @@ fun OfficerAccountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         icon = {
             Icon(
                 imageVector = Icons.Outlined.VerifiedUser,
@@ -349,6 +364,7 @@ fun OfficerAccountDialog(
                         onDismiss()
                         onChangePasswordClick()
                     },
+                    shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -370,6 +386,7 @@ fun OfficerAccountDialog(
                         onLogoutClick()
                         onDismiss()
                     },
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = FreshOrangeSecondary,
                         contentColor = Color.White
@@ -390,7 +407,10 @@ fun OfficerAccountDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text(strings.cancel)
             }
         }
@@ -415,6 +435,8 @@ fun ChangePasswordDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = {
             Text(
                 text = "${strings.changePasswordAction} (${strings.officerRoleLabel(officerRole)})",
@@ -433,6 +455,8 @@ fun ChangePasswordDialog(
                         errorMessage = null
                     },
                     label = { Text(strings.currentPasswordLabel) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     singleLine = true,
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -456,6 +480,8 @@ fun ChangePasswordDialog(
                         errorMessage = null
                     },
                     label = { Text(strings.newPasswordLabel) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     singleLine = true,
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -472,6 +498,8 @@ fun ChangePasswordDialog(
                         errorMessage = null
                     },
                     label = { Text(strings.confirmPasswordLabel) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     singleLine = true,
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -503,13 +531,21 @@ fun ChangePasswordDialog(
                         }
                     }
                 },
-                modifier = Modifier.testTag("change_password_save_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("change_password_save_button")
             ) {
                 Text(strings.save)
             }
         },
         dismissButton = {
-            TextButton(enabled = !isSubmitting, onClick = onDismiss) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text(strings.cancel)
             }
         }

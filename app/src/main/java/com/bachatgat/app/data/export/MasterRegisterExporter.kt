@@ -55,7 +55,7 @@ object MasterRegisterExporter {
         29f, // 6: व्याज
         26f, // 7: दंड
         29f, // 8: इतर जमा
-        35f, // 9: एकूण ३ ते ८
+        35f, // 9: एकूण 3 ते 8
         34f, // 10: दिलेले कर्ज
         31f, // 11: बचतपरत/व्याज
         34f, // 12: एकूण (10 ते 11)
@@ -81,7 +81,7 @@ object MasterRegisterExporter {
         arrayOf("व्याज", ""),
         arrayOf("दंड", ""),
         arrayOf("इतर", "जमा"),
-        arrayOf("एकूण", "३ ते ८"),
+        arrayOf("एकूण", "3 ते 8"),
         arrayOf("दिलेले", "कर्ज"),
         arrayOf("बचतपरत", "/व्याज"),
         arrayOf("एकूण", "(10 ते 11)"),
@@ -98,9 +98,9 @@ object MasterRegisterExporter {
         arrayOf("हजर", "सभासदांची सही")
     )
 
-    private val MARATHI_NUMBERS = arrayOf(
-        "१", "२", "३", "४", "५", "६", "७", "८", "९", "१०", "११", "१२",
-        "१३", "१४", "१५", "१६", "१७", "१८", "१९", "२०", "२१", "२२", "२३"
+    private val COLUMN_NUMBERS = arrayOf(
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
+        "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"
     )
 
     fun writeMasterRegisterPdf(
@@ -277,8 +277,8 @@ object MasterRegisterExporter {
                     canvas.drawText(lines[0], cx, baseTop + boxH / 2f - 1.5f, headerCenterPaint)
                     canvas.drawText(lines[1], cx, baseTop + boxH / 2f + 6.5f, headerCenterPaint)
                 }
-                // Column number row (१..२३)
-                canvas.drawText(MARATHI_NUMBERS[i], cx, topY + groupH + subH + 8f, headerCenterPaint)
+                // Column number row (1..23)
+                canvas.drawText(COLUMN_NUMBERS[i], cx, topY + groupH + subH + 8f, headerCenterPaint)
             }
 
             return topY + totalHeaderH
@@ -428,7 +428,7 @@ object MasterRegisterExporter {
             drawKv(x1, s2Col1End, 1, s2RowH, "बँकेतून काढलेले", fmtVal(cb.monthBankWithdrawal))
             drawKv(x1, s2Col1End, 2, s2RowH, "बँक/उसने कर्ज", fmtVal(cb.monthBankLoanReceived))
             drawKv(x1, s2Col1End, 3, s2RowH, "इतर जमा / व्याज", fmtVal(cb.monthGroupOtherIncome + cb.monthBankInterestReceived))
-            drawKv(x1, s2Col1End, 4, s2RowH, "जमा रक्कम (९)", fmtVal(cb.monthMemberInflowCol9))
+            drawKv(x1, s2Col1End, 4, s2RowH, "जमा रक्कम (9)", fmtVal(cb.monthMemberInflowCol9))
             drawKv(x1, s2Col1End, 5, s2RowH, "एकूण :", fmtVal(cb.inflowGrandTotal))
 
             drawKv(s2Col1End, s2Col2End, 1, s2RowH, "बँकेत भरलेले", fmtVal(cb.monthBankDeposit))
@@ -682,14 +682,14 @@ object MasterRegisterExporter {
             // Sub-Header Row
             val subTitles = listOf(
                 "अ.क्र.", "सभासदाचे नांव",
-                "मासिक बचत", "जा. बचत", "कर्ज परतफेड", "व्याज", "दंड", "इतर जमा", "एकूण ३ ते ८",
+                "मासिक बचत", "जा. बचत", "कर्ज परतफेड", "व्याज", "दंड", "इतर जमा", "एकूण 3 ते 8",
                 "दिलेले कर्ज", "बचतपरत/व्याज", "एकूण (10 ते 11)", "शेरा",
                 "एकूण बचत", "जा. बचत", "बचत परत",
                 "घेतलेले कर्ज", "परतफेड कर्ज", "कर्ज बाकी (17-18)", "व्याज", "दंड", "इतर जमा",
                 "हजर सभासदांची सही"
             )
             appendLine("<Row>" + subTitles.joinToString("") { cellStr(it, "SubHdr") } + "</Row>")
-            appendLine("<Row>" + MARATHI_NUMBERS.joinToString("") { cellStr(it, "SubHdr") } + "</Row>")
+            appendLine("<Row>" + COLUMN_NUMBERS.joinToString("") { cellStr(it, "SubHdr") } + "</Row>")
 
             // Member Rows
             snapshot.rows.forEach { r ->
@@ -785,7 +785,7 @@ object MasterRegisterExporter {
                 Triple("बँकेतून काढलेले", cb.monthBankWithdrawal, "बँक कर्ज परतफेड" to cb.monthBankLoanRepaid),
                 Triple("बँक / उसने कर्ज मिळाले", cb.monthBankLoanReceived, "बँक व्याज भरलेले" to cb.monthBankInterestPaid),
                 Triple("इतर जमा / बँक व्याज", cb.monthGroupOtherIncome + cb.monthBankInterestReceived, "गटाचा खर्च" to cb.monthGroupExpense),
-                Triple("सभासद जमा (९)", cb.monthMemberInflowCol9, "दिलेले कर्ज व बचत परत (१२)" to cb.monthMemberOutflowCol12),
+                Triple("सभासद जमा (9)", cb.monthMemberInflowCol9, "दिलेले कर्ज व बचत परत (12)" to cb.monthMemberOutflowCol12),
                 Triple("एकूण जमा", cb.inflowGrandTotal, "अखेर रोख शिल्लक" to cb.closingCashBalance),
                 Triple("", 0.0, "एकूण खर्च व शिल्लक" to cb.outflowGrandTotal),
                 Triple("", 0.0, "" to 0.0),

@@ -35,19 +35,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -55,6 +59,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -62,6 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,8 +90,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bachatgat.app.R
 import com.bachatgat.app.data.local.TransactionEntity
@@ -148,8 +159,9 @@ private enum class MainTab(
     val unselectedIcon: ImageVector
 ) {
     SUMMARY(Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    TRANSACTIONS(Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
     MEMBERS(Icons.Filled.Groups, Icons.Outlined.Groups),
+    TRANSACTIONS(Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+    REGISTER(Icons.Filled.TableChart, Icons.Outlined.TableChart),
     TOOLS(Icons.Filled.Tune, Icons.Outlined.Tune)
 }
 
@@ -202,10 +214,15 @@ fun BachatGatApp(
         showOfficerAuthDialog = true
     }
 
-    // Reset to View Info mode automatically if officer logs out
+    // Reset to View Info mode and hide Tools tab automatically if officer logs out
     LaunchedEffect(uiState.canEdit) {
-        if (!uiState.canEdit && dashboardMode == DashboardMode.ENTER_DATA) {
-            dashboardMode = DashboardMode.VIEW_INFO
+        if (!uiState.canEdit) {
+            if (dashboardMode == DashboardMode.ENTER_DATA) {
+                dashboardMode = DashboardMode.VIEW_INFO
+            }
+            if (currentTab == MainTab.TOOLS) {
+                currentTab = MainTab.SUMMARY
+            }
         }
     }
 
@@ -259,6 +276,19 @@ fun BachatGatApp(
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                viewModel.syncOnAppOpen()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -318,10 +348,24 @@ fun BachatGatApp(
             } else {
                 val tabLabels = mapOf(
                     MainTab.SUMMARY to strings.summaryTab,
+                    MainTab.MEMBERS to strings.membersNavLabel,
                     MainTab.TRANSACTIONS to strings.transactionsTab,
-                    MainTab.MEMBERS to strings.membersTab,
-                    MainTab.TOOLS to strings.toolsTab
+                    MainTab.REGISTER to strings.registerNavLabel,
+                    MainTab.TOOLS to strings.toolsNavLabel
                 )
+
+                val visibleTabs = remember(uiState.canEdit) {
+                    if (uiState.canEdit) {
+                        MainTab.entries
+                    } else {
+                        listOf(
+                            MainTab.SUMMARY,
+                            MainTab.MEMBERS,
+                            MainTab.TRANSACTIONS,
+                            MainTab.REGISTER
+                        )
+                    }
+                }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useNavRail = maxWidth >= 600.dp
@@ -339,8 +383,8 @@ fun BachatGatApp(
                                     .windowInsetsPadding(WindowInsets.safeDrawing)
                             ) {
                                 Spacer(modifier = Modifier.height(16.dp))
-                                MainTab.entries.forEach { tab ->
-                                    val selected = currentTab == tab
+                                visibleTabs.forEach { tab ->
+                                    val selected = currentTab == tab && activeDetailPage == null
                                     NavigationRailItem(
                                         selected = selected,
                                         onClick = {
@@ -353,7 +397,20 @@ fun BachatGatApp(
                                                 contentDescription = tabLabels[tab]
                                             )
                                         },
-                                        label = { Text(tabLabels[tab].orEmpty()) },
+                                        label = {
+                                            Text(
+                                                text = tabLabels[tab].orEmpty(),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = FreshBluePrimary,
+                                            selectedTextColor = FreshBluePrimary,
+                                            indicatorColor = FreshBlueLightContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
                                         modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
                                     )
                                 }
@@ -366,40 +423,53 @@ fun BachatGatApp(
                             snackbarHost = { SnackbarHost(snackbarHostState) },
                             bottomBar = {
                                 if (!useNavRail) {
-                                    NavigationBar(
-                                        windowInsets = WindowInsets.navigationBars,
-                                        containerColor = PureWhiteSurface,
-                                        tonalElevation = 2.dp
+                                    Surface(
+                                        color = PureWhiteSurface,
+                                        shadowElevation = 6.dp
                                     ) {
-                                        MainTab.entries.forEach { tab ->
-                                            val selected = currentTab == tab
-                                            NavigationBarItem(
-                                                selected = selected,
-                                                onClick = {
-                                                    activeDetailPage = null
-                                                    currentTab = tab
-                                                },
-                                                icon = {
-                                                    Icon(
-                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                        contentDescription = tabLabels[tab]
+                                        Column {
+                                            HorizontalDivider(color = SoftGoldBorder, thickness = 1.dp)
+                                            NavigationBar(
+                                                windowInsets = WindowInsets.navigationBars,
+                                                containerColor = PureWhiteSurface,
+                                                tonalElevation = 0.dp
+                                            ) {
+                                                visibleTabs.forEach { tab ->
+                                                    val selected = currentTab == tab && activeDetailPage == null
+                                                    NavigationBarItem(
+                                                        selected = selected,
+                                                        onClick = {
+                                                            activeDetailPage = null
+                                                            currentTab = tab
+                                                        },
+                                                        icon = {
+                                                            Icon(
+                                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                                contentDescription = tabLabels[tab],
+                                                                modifier = Modifier.size(22.dp)
+                                                            )
+                                                        },
+                                                        label = {
+                                                            Text(
+                                                                text = tabLabels[tab].orEmpty(),
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        },
+                                                        colors = NavigationBarItemDefaults.colors(
+                                                            selectedIconColor = FreshBluePrimary,
+                                                            selectedTextColor = FreshBluePrimary,
+                                                            indicatorColor = FreshBlueLightContainer,
+                                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        ),
+                                                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
                                                     )
-                                                },
-                                                label = {
-                                                    Text(
-                                                        text = tabLabels[tab].orEmpty(),
-                                                        maxLines = 1
-                                                    )
-                                                },
-                                                colors = NavigationBarItemDefaults.colors(
-                                                    selectedIconColor = FreshBluePrimary,
-                                                    selectedTextColor = FreshBluePrimary,
-                                                    indicatorColor = FreshSkyContainer,
-                                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                                ),
-                                                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
-                                            )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -412,13 +482,19 @@ fun BachatGatApp(
                                             preselectedMemberId = null
                                             showTransactionDialog = true
                                         },
+                                        shape = RoundedCornerShape(14.dp),
                                         icon = {
                                             Icon(
                                                 imageVector = Icons.Outlined.Add,
                                                 contentDescription = strings.addTransaction
                                             )
                                         },
-                                        text = { Text(strings.addTransaction) },
+                                        text = {
+                                            Text(
+                                                text = strings.addTransaction,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        },
                                         containerColor = FreshBluePrimary,
                                         contentColor = Color.White,
                                         modifier = Modifier.testTag("fab_add_transaction")
@@ -438,17 +514,7 @@ fun BachatGatApp(
                                         .widthIn(max = 840.dp)
                                         .statusBarsPadding()
                                 ) {
-                                    BrandTopHeader(
-                                        activeGroup = activeGroup,
-                                        loggedInOfficer = uiState.loggedInOfficer,
-                                        onOfficerActionClick = {
-                                            if (uiState.canEdit) {
-                                                showOfficerAccountDialog = true
-                                            } else {
-                                                openOfficerAuth(OfficerRole.PRESIDENT)
-                                            }
-                                        }
-                                    )
+                                    BrandTopHeader(activeGroup = activeGroup)
 
                                     when {
                                         activeDetailPage == DashboardDetailPage.MASTER_REGISTER -> MasterRegisterScreen(
@@ -467,6 +533,14 @@ fun BachatGatApp(
                                                 pendingMasterExportSnapshot = snap
                                                 exportMasterExcelLauncher.launch("jama_kharch_register_${snap.yearMonthKey}.xls")
                                             },
+                                            onOpenConsolidatedOpening = {
+                                                if (uiState.canEdit) {
+                                                    activeDetailPage = DashboardDetailPage.CONSOLIDATED_OPENING
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
+                                            },
+                                            onOfficerLoginClick = { openOfficerAuth(OfficerRole.PRESIDENT) },
                                             onBack = { activeDetailPage = null }
                                         )
 
@@ -627,14 +701,7 @@ fun BachatGatApp(
                                                 editingMember = null
                                                 showMemberDialog = true
                                             },
-                                            onQuickAddNotice = { showAddNoticeDialog = true },
-                                            onOpenConsolidatedOpening = {
-                                                if (uiState.canEdit) {
-                                                    activeDetailPage = DashboardDetailPage.CONSOLIDATED_OPENING
-                                                } else {
-                                                    openOfficerAuth(OfficerRole.PRESIDENT)
-                                                }
-                                            }
+                                            onQuickAddNotice = { showAddNoticeDialog = true }
                                         )
 
                                         currentTab == MainTab.TRANSACTIONS -> TransactionsScreen(
@@ -666,7 +733,6 @@ fun BachatGatApp(
                                                     openOfficerAuth(OfficerRole.PRESIDENT)
                                                 }
                                             },
-                                            onOfficerLoginClick = { openOfficerAuth(OfficerRole.PRESIDENT) },
                                             onMemberClick = { member ->
                                                 inspectingMemberId = member.memberId
                                             },
@@ -674,6 +740,11 @@ fun BachatGatApp(
                                                 if (uiState.canEditExistingMembers) {
                                                     editingMember = member
                                                     showMemberDialog = true
+                                                }
+                                            },
+                                            onDeleteMemberClick = { member ->
+                                                if (uiState.canEdit) {
+                                                    deletingMember = member
                                                 }
                                             },
                                             onQuickTransactionForMember = { memberId ->
@@ -687,6 +758,33 @@ fun BachatGatApp(
                                             }
                                         )
 
+                                        currentTab == MainTab.REGISTER -> MasterRegisterScreen(
+                                            uiState = uiState,
+                                            buildSnapshot = viewModel::buildMasterRegisterSnapshot,
+                                            onUpdateEstablishmentDate = viewModel::updateEstablishmentDate,
+                                            onPrintClick = { snap ->
+                                                viewModel.printMasterRegister(context, snap)
+                                            },
+                                            onSavePdfClick = { snap ->
+                                                pendingMasterExportSnapshot = snap
+                                                exportMasterPdfLauncher.launch("jama_kharch_register_${snap.yearMonthKey}.pdf")
+                                            },
+                                            onSharePdfClick = ::triggerShareMasterRegisterPdf,
+                                            onSaveExcelClick = { snap ->
+                                                pendingMasterExportSnapshot = snap
+                                                exportMasterExcelLauncher.launch("jama_kharch_register_${snap.yearMonthKey}.xls")
+                                            },
+                                            onOpenConsolidatedOpening = {
+                                                if (uiState.canEdit) {
+                                                    activeDetailPage = DashboardDetailPage.CONSOLIDATED_OPENING
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
+                                            },
+                                            onOfficerLoginClick = { openOfficerAuth(OfficerRole.PRESIDENT) },
+                                            onBack = { currentTab = MainTab.SUMMARY }
+                                        )
+
                                         currentTab == MainTab.TOOLS -> GroupsToolsScreen(
                                             activeGroup = activeGroup,
                                             loggedInOfficer = uiState.loggedInOfficer,
@@ -695,6 +793,7 @@ fun BachatGatApp(
                                             googleUserName = uiState.googleUserName,
                                             googleUserEmail = uiState.googleUserEmail,
                                             isCloudSyncing = uiState.isCloudSyncing,
+                                            hasPendingLocalSync = uiState.hasPendingLocalSync,
                                             cloudSyncVersion = uiState.cloudSyncVersion,
                                             cloudSyncError = uiState.cloudSyncError,
                                             onManualCloudSyncClick = viewModel::triggerManualCloudSync,
@@ -711,13 +810,6 @@ fun BachatGatApp(
                                             onEditGroupSettingsClick = {
                                                 if (uiState.canEdit) {
                                                     showGroupSettingsDialog = true
-                                                } else {
-                                                    openOfficerAuth(OfficerRole.PRESIDENT)
-                                                }
-                                            },
-                                            onOpenConsolidatedOpeningClick = {
-                                                if (uiState.canEdit) {
-                                                    activeDetailPage = DashboardDetailPage.CONSOLIDATED_OPENING
                                                 } else {
                                                     openOfficerAuth(OfficerRole.PRESIDENT)
                                                 }
@@ -928,7 +1020,7 @@ fun BachatGatApp(
                             viewModel.saveMember(editingMember?.memberId, name, phone, email, role)
                             showMemberDialog = false
                         },
-                        onDelete = if (uiState.canEditExistingMembers) {
+                        onDelete = if (uiState.canEdit) {
                             editingMember?.let { target ->
                                 {
                                     showMemberDialog = false
@@ -1129,9 +1221,9 @@ internal fun AppLaunchSplashOverlay(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
-                shape = RoundedCornerShape(30.dp),
+                shape = CircleShape,
                 color = PureWhiteSurface,
-                border = BorderStroke(2.5.dp, SoftGoldBorder),
+                border = BorderStroke(3.dp, WarmGoldAccent.copy(alpha = 0.7f)),
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .size(144.dp)
@@ -1150,7 +1242,7 @@ internal fun AppLaunchSplashOverlay(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(CircleShape)
                     )
                 }
             }

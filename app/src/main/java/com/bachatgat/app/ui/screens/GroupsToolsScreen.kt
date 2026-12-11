@@ -2,6 +2,7 @@ package com.bachatgat.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +59,7 @@ import com.bachatgat.app.R
 import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.local.SavingGroupEntity
 import com.bachatgat.app.data.model.OfficerRole
+import com.bachatgat.app.ui.components.pressScaleFeedback
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
@@ -84,6 +86,7 @@ fun GroupsToolsScreen(
     googleUserName: String,
     googleUserEmail: String,
     isCloudSyncing: Boolean,
+    hasPendingLocalSync: Boolean,
     cloudSyncVersion: Long,
     cloudSyncError: String?,
     onManualCloudSyncClick: () -> Unit,
@@ -92,7 +95,6 @@ fun GroupsToolsScreen(
     onChangePasswordClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onEditGroupSettingsClick: () -> Unit,
-    onOpenConsolidatedOpeningClick: () -> Unit,
     onOpenMasterRegisterClick: () -> Unit,
     onExportPdfClick: () -> Unit,
     onSharePdfClick: () -> Unit,
@@ -112,10 +114,10 @@ fun GroupsToolsScreen(
         // Section 0: Quota-Safe Firebase Cloud Sync & Google Account
         item {
             Card(
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                 border = BorderStroke(1.dp, SoftGoldBorder),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,10 +143,15 @@ fun GroupsToolsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    val statusContainer = if (hasPendingLocalSync) FreshOrangeContainer else FreshGreenContainer
+                    val statusBorder = if (hasPendingLocalSync) FreshOrangeSecondary else FreshGreenAccent
+                    val statusTextColor = if (hasPendingLocalSync) FreshOrangeDeepText else FreshGreenDeepText
+                    val statusText = if (hasPendingLocalSync) strings.cloudPendingPushStatus else strings.cloudQuotaSafeBadge
+
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = FreshGreenContainer,
-                        border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.4f))
+                        color = statusContainer,
+                        border = BorderStroke(1.dp, statusBorder.copy(alpha = 0.4f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -154,14 +161,16 @@ fun GroupsToolsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = strings.cloudQuotaSafeBadge,
+                                text = statusText,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = FreshGreenDeepText
+                                color = statusTextColor,
+                                modifier = Modifier.weight(1f)
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "${strings.cloudVersionPrefix} v$cloudSyncVersion",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = FreshGreenDeepText.copy(alpha = 0.85f)
+                                color = statusTextColor.copy(alpha = 0.85f)
                             )
                         }
                     }
@@ -218,9 +227,12 @@ fun GroupsToolsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val syncInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = onManualCloudSyncClick,
                             enabled = !isCloudSyncing,
+                            interactionSource = syncInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = FreshBluePrimary,
                                 contentColor = Color.White
@@ -228,6 +240,7 @@ fun GroupsToolsScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(syncInteraction, enabled = !isCloudSyncing)
                                 .testTag("tools_cloud_sync_button")
                         ) {
                             if (isCloudSyncing) {
@@ -251,14 +264,18 @@ fun GroupsToolsScreen(
                             )
                         }
 
+                        val signOutInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = onGoogleSignOutClick,
+                            interactionSource = signOutInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.55f)),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = FreshOrangeDeepText
                             ),
                             modifier = Modifier
                                 .height(48.dp)
+                                .pressScaleFeedback(signOutInteraction)
                                 .testTag("tools_google_signout_button")
                         ) {
                             Icon(
@@ -280,10 +297,10 @@ fun GroupsToolsScreen(
         // Section 1: President & Secretary Login and Password Security
         item {
             Card(
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                 border = BorderStroke(1.dp, SoftGoldBorder),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -341,12 +358,16 @@ fun GroupsToolsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val changePwdInteraction = remember { MutableInteractionSource() }
                             OutlinedButton(
                                 onClick = onChangePasswordClick,
+                                interactionSource = changePwdInteraction,
+                                shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
+                                    .pressScaleFeedback(changePwdInteraction)
                                     .testTag("tools_change_password_button")
                             ) {
                                 Icon(
@@ -363,8 +384,11 @@ fun GroupsToolsScreen(
                                 )
                             }
 
+                            val logoutInteraction = remember { MutableInteractionSource() }
                             Button(
                                 onClick = onLogoutClick,
+                                interactionSource = logoutInteraction,
+                                shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = FreshOrangeSecondary,
                                     contentColor = Color.White
@@ -372,6 +396,7 @@ fun GroupsToolsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
+                                    .pressScaleFeedback(logoutInteraction)
                                     .testTag("tools_logout_button")
                             ) {
                                 Icon(
@@ -388,8 +413,11 @@ fun GroupsToolsScreen(
                             }
                         }
                     } else {
+                        val officerLoginInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = { onOpenOfficerAuth(OfficerRole.PRESIDENT) },
+                            interactionSource = officerLoginInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = FreshBluePrimary,
                                 contentColor = Color.White
@@ -397,6 +425,7 @@ fun GroupsToolsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
+                                .pressScaleFeedback(officerLoginInteraction)
                                 .testTag("tools_officer_login_button")
                         ) {
                             Icon(
@@ -415,10 +444,10 @@ fun GroupsToolsScreen(
         // Section 2: Dedicated Single Group Rules & Settings
         item {
             Card(
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                 border = BorderStroke(1.dp, SoftGoldBorder),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(
@@ -521,8 +550,11 @@ fun GroupsToolsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    val editSettingsInteraction = remember { MutableInteractionSource() }
                     FilledTonalButton(
                         onClick = onEditGroupSettingsClick,
+                        interactionSource = editSettingsInteraction,
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = FreshBlueLightContainer,
                             contentColor = FreshBlueDeepText
@@ -530,6 +562,7 @@ fun GroupsToolsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
+                            .pressScaleFeedback(editSettingsInteraction)
                             .testTag("edit_group_settings_button")
                     ) {
                         Icon(
@@ -540,34 +573,6 @@ fun GroupsToolsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(strings.editGroupSettings)
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = onOpenConsolidatedOpeningClick,
-                        border = BorderStroke(1.2.dp, FreshGreenAccent.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = FreshGreenContainer.copy(alpha = 0.45f),
-                            contentColor = FreshGreenDeepText
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("tools_open_consolidated_opening_button")
-                    ) {
-                        Icon(
-                            imageVector = if (canEdit) Icons.Outlined.HistoryEdu else Icons.Outlined.Lock,
-                            contentDescription = strings.consolidatedOpeningButton,
-                            tint = FreshGreenAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = strings.consolidatedOpeningButton,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }
@@ -575,10 +580,10 @@ fun GroupsToolsScreen(
         // Section 3: Export Reports (PDF & Excel)
         item {
             Card(
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                 border = BorderStroke(1.dp, SoftGoldBorder),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
@@ -594,8 +599,11 @@ fun GroupsToolsScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    val masterRegInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = onOpenMasterRegisterClick,
+                        interactionSource = masterRegInteraction,
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = FreshBluePrimary,
                             contentColor = Color.White
@@ -603,6 +611,7 @@ fun GroupsToolsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
+                            .pressScaleFeedback(masterRegInteraction)
                             .testTag("tools_open_master_register_button")
                     ) {
                         Icon(
@@ -624,14 +633,18 @@ fun GroupsToolsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val exportPdfInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = onExportPdfClick,
+                            interactionSource = exportPdfInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = FreshOrangeSecondary
                             ),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(exportPdfInteraction)
                                 .testTag("tools_export_pdf_button")
                         ) {
                             Icon(
@@ -647,14 +660,18 @@ fun GroupsToolsScreen(
                             )
                         }
 
+                        val sharePdfInteraction = remember { MutableInteractionSource() }
                         FilledTonalButton(
                             onClick = onSharePdfClick,
+                            interactionSource = sharePdfInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = FreshSkyContainer,
                                 contentColor = FreshSkyDeepText
                             ),
                             modifier = Modifier
                                 .height(48.dp)
+                                .pressScaleFeedback(sharePdfInteraction)
                                 .testTag("tools_share_pdf_button")
                         ) {
                             Icon(
@@ -667,8 +684,11 @@ fun GroupsToolsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    val exportExcelInteraction = remember { MutableInteractionSource() }
                     OutlinedButton(
                         onClick = onExportExcelClick,
+                        interactionSource = exportExcelInteraction,
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = FreshGreenDeepText
                         ),
@@ -676,6 +696,7 @@ fun GroupsToolsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
+                            .pressScaleFeedback(exportExcelInteraction)
                             .testTag("tools_export_excel_button")
                     ) {
                         Icon(
@@ -694,10 +715,10 @@ fun GroupsToolsScreen(
         // Section 4: Backup & Restore
         item {
             Card(
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
                 border = BorderStroke(1.dp, SoftGoldBorder),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
@@ -717,8 +738,11 @@ fun GroupsToolsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val backupInteraction = remember { MutableInteractionSource() }
                         FilledTonalButton(
                             onClick = onBackupClick,
+                            interactionSource = backupInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = FreshSkyContainer,
                                 contentColor = FreshSkyDeepText
@@ -726,6 +750,7 @@ fun GroupsToolsScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(backupInteraction)
                                 .testTag("tools_backup_button")
                         ) {
                             Icon(
@@ -740,12 +765,16 @@ fun GroupsToolsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        val restoreInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = onRestoreClick,
+                            interactionSource = restoreInteraction,
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
+                                .pressScaleFeedback(restoreInteraction)
                                 .testTag("tools_restore_button")
                         ) {
                             Icon(

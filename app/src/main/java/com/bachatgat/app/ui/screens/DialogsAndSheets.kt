@@ -66,7 +66,10 @@ import com.bachatgat.app.data.model.MemberFinancials
 import com.bachatgat.app.data.model.MemberRole
 import com.bachatgat.app.data.model.TransactionType
 import com.bachatgat.app.ui.components.TransactionRowCard
+import com.bachatgat.app.ui.components.fintechTextFieldColors
 import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.FreshBlueLightContainer
+import com.bachatgat.app.ui.theme.FreshBluePrimary
 import com.bachatgat.app.ui.theme.FreshGreenAccent
 import com.bachatgat.app.ui.theme.FreshGreenContainer
 import com.bachatgat.app.ui.theme.FreshGreenDeepText
@@ -74,6 +77,8 @@ import com.bachatgat.app.ui.theme.FreshOrangeContainer
 import com.bachatgat.app.ui.theme.FreshOrangeDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeSecondary
 import com.bachatgat.app.ui.theme.FreshSkyBlue
+import com.bachatgat.app.ui.theme.PureWhiteSurface
+import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
 
 @Composable
@@ -123,6 +128,8 @@ fun GroupFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = {
             Text(
                 text = strings.editGroupSettings,
@@ -141,6 +148,8 @@ fun GroupFormDialog(
                         showError = false
                     },
                     label = { Text(strings.groupName) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     isError = showError && name.isBlank(),
                     supportingText = if (showError && name.isBlank()) {
                         { Text(strings.requiredFieldError) }
@@ -155,6 +164,8 @@ fun GroupFormDialog(
                     value = monthlySaving,
                     onValueChange = { monthlySaving = it },
                     label = { Text(strings.monthlySavingDefault) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier
@@ -167,6 +178,8 @@ fun GroupFormDialog(
                         value = interestRate,
                         onValueChange = { interestRate = it },
                         label = { Text(strings.interestRateDefault) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier
@@ -177,6 +190,8 @@ fun GroupFormDialog(
                         value = secondaryInterestRate,
                         onValueChange = { secondaryInterestRate = it },
                         label = { Text(strings.secondaryInterestRateDefault) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier
@@ -190,6 +205,8 @@ fun GroupFormDialog(
                         value = dueDay,
                         onValueChange = { dueDay = it },
                         label = { Text(strings.dueDayOfMonthLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier
@@ -200,6 +217,8 @@ fun GroupFormDialog(
                         value = dailyFine,
                         onValueChange = { dailyFine = it },
                         label = { Text(strings.dailyFineLabel) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier
@@ -212,6 +231,8 @@ fun GroupFormDialog(
                     value = bankName,
                     onValueChange = { bankName = it },
                     label = { Text(strings.bankNameOptional) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -238,7 +259,11 @@ fun GroupFormDialog(
                         )
                     }
                 },
-                modifier = Modifier.testTag("group_save_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("group_save_button")
             ) {
                 Text(strings.save)
             }
@@ -246,7 +271,9 @@ fun GroupFormDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.testTag("group_cancel_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("group_cancel_button")
             ) {
                 Text(strings.cancel)
             }
@@ -270,6 +297,8 @@ fun MemberFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = {
             Text(
                 text = if (initialMember == null) strings.addMember else strings.editMember,
@@ -288,6 +317,8 @@ fun MemberFormDialog(
                         showError = false
                     },
                     label = { Text(strings.memberName) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     isError = showError && name.isBlank(),
                     supportingText = if (showError && name.isBlank()) {
                         { Text(strings.requiredFieldError) }
@@ -302,6 +333,8 @@ fun MemberFormDialog(
                     value = phone,
                     onValueChange = { phone = it },
                     label = { Text(strings.phone) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     singleLine = true,
                     modifier = Modifier
@@ -313,6 +346,8 @@ fun MemberFormDialog(
                     value = email,
                     onValueChange = { email = it },
                     label = { Text(strings.memberEmail) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
                     modifier = Modifier
@@ -333,13 +368,21 @@ fun MemberFormDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MemberRole.entries.forEach { item ->
+                        val isRoleSelected = role == item
                         FilterChip(
-                            selected = role == item,
+                            selected = isRoleSelected,
                             onClick = { role = item },
+                            shape = RoundedCornerShape(12.dp),
                             label = { Text(strings.roleLabel(item)) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                selectedContainerColor = FreshBlueLightContainer,
+                                selectedLabelColor = FreshBluePrimary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isRoleSelected,
+                                borderColor = SoftGoldBorder,
+                                selectedBorderColor = FreshBluePrimary
                             )
                         )
                     }
@@ -348,18 +391,20 @@ fun MemberFormDialog(
                 if (onDelete != null) {
                     TextButton(
                         onClick = onDelete,
-                        modifier = Modifier.testTag("member_delete_button")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("member_delete_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = strings.delete,
-                            tint = MaterialTheme.colorScheme.tertiary,
+                            tint = FreshOrangeDeepText,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = strings.delete,
-                            color = MaterialTheme.colorScheme.tertiary
+                            color = FreshOrangeDeepText
                         )
                     }
                 }
@@ -374,13 +419,20 @@ fun MemberFormDialog(
                         onSave(name, phone, email, role)
                     }
                 },
-                modifier = Modifier.testTag("member_save_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("member_save_button")
             ) {
                 Text(strings.save)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text(strings.cancel)
             }
         }
@@ -475,6 +527,8 @@ fun TransactionFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = {
             Text(
                 text = if (initialTransaction == null) strings.addTransaction else strings.editTransaction,
@@ -498,8 +552,9 @@ fun TransactionFormDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TransactionType.entries.forEach { type ->
+                        val isTypeSelected = selectedType == type
                         FilterChip(
-                            selected = selectedType == type,
+                            selected = isTypeSelected,
                             onClick = {
                                 selectedType = type
                                 if (initialTransaction == null) {
@@ -525,10 +580,17 @@ fun TransactionFormDialog(
                                     selectedMemberId = members.firstOrNull()?.id
                                 }
                             },
+                            shape = RoundedCornerShape(12.dp),
                             label = { Text(strings.transactionTypeLabel(type)) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                selectedContainerColor = FreshBluePrimary,
+                                selectedLabelColor = PureWhiteSurface
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isTypeSelected,
+                                borderColor = SoftGoldBorder,
+                                selectedBorderColor = FreshBluePrimary
                             ),
                             modifier = Modifier.testTag("tx_type_${type.name.lowercase()}")
                         )
@@ -537,7 +599,7 @@ fun TransactionFormDialog(
 
                 if (requiresBalanceCheck) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (effectiveAvailable > 0.0) FreshGreenContainer else FreshOrangeContainer,
                         border = BorderStroke(
                             1.dp,
@@ -561,6 +623,8 @@ fun TransactionFormDialog(
                         amountError = false
                     },
                     label = { Text(strings.amount) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = amountError || isInsufficient,
                     supportingText = when {
@@ -580,11 +644,12 @@ fun TransactionFormDialog(
                             onDismiss()
                             onOpenBorrowFunds(shortfall)
                         },
+                        shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.6f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = FreshOrangeDeepText),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .height(48.dp)
                             .testTag("tx_open_borrow_button")
                     ) {
                         Icon(
@@ -604,6 +669,8 @@ fun TransactionFormDialog(
                             value = selectedMemberName ?: strings.noMemberSelected,
                             onValueChange = {},
                             readOnly = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fintechTextFieldColors(),
                             label = { Text(strings.selectMember) },
                             trailingIcon = {
                                 Icon(
@@ -649,6 +716,7 @@ fun TransactionFormDialog(
                 // Date Selector
                 OutlinedButton(
                     onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -676,6 +744,8 @@ fun TransactionFormDialog(
                     onValueChange = { note = it },
                     label = { Text(strings.note) },
                     placeholder = { Text(strings.noteHint) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
                     maxLines = 2,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -694,13 +764,20 @@ fun TransactionFormDialog(
                         onSave(selectedMemberId, selectedType, parsed, dateMillis, note)
                     }
                 },
-                modifier = Modifier.testTag("tx_save_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("tx_save_button")
             ) {
                 Text(strings.save)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text(strings.cancel)
             }
         }
@@ -765,7 +842,11 @@ fun MemberPassbookSheet(
                 if (canEdit) {
                     Button(
                         onClick = onAddTransactionClick,
-                        modifier = Modifier.testTag("passbook_add_tx_button")
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = FreshBluePrimary),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("passbook_add_tx_button")
                     ) {
                         Text(strings.recordForMember)
                     }
@@ -844,8 +925,9 @@ private fun PassbookStatBox(
 ) {
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        shape = RoundedCornerShape(14.dp),
+        color = PureWhiteSurface,
+        border = BorderStroke(1.dp, SoftGoldBorder)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -874,18 +956,27 @@ fun ConfirmDeleteDialog(
     val strings = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
         title = { Text(strings.confirmDeleteTitle) },
         text = { Text(message) },
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                modifier = Modifier.testTag("confirm_delete_button")
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshOrangeSecondary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_delete_button")
             ) {
                 Text(strings.delete)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text(strings.cancel)
             }
         }

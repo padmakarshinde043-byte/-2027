@@ -3,6 +3,7 @@ package com.bachatgat.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,13 +22,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,7 +38,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +53,10 @@ import androidx.compose.ui.unit.dp
 import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.model.MemberFinancials
 import com.bachatgat.app.ui.components.EmptyStateCard
+import com.bachatgat.app.ui.components.pressScaleFeedback
 import com.bachatgat.app.ui.i18n.LocalAppStrings
+import com.bachatgat.app.ui.theme.FreshBlueDeepText
+import com.bachatgat.app.ui.theme.FreshBlueLightContainer
 import com.bachatgat.app.ui.theme.FreshBluePrimary
 import com.bachatgat.app.ui.theme.FreshGreenAccent
 import com.bachatgat.app.ui.theme.FreshOrangeContainer
@@ -58,6 +64,7 @@ import com.bachatgat.app.ui.theme.FreshOrangeDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeSecondary
 import com.bachatgat.app.ui.theme.FreshSkyBlue
 import com.bachatgat.app.ui.theme.FreshSkyContainer
+import com.bachatgat.app.ui.theme.PureWhiteSurface
 import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.viewmodel.BachatGatUiState
 
@@ -65,9 +72,9 @@ import com.bachatgat.app.ui.viewmodel.BachatGatUiState
 fun MembersScreen(
     uiState: BachatGatUiState,
     onAddMemberClick: () -> Unit,
-    onOfficerLoginClick: () -> Unit,
     onMemberClick: (MemberFinancials) -> Unit,
     onEditMemberClick: (MemberFinancials) -> Unit,
+    onDeleteMemberClick: (MemberFinancials) -> Unit,
     onQuickTransactionForMember: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -100,10 +107,18 @@ fun MembersScreen(
                 }
 
                 if (canEdit) {
+                    val addMemberInteraction = remember { MutableInteractionSource() }
                     FilledTonalButton(
                         onClick = onAddMemberClick,
+                        interactionSource = addMemberInteraction,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = FreshBlueLightContainer,
+                            contentColor = FreshBlueDeepText
+                        ),
                         modifier = Modifier
                             .height(48.dp)
+                            .pressScaleFeedback(addMemberInteraction)
                             .testTag("add_member_button")
                     ) {
                         Icon(
@@ -113,58 +128,6 @@ fun MembersScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(strings.addMember)
-                    }
-                }
-            }
-        }
-
-        if (!canEdit) {
-            item {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = FreshOrangeContainer),
-                    border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.4f))
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.Lock,
-                                contentDescription = strings.officerPermissionBannerTitle,
-                                tint = FreshOrangeSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.officerPermissionBannerTitle,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = FreshOrangeDeepText
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = strings.officerPermissionBannerBody,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = FreshOrangeDeepText.copy(alpha = 0.9f)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = onOfficerLoginClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FreshBluePrimary,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("members_officer_login_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Lock,
-                                contentDescription = strings.officerLoginButton,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.officerLoginButton)
-                        }
                     }
                 }
             }
@@ -184,8 +147,10 @@ fun MembersScreen(
                     member = member,
                     canAddTx = canEdit,
                     canEditMemberInfo = canEditExisting,
+                    canDeleteMember = canEdit,
                     onClick = { onMemberClick(member) },
                     onEditClick = { onEditMemberClick(member) },
+                    onDeleteClick = { onDeleteMemberClick(member) },
                     onQuickAddTransaction = { onQuickTransactionForMember(member.memberId) }
                 )
             }
@@ -198,8 +163,10 @@ private fun MemberCard(
     member: MemberFinancials,
     canAddTx: Boolean,
     canEditMemberInfo: Boolean,
+    canDeleteMember: Boolean,
     onClick: () -> Unit,
     onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit,
     onQuickAddTransaction: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -210,16 +177,22 @@ private fun MemberCard(
         .joinToString("") { it.first().uppercase() }
         .ifBlank { "?" }
 
+    val cardInteraction = remember { MutableInteractionSource() }
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick)
+            .pressScaleFeedback(cardInteraction)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = ripple(),
+                onClick = onClick
+            )
             .testTag("member_card_${member.memberId}"),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
         border = BorderStroke(1.dp, SoftGoldBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(11.dp)) {
             Row(
@@ -319,12 +292,29 @@ private fun MemberCard(
                 if (canEditMemberInfo) {
                     IconButton(
                         onClick = onEditClick,
-                        modifier = Modifier.testTag("member_edit_${member.memberId}")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("member_edit_${member.memberId}")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = strings.editMember,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (canDeleteMember) {
+                    IconButton(
+                        onClick = onDeleteClick,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("member_delete_${member.memberId}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = strings.delete,
+                            tint = FreshOrangeSecondary
                         )
                     }
                 }

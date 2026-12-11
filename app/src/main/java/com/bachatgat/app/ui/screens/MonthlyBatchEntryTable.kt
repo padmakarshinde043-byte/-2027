@@ -4,11 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.model.BatchMemberEntryInput
 import com.bachatgat.app.data.model.MonthlyBatchMemberRow
+import com.bachatgat.app.ui.components.pressScaleFeedback
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
@@ -208,11 +212,29 @@ fun MonthlyBatchEntryTable(
                     )
                 }
             } else {
-                var sumSaving = 0.0
-                var sumPrincipal = 0.0
-                var sumInterest = 0.0
-                var sumFine = 0.0
-                var sumGrand = 0.0
+                val rowValues = rows.map { row ->
+                    val draft = drafts[row.memberId] ?: EditableRowDraft(
+                        savingText = formatCellNumber(row.savingAmount),
+                        principalText = formatCellNumber(row.principalPaid),
+                        interestText = formatCellNumber(row.interestPaid),
+                        fineText = formatCellNumber(row.finePaid)
+                    )
+                    val savVal = draft.savingText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val prinVal = draft.principalText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val intVal = draft.interestText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val fineVal = draft.fineText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val rowTotal = savVal + prinVal + intVal + fineVal
+                    Triple(row, draft, rowTotal)
+                }
+
+                val sumSaving = rowValues.sumOf { (_, d, _) -> d.savingText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0 }
+                val sumPrincipal = rowValues.sumOf { (_, d, _) -> d.principalText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0 }
+                val sumInterest = rowValues.sumOf { (_, d, _) -> d.interestText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0 }
+                val sumFine = rowValues.sumOf { (_, d, _) -> d.fineText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0 }
+                val sumGrand = rowValues.sumOf { it.third }
+
+                val rowHeight = 56.dp
+                val footerHeight = 40.dp
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -222,221 +244,242 @@ fun MonthlyBatchEntryTable(
                         .fillMaxWidth()
                         .testTag("batch_entry_table")
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
-                            .horizontalScroll(horizontalScroll)
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
                     ) {
-                        // Two-tier grouped header (कर्ज हप्ता -> मुद्दल | व्याज)
-                        Row(
-                            modifier = Modifier
-                                .background(FreshBluePrimary),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HeaderCellBox(strings.colSrNo, COL_SR_WIDTH, height = 50.dp)
-                            VerticalHeaderDivider()
-                            HeaderCellBox(strings.colMemberName, COL_NAME_WIDTH, height = 50.dp, align = TextAlign.Start)
-                            VerticalHeaderDivider()
-                            HeaderCellBox(strings.colSavingAmount, COL_SAVING_WIDTH, height = 50.dp)
-                            VerticalHeaderDivider()
-                            // Grouped Loan Installment column with 2 sub-columns: मुद्दल & व्याज
-                            Column(
-                                modifier = Modifier.width(COL_PRINCIPAL_WIDTH + COL_INTEREST_WIDTH + 1.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(24.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = strings.colLoanInstallmentGroup,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = Color.White,
-                                        maxLines = 1
-                                    )
-                                }
-                                HorizontalDivider(color = Color.White.copy(alpha = 0.35f), thickness = 1.dp)
-                                Row(
-                                    modifier = Modifier.height(25.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    HeaderCellBox(strings.colPrincipal, COL_PRINCIPAL_WIDTH, height = 25.dp)
-                                    VerticalHeaderDivider(height = 25.dp)
-                                    HeaderCellBox(strings.colInterest, COL_INTEREST_WIDTH, height = 25.dp)
-                                }
-                            }
-                            VerticalHeaderDivider()
-                            HeaderCellBox(strings.colFine, COL_FINE_WIDTH, height = 50.dp)
-                            VerticalHeaderDivider()
-                            HeaderCellBox(strings.colGrandTotal, COL_TOTAL_WIDTH, height = 50.dp)
-                        }
-
-                        // Member rows (top to bottom)
-                        rows.forEachIndexed { idx, row ->
-                            val draft = drafts[row.memberId] ?: EditableRowDraft(
-                                savingText = formatCellNumber(row.savingAmount),
-                                principalText = formatCellNumber(row.principalPaid),
-                                interestText = formatCellNumber(row.interestPaid),
-                                fineText = formatCellNumber(row.finePaid)
-                            )
-                            val savVal = draft.savingText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                            val prinVal = draft.principalText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                            val intVal = draft.interestText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                            val fineVal = draft.fineText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                            val rowTotal = savVal + prinVal + intVal + fineVal
-
-                            sumSaving += savVal
-                            sumPrincipal += prinVal
-                            sumInterest += intVal
-                            sumFine += fineVal
-                            sumGrand += rowTotal
-
-                            val rowBg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.45f)
-
+                        // Sticky Left Pane: Sr.No + Member Name
+                        Column(modifier = Modifier.width(COL_SR_WIDTH + COL_NAME_WIDTH)) {
                             Row(
                                 modifier = Modifier
-                                    .background(rowBg)
-                                    .padding(vertical = 5.dp),
+                                    .background(FreshBluePrimary)
+                                    .height(50.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier.width(COL_SR_WIDTH),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "${idx + 1}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = FreshBlueDeepText
-                                    )
-                                }
+                                HeaderCellBox(strings.colSrNo, COL_SR_WIDTH, height = 50.dp)
+                                VerticalHeaderDivider()
+                                HeaderCellBox(strings.colMemberName, COL_NAME_WIDTH, height = 50.dp, align = TextAlign.Start)
+                            }
 
-                                Column(
+                            rowValues.forEachIndexed { idx, (row, _, _) ->
+                                val rowBg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.6f)
+                                Row(
                                     modifier = Modifier
-                                        .width(COL_NAME_WIDTH)
-                                        .padding(horizontal = 4.dp)
+                                        .height(rowHeight)
+                                        .background(rowBg),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = row.memberName,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (row.activeLoanRemaining > 0.01) {
-                                        Text(
-                                            text = "कर्ज: ${ReportGenerator.formatRupees(row.activeLoanRemaining)} (${BachatGatViewModel.formatRate(row.activeLoanRatePercent)})",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            color = FreshOrangeDeepText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                BatchNumberCell(
-                                    value = draft.savingText,
-                                    enabled = isMonthEditable,
-                                    width = COL_SAVING_WIDTH,
-                                    accentBorder = FreshGreenAccent.copy(alpha = 0.45f),
-                                    testTag = "batch_saving_${row.memberId}",
-                                    onValueChange = { next ->
-                                        drafts[row.memberId] = draft.copy(savingText = sanitizeDecimal(next))
-                                    }
-                                )
-
-                                BatchNumberCell(
-                                    value = draft.principalText,
-                                    enabled = isMonthEditable,
-                                    width = COL_PRINCIPAL_WIDTH,
-                                    accentBorder = FreshBluePrimary.copy(alpha = 0.35f),
-                                    testTag = "batch_principal_${row.memberId}",
-                                    onValueChange = { next ->
-                                        drafts[row.memberId] = draft.copy(principalText = sanitizeDecimal(next))
-                                    }
-                                )
-
-                                Spacer(modifier = Modifier.width(1.dp))
-
-                                BatchNumberCell(
-                                    value = draft.interestText,
-                                    enabled = isMonthEditable,
-                                    width = COL_INTEREST_WIDTH,
-                                    accentBorder = FreshSkyBlue.copy(alpha = 0.45f),
-                                    testTag = "batch_interest_${row.memberId}",
-                                    onValueChange = { next ->
-                                        drafts[row.memberId] = draft.copy(interestText = sanitizeDecimal(next))
-                                    }
-                                )
-
-                                BatchNumberCell(
-                                    value = draft.fineText,
-                                    enabled = isMonthEditable,
-                                    width = COL_FINE_WIDTH,
-                                    accentBorder = FreshOrangeSecondary.copy(alpha = 0.45f),
-                                    testTag = "batch_fine_${row.memberId}",
-                                    onValueChange = { next ->
-                                        drafts[row.memberId] = draft.copy(fineText = sanitizeDecimal(next))
-                                    }
-                                )
-
-                                Box(
-                                    modifier = Modifier
-                                        .width(COL_TOTAL_WIDTH)
-                                        .padding(horizontal = 4.dp),
-                                    contentAlignment = Alignment.CenterEnd
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(7.dp),
-                                        color = FreshGreenContainer.copy(alpha = 0.85f)
+                                    Box(
+                                        modifier = Modifier.width(COL_SR_WIDTH),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = ReportGenerator.formatRupees(rowTotal),
+                                            text = "${idx + 1}",
                                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = FreshGreenDeepText,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                                            color = FreshBlueDeepText
                                         )
                                     }
-                                }
-                            }
-                            HorizontalDivider(color = SoftGoldBorder.copy(alpha = 0.6f), thickness = 0.8.dp)
-                        }
 
-                        // Grand Total Footer Row
-                        Row(
-                            modifier = Modifier
-                                .background(FreshBlueLightContainer)
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .width(COL_NAME_WIDTH)
+                                            .padding(horizontal = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = row.memberName,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (row.activeLoanRemaining > 0.01) {
+                                            Text(
+                                                text = "कर्ज: ${ReportGenerator.formatRupees(row.activeLoanRemaining)} (${BachatGatViewModel.formatRate(row.activeLoanRatePercent)})",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = FreshOrangeDeepText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = SoftGoldBorder.copy(alpha = 0.7f), thickness = 0.8.dp)
+                            }
+
                             Box(
                                 modifier = Modifier
-                                    .width(COL_SR_WIDTH + COL_NAME_WIDTH)
+                                    .fillMaxWidth()
+                                    .height(footerHeight)
+                                    .background(FreshBlueLightContainer)
                                     .padding(horizontal = 8.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Text(
                                     text = "${strings.colGrandTotal} (${rows.size})",
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = FreshBlueDeepText
+                                    color = FreshBlueDeepText,
+                                    maxLines = 1
                                 )
                             }
-                            FooterAmountCell(sumSaving, COL_SAVING_WIDTH)
-                            FooterAmountCell(sumPrincipal, COL_PRINCIPAL_WIDTH)
-                            Spacer(modifier = Modifier.width(1.dp))
-                            FooterAmountCell(sumInterest, COL_INTEREST_WIDTH)
-                            FooterAmountCell(sumFine, COL_FINE_WIDTH)
-                            FooterAmountCell(sumGrand, COL_TOTAL_WIDTH, highlight = FreshGreenDeepText)
+                        }
+
+                        // Crisp Sticky Divider
+                        Box(
+                            modifier = Modifier
+                                .width(1.5.dp)
+                                .fillMaxHeight()
+                                .background(FreshBluePrimary.copy(alpha = 0.35f))
+                        )
+
+                        // Horizontally Scrollable Numeric Entry Columns
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(horizontalScroll)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .background(FreshBluePrimary)
+                                    .height(50.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                HeaderCellBox(strings.colSavingAmount, COL_SAVING_WIDTH, height = 50.dp)
+                                VerticalHeaderDivider()
+                                Column(
+                                    modifier = Modifier.width(COL_PRINCIPAL_WIDTH + COL_INTEREST_WIDTH + 1.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(24.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = strings.colLoanInstallmentGroup,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    HorizontalDivider(color = Color.White.copy(alpha = 0.35f), thickness = 1.dp)
+                                    Row(
+                                        modifier = Modifier.height(25.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        HeaderCellBox(strings.colPrincipal, COL_PRINCIPAL_WIDTH, height = 25.dp)
+                                        VerticalHeaderDivider(height = 25.dp)
+                                        HeaderCellBox(strings.colInterest, COL_INTEREST_WIDTH, height = 25.dp)
+                                    }
+                                }
+                                VerticalHeaderDivider()
+                                HeaderCellBox(strings.colFine, COL_FINE_WIDTH, height = 50.dp)
+                                VerticalHeaderDivider()
+                                HeaderCellBox(strings.colGrandTotal, COL_TOTAL_WIDTH, height = 50.dp)
+                            }
+
+                            rowValues.forEachIndexed { idx, (row, draft, rowTotal) ->
+                                val rowBg = if (idx % 2 == 0) PureWhiteSurface else SoftGoldChampagne.copy(alpha = 0.6f)
+                                Row(
+                                    modifier = Modifier
+                                        .height(rowHeight)
+                                        .background(rowBg),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BatchNumberCell(
+                                        value = draft.savingText,
+                                        enabled = isMonthEditable,
+                                        width = COL_SAVING_WIDTH,
+                                        accentBorder = FreshGreenAccent.copy(alpha = 0.45f),
+                                        testTag = "batch_saving_${row.memberId}",
+                                        onValueChange = { next ->
+                                            drafts[row.memberId] = draft.copy(savingText = sanitizeDecimal(next))
+                                        }
+                                    )
+
+                                    BatchNumberCell(
+                                        value = draft.principalText,
+                                        enabled = isMonthEditable,
+                                        width = COL_PRINCIPAL_WIDTH,
+                                        accentBorder = FreshBluePrimary.copy(alpha = 0.35f),
+                                        testTag = "batch_principal_${row.memberId}",
+                                        onValueChange = { next ->
+                                            drafts[row.memberId] = draft.copy(principalText = sanitizeDecimal(next))
+                                        }
+                                    )
+
+                                    Spacer(modifier = Modifier.width(1.dp))
+
+                                    BatchNumberCell(
+                                        value = draft.interestText,
+                                        enabled = isMonthEditable,
+                                        width = COL_INTEREST_WIDTH,
+                                        accentBorder = FreshSkyBlue.copy(alpha = 0.45f),
+                                        testTag = "batch_interest_${row.memberId}",
+                                        onValueChange = { next ->
+                                            drafts[row.memberId] = draft.copy(interestText = sanitizeDecimal(next))
+                                        }
+                                    )
+
+                                    BatchNumberCell(
+                                        value = draft.fineText,
+                                        enabled = isMonthEditable,
+                                        width = COL_FINE_WIDTH,
+                                        accentBorder = FreshOrangeSecondary.copy(alpha = 0.45f),
+                                        testTag = "batch_fine_${row.memberId}",
+                                        onValueChange = { next ->
+                                            drafts[row.memberId] = draft.copy(fineText = sanitizeDecimal(next))
+                                        }
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .width(COL_TOTAL_WIDTH)
+                                            .padding(horizontal = 4.dp),
+                                        contentAlignment = Alignment.CenterEnd
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = FreshGreenContainer.copy(alpha = 0.85f)
+                                        ) {
+                                            Text(
+                                                text = ReportGenerator.formatRupees(rowTotal),
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = FreshGreenDeepText,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = SoftGoldBorder.copy(alpha = 0.7f), thickness = 0.8.dp)
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .height(footerHeight)
+                                    .background(FreshBlueLightContainer),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FooterAmountCell(sumSaving, COL_SAVING_WIDTH)
+                                FooterAmountCell(sumPrincipal, COL_PRINCIPAL_WIDTH)
+                                Spacer(modifier = Modifier.width(1.dp))
+                                FooterAmountCell(sumInterest, COL_INTEREST_WIDTH)
+                                FooterAmountCell(sumFine, COL_FINE_WIDTH)
+                                FooterAmountCell(sumGrand, COL_TOTAL_WIDTH, highlight = FreshGreenDeepText)
+                            }
                         }
                     }
                 }
 
                 // Single Save All Button
+                val saveBatchInteraction = remember { MutableInteractionSource() }
                 Button(
                     enabled = isMonthEditable,
+                    interactionSource = saveBatchInteraction,
                     onClick = {
                         val payload = rows.map { row ->
                             val draft = drafts[row.memberId]
@@ -459,6 +502,7 @@ fun MonthlyBatchEntryTable(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .pressScaleFeedback(saveBatchInteraction, enabled = isMonthEditable)
                         .testTag("batch_save_all_button")
                 ) {
                     Icon(
