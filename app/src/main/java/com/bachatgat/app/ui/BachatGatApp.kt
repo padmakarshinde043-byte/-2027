@@ -790,8 +790,6 @@ fun BachatGatApp(
                                             loggedInOfficer = uiState.loggedInOfficer,
                                             hasPresidentPassword = uiState.hasPresidentPassword,
                                             hasSecretaryPassword = uiState.hasSecretaryPassword,
-                                            googleUserName = uiState.googleUserName,
-                                            googleUserEmail = uiState.googleUserEmail,
                                             isCloudSyncing = uiState.isCloudSyncing,
                                             hasPendingLocalSync = uiState.hasPendingLocalSync,
                                             cloudSyncVersion = uiState.cloudSyncVersion,
@@ -813,16 +811,6 @@ fun BachatGatApp(
                                                 } else {
                                                     openOfficerAuth(OfficerRole.PRESIDENT)
                                                 }
-                                            },
-                                            onOpenMasterRegisterClick = {
-                                                activeDetailPage = DashboardDetailPage.MASTER_REGISTER
-                                            },
-                                            onExportPdfClick = {
-                                                exportPdfLauncher.launch("${suggestedFileBase()}_report.pdf")
-                                            },
-                                            onSharePdfClick = ::triggerSharePdf,
-                                            onExportExcelClick = {
-                                                exportExcelLauncher.launch("${suggestedFileBase()}_report.xls")
                                             },
                                             onBackupClick = {
                                                 val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
@@ -1041,7 +1029,7 @@ fun BachatGatApp(
                         preselectedMemberId = preselectedMemberId,
                         availableBalance = uiState.monthlyDashboard.availableBalance,
                         isDateEditable = { millis ->
-                            uiState.isYearMonthEditable(BachatGatViewModel.yearMonthFromMillis(millis))
+                            editingTransaction != null || uiState.isYearMonthEditable(BachatGatViewModel.yearMonthFromMillis(millis))
                         },
                         onOpenBorrowFunds = { shortfall ->
                             borrowPrefillAmount = shortfall

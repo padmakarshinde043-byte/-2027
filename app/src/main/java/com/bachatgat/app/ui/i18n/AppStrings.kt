@@ -396,7 +396,7 @@ open class AppStrings {
     open val cloudSyncedStatus: String = "Firebase अद्ययावत आहे"
     open val cloudLocalOnlyStatus: String = "स्थानिक सुरक्षितता सक्रिय"
     open val cloudVersionPrefix: String = "सिंक आवृत्ती:"
-    open val cloudSyncCooldownMsg: String = "कृपया 30 सेकंदांनंतर पुन्हा सिंक तपासा."
+    open val cloudSyncCooldownMsg: String = "कृपया 5 सेकंदांनंतर पुन्हा सिंक तपासा."
     open val cloudSyncSuccessMsg: String = "Firebase सह ताजी माहिती यशस्वीरित्या सिंक झाली."
     open val cloudUpToDateMsg: String = "सर्व माहिती आधीच Firebase शी अद्ययावत आहे."
     open val googleSignOutButton: String = "सत्र बाहेर पडा"

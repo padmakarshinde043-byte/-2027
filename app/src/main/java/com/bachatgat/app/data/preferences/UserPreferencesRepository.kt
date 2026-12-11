@@ -50,11 +50,19 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val cloudSyncVersion: Flow<Long> = context.userPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.CLOUD_SYNC_VERSION] ?: 0L
+        if (prefs[Keys.CLOUD_SYNC_GROUP_ID] == SHARED_GROUP_ID) {
+            prefs[Keys.CLOUD_SYNC_VERSION] ?: 0L
+        } else {
+            0L
+        }
     }
 
     val cloudLastSyncedMillis: Flow<Long> = context.userPreferencesDataStore.data.map { prefs ->
-        prefs[Keys.CLOUD_LAST_SYNCED_MILLIS] ?: 0L
+        if (prefs[Keys.CLOUD_SYNC_GROUP_ID] == SHARED_GROUP_ID) {
+            prefs[Keys.CLOUD_LAST_SYNCED_MILLIS] ?: 0L
+        } else {
+            0L
+        }
     }
 
     val hasPendingLocalSync: Flow<Boolean> = context.userPreferencesDataStore.data.map { prefs ->
@@ -151,6 +159,8 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     companion object {
+        private const val SHARED_GROUP_ID = "maratha_seva_sangh_majalgaon"
+
         // Salted PBKDF2WithHmacSHA256 hash (120,000 iterations) — no plaintext stored
         private const val DEFAULT_ELEVATED_PWD_HASH =
             "aIOikM5u+SMcgn+Adxk+3A==:9+XjmeCm4bZ/9YQ9HXk6TnduI6JzvTha0pt5/mxrq7Y="

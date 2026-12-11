@@ -73,7 +73,7 @@ service cloud.firestore {
     }
 
     function isUnchanged(field) {
-      return incoming()[field] == existing()[field];
+      return !(field in existing()) || incoming()[field] == existing()[field];
     }
 
     // --- Entity Schema Validators ---

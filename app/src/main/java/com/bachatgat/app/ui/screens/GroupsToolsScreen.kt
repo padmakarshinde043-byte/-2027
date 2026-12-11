@@ -26,10 +26,7 @@ import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,8 +80,6 @@ fun GroupsToolsScreen(
     loggedInOfficer: OfficerRole?,
     hasPresidentPassword: Boolean,
     hasSecretaryPassword: Boolean,
-    googleUserName: String,
-    googleUserEmail: String,
     isCloudSyncing: Boolean,
     hasPendingLocalSync: Boolean,
     cloudSyncVersion: Long,
@@ -95,10 +90,6 @@ fun GroupsToolsScreen(
     onChangePasswordClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onEditGroupSettingsClick: () -> Unit,
-    onOpenMasterRegisterClick: () -> Unit,
-    onExportPdfClick: () -> Unit,
-    onSharePdfClick: () -> Unit,
-    onExportExcelClick: () -> Unit,
     onBackupClick: () -> Unit,
     onRestoreClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -172,36 +163,6 @@ fun GroupsToolsScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = statusTextColor.copy(alpha = 0.85f)
                             )
-                        }
-                    }
-
-                    if (googleUserEmail.isNotBlank() || googleUserName.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = FreshSkyContainer.copy(alpha = 0.65f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                                if (googleUserName.isNotBlank()) {
-                                    Text(
-                                        text = googleUserName,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = FreshBlueDeepText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (googleUserEmail.isNotBlank()) {
-                                    Text(
-                                        text = googleUserEmail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = FreshSkyDeepText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
                         }
                     }
 
@@ -577,142 +538,7 @@ fun GroupsToolsScreen(
             }
         }
 
-        // Section 3: Export Reports (PDF & Excel)
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
-                border = BorderStroke(1.dp, SoftGoldBorder),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = strings.reportsSection,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = strings.reportsSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val masterRegInteraction = remember { MutableInteractionSource() }
-                    Button(
-                        onClick = onOpenMasterRegisterClick,
-                        interactionSource = masterRegInteraction,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = FreshBluePrimary,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .pressScaleFeedback(masterRegInteraction)
-                            .testTag("tools_open_master_register_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.TableChart,
-                            contentDescription = strings.masterRegisterOpenAction,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = strings.masterRegisterOpenAction,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val exportPdfInteraction = remember { MutableInteractionSource() }
-                        Button(
-                            onClick = onExportPdfClick,
-                            interactionSource = exportPdfInteraction,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FreshOrangeSecondary
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .pressScaleFeedback(exportPdfInteraction)
-                                .testTag("tools_export_pdf_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PictureAsPdf,
-                                contentDescription = strings.exportPdf,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = strings.exportPdf,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        val sharePdfInteraction = remember { MutableInteractionSource() }
-                        FilledTonalButton(
-                            onClick = onSharePdfClick,
-                            interactionSource = sharePdfInteraction,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = FreshSkyContainer,
-                                contentColor = FreshSkyDeepText
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .pressScaleFeedback(sharePdfInteraction)
-                                .testTag("tools_share_pdf_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Share,
-                                contentDescription = strings.sharePdf,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val exportExcelInteraction = remember { MutableInteractionSource() }
-                    OutlinedButton(
-                        onClick = onExportExcelClick,
-                        interactionSource = exportExcelInteraction,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = FreshGreenDeepText
-                        ),
-                        border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.5f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .pressScaleFeedback(exportExcelInteraction)
-                            .testTag("tools_export_excel_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.TableChart,
-                            contentDescription = strings.exportExcel,
-                            tint = FreshGreenAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.exportExcel)
-                    }
-                }
-            }
-        }
-
-        // Section 4: Backup & Restore
+        // Section 3: Backup & Restore
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
