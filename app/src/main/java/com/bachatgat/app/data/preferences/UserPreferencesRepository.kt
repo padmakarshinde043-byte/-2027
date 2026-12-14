@@ -152,6 +152,11 @@ class UserPreferencesRepository(private val context: Context) {
         return prefs[Keys.ELEVATED_PWD_HASH]?.takeIf { it.isNotBlank() } ?: DEFAULT_ELEVATED_PWD_HASH
     }
 
+    suspend fun getCustomElevatedPasswordHashOrNull(): String? {
+        val prefs = context.userPreferencesDataStore.data.first()
+        return prefs[Keys.ELEVATED_PWD_HASH]?.takeIf { it.isNotBlank() }
+    }
+
     suspend fun setElevatedPasswordHash(hash: String) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[Keys.ELEVATED_PWD_HASH] = hash

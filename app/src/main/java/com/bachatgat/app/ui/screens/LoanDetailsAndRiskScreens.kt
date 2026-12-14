@@ -328,12 +328,38 @@ fun MemberLoanDetailScreen(
                         TableDataRow(index = idx) {
                             TableDataCell(ReportGenerator.formatRupees(loan.remainingPrincipal), 1.15f, bold = true)
                             TableDataCell(BachatGatViewModel.formatRate(loan.interestRatePercent), 0.75f, bold = true)
-                            TableDataCell(
-                                ReportGenerator.formatRupees(loan.expectedMonthlyInterest),
-                                0.9f,
-                                color = FreshOrangeDeepText,
-                                bold = true
-                            )
+                            if (loan.isHalfMonthInterestApplied) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.9f)
+                                        .padding(horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = ReportGenerator.formatRupees(loan.expectedMonthlyInterest),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = FreshOrangeDeepText,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = strings.halfMonthInterestShortBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = FreshBluePrimary,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                TableDataCell(
+                                    ReportGenerator.formatRupees(loan.expectedMonthlyInterest),
+                                    0.9f,
+                                    color = FreshOrangeDeepText,
+                                    bold = true
+                                )
+                            }
                             TableDataCell(loan.dueDateLabel, 1.15f, bold = true)
                         }
                     }

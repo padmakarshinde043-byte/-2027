@@ -294,14 +294,17 @@ fun MonthlyBatchEntryTable(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         if (row.activeLoanRemaining > 0.01) {
+                                            val halfTag = if (row.isHalfMonthInterestApplied) {
+                                                " • ${strings.halfMonthInterestShortBadge}"
+                                            } else ""
                                             Text(
-                                                text = "कर्ज: ${ReportGenerator.formatRupees(row.activeLoanRemaining)} (${BachatGatViewModel.formatRate(row.activeLoanRatePercent)})",
+                                                text = "कर्ज: ${ReportGenerator.formatRupees(row.activeLoanRemaining)} (${BachatGatViewModel.formatRate(row.activeLoanRatePercent)})$halfTag",
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold
                                                 ),
                                                 color = FreshOrangeDeepText,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }

@@ -377,6 +377,13 @@ open class AppStrings {
     open val interestAmountLabel: String = "व्याज रक्कम (₹)"
     open val fineAmountLabel: String = "दंड रक्कम (₹)"
     open val selectInterestRateLabel: String = "व्याजदर निवडा (%)"
+    open val fullMonthInterestRuleBadge: String = "नियम: 1 ते 15 तारीख वाटप — संपूर्ण महिन्याचे व्याज लागू"
+    open val halfMonthInterestRuleBadge: String = "नियम: 16 ते महिनाअखेर वाटप — पहिल्या महिन्यात 15 दिवसांचे (अर्धे) व्याज"
+    open val halfMonthInterestShortBadge: String = "15 दिवस (50%)"
+    open val halfMonthEmiNotice: String = "16 ते महिनाअखेर दरम्यान कर्ज वाटप झाल्यामुळे पहिल्या महिन्यासाठी 15 दिवसांचे अर्धे व्याज घेतले आहे."
+    open val firstMonthInterestLabel: String = "पहिले महिना व्याज:"
+    open val nextMonthRegularInterestLabel: String = "पुढील महिन्यापासून:"
+    open val monthlyRegularInterestLabel: String = "मासिक व्याज:"
 
     // सामायिक Firebase सिंक व प्रवेश
     open val cloudSignInTitle: String = "अधिकृत प्रवेश व Firebase जोडणी"

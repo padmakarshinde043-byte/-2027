@@ -76,6 +76,14 @@ service cloud.firestore {
       return !(field in existing()) || incoming()[field] == existing()[field];
     }
 
+    function isValidOptionalPasswordHash(data, field) {
+      return !(field in data)
+        || (data[field] is string
+          && data[field].size() >= 16
+          && data[field].size() <= 160
+          && data[field].matches('^[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'));
+    }
+
     // --- Entity Schema Validators ---
     function isValidUserProfile(data, userId) {
       return hasOnlyFields(data, ['userId', 'displayName', 'email', 'createdAt', 'updatedAt'])
@@ -99,6 +107,9 @@ service cloud.firestore {
           'dailyFineAmount',
           'bankName',
           'establishmentDateMillis',
+          'presidentPasswordHash',
+          'secretaryPasswordHash',
+          'elevatedPasswordHash',
           'syncVersion',
           'createdAt',
           'updatedAt'
@@ -127,6 +138,9 @@ service cloud.firestore {
         && isValidNonNegativeNumber(data.dailyFineAmount, 10000)
         && isValidString(data.bankName, 0, 120)
         && isValidOptionalEpochMillis(data, 'establishmentDateMillis')
+        && isValidOptionalPasswordHash(data, 'presidentPasswordHash')
+        && isValidOptionalPasswordHash(data, 'secretaryPasswordHash')
+        && isValidOptionalPasswordHash(data, 'elevatedPasswordHash')
         && data.syncVersion is int && data.syncVersion >= 0
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);

@@ -28,6 +28,9 @@
         "dailyFineAmount": { "type": "number" },
         "bankName": { "type": "string" },
         "establishmentDateMillis": { "type": "integer" },
+        "presidentPasswordHash": { "type": "string", "description": "Salted PBKDF2 hash for President cross-device login." },
+        "secretaryPasswordHash": { "type": "string", "description": "Salted PBKDF2 hash for Secretary cross-device login." },
+        "elevatedPasswordHash": { "type": "string", "description": "Optional salted PBKDF2 hash for elevated officer session." },
         "syncVersion": { "type": "integer", "description": "Monotonic version incremented on every cloud write for 1-read delta detection on app open." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

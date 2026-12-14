@@ -21,6 +21,7 @@ import com.bachatgat.app.data.model.BatchMemberEntryInput
 import com.bachatgat.app.data.model.ConsolidatedGroupOpeningInput
 import com.bachatgat.app.data.model.ConsolidatedOpeningIds
 import com.bachatgat.app.data.model.ConsolidatedOpeningMapper
+import com.bachatgat.app.data.model.LoanInterestCalculator
 import com.bachatgat.app.data.model.LoanRiskLevel
 import com.bachatgat.app.data.model.MasterRegisterCalculator
 import com.bachatgat.app.data.model.MasterRegisterSnapshot
@@ -40,6 +41,7 @@ import com.bachatgat.app.data.model.PeriodFilter
 import com.bachatgat.app.data.model.PeriodSummary
 import com.bachatgat.app.data.model.TransactionType
 import com.bachatgat.app.data.preferences.UserPreferencesRepository
+import com.bachatgat.app.data.remote.CloudOfficerPasswords
 import com.bachatgat.app.data.remote.CloudSyncPullResult
 import com.bachatgat.app.data.remote.FirestoreCloudSyncRepository
 import com.bachatgat.app.data.remote.FirestoreErrorHandler
@@ -501,12 +503,14 @@ class BachatGatViewModel(
             val localGroup = localSnap.groups.firstOrNull { it.id == SINGLE_GROUP_ID }
                 ?: localSnap.groups.firstOrNull()?.copy(id = SINGLE_GROUP_ID)
             val estMillis = preferences.getEstablishmentDateMillis()
+            val localPasswords = readLocalOfficerPasswords()
             val hasPendingLocal = preferences.getHasPendingLocalSync()
             val hasRealLocalData = localSnap.members.isNotEmpty() ||
                 localSnap.transactions.isNotEmpty() ||
                 localSnap.loanAccounts.isNotEmpty() ||
                 localSnap.loanRequests.isNotEmpty() ||
-                localSnap.groupNotices.isNotEmpty()
+                localSnap.groupNotices.isNotEmpty() ||
+                localPasswords.hasAny()
 
             // Step A: Push any unsynced local changes to Firebase first so local edits are preserved
             if (hasPendingLocal && localGroup != null) {
@@ -514,6 +518,7 @@ class BachatGatViewModel(
                 val pushRes = cloudSync.uploadFullSnapshot(
                     group = localGroup.copy(id = SINGLE_GROUP_ID),
                     establishmentDateMillis = estMillis,
+                    officerPasswords = localPasswords,
                     members = localSnap.members.filter { it.groupId == localGroup.id },
                     transactions = localSnap.transactions.filter { it.groupId == localGroup.id },
                     loanAccounts = localSnap.loanAccounts.filter { it.groupId == localGroup.id },
@@ -562,6 +567,7 @@ class BachatGatViewModel(
                         val uploadRes = cloudSync.uploadFullSnapshot(
                             group = groupToUpload,
                             establishmentDateMillis = estMillis,
+                            officerPasswords = localPasswords,
                             members = localSnap.members.filter { it.groupId == groupToUpload.id },
                             transactions = localSnap.transactions.filter { it.groupId == groupToUpload.id },
                             loanAccounts = localSnap.loanAccounts.filter { it.groupId == groupToUpload.id },
@@ -601,10 +607,17 @@ class BachatGatViewModel(
                             loanRequests = normReqs,
                             notices = normNotices
                         )
+                        val mergedPasswords = CloudOfficerPasswords(
+                            presidentPasswordHash = outcome.officerPasswords.presidentPasswordHash ?: localPasswords.presidentPasswordHash,
+                            secretaryPasswordHash = outcome.officerPasswords.secretaryPasswordHash ?: localPasswords.secretaryPasswordHash,
+                            elevatedPasswordHash = outcome.officerPasswords.elevatedPasswordHash ?: localPasswords.elevatedPasswordHash
+                        )
+                        saveCloudOfficerPasswordsLocally(mergedPasswords)
                         preferences.setSelectedGroupId(SINGLE_GROUP_ID)
                         val uploadRes = cloudSync.uploadFullSnapshot(
                             group = normGroup,
                             establishmentDateMillis = estMillis,
+                            officerPasswords = mergedPasswords,
                             members = normMembers,
                             transactions = normTx,
                             loanAccounts = normLoans,
@@ -630,10 +643,15 @@ class BachatGatViewModel(
                     }
 
                     is CloudSyncPullResult.UpToDate -> {
+                        val groupForPush = (localGroup ?: SavingGroupEntity(
+                            id = SINGLE_GROUP_ID,
+                            name = MarathiBankingStrings.defaultGroupName
+                        )).copy(id = SINGLE_GROUP_ID)
                         if (userInitiated && hasRealLocalData && localGroup != null && cloudSync.isRemoteWorkspaceEmpty(SINGLE_GROUP_ID)) {
                             val uploadRes = cloudSync.uploadFullSnapshot(
-                                group = localGroup.copy(id = SINGLE_GROUP_ID),
+                                group = groupForPush,
                                 establishmentDateMillis = estMillis,
+                                officerPasswords = localPasswords,
                                 members = localSnap.members.filter { it.groupId == localGroup.id },
                                 transactions = localSnap.transactions.filter { it.groupId == localGroup.id },
                                 loanAccounts = localSnap.loanAccounts.filter { it.groupId == localGroup.id },
@@ -657,7 +675,16 @@ class BachatGatViewModel(
                                 _messages.emit(msg)
                             }
                         } else {
-                            preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, outcome.version)
+                            val pushedMissing = reconcileOfficerPasswords(
+                                cloudPasswords = outcome.officerPasswords,
+                                localPasswords = localPasswords,
+                                groupForUpload = groupForPush,
+                                establishmentDateMillis = estMillis,
+                                currentCloudVersion = outcome.version
+                            )
+                            if (!pushedMissing) {
+                                preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, outcome.version)
+                            }
                             if (userInitiated) _messages.emit(MarathiBankingStrings.cloudUpToDateMsg)
                         }
                     }
@@ -682,7 +709,16 @@ class BachatGatViewModel(
                         }
                         preferences.setSelectedGroupId(SINGLE_GROUP_ID)
                         preferences.setHasPendingLocalSync(false)
-                        preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, outcome.version)
+                        val pushedMissing = reconcileOfficerPasswords(
+                            cloudPasswords = outcome.officerPasswords,
+                            localPasswords = localPasswords,
+                            groupForUpload = normGroup,
+                            establishmentDateMillis = outcome.establishmentDateMillis ?: estMillis,
+                            currentCloudVersion = outcome.version
+                        )
+                        if (!pushedMissing) {
+                            preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, outcome.version)
+                        }
                         if (userInitiated) _messages.emit(MarathiBankingStrings.cloudSyncSuccessMsg)
                     }
                 }
@@ -697,6 +733,72 @@ class BachatGatViewModel(
             }
         } finally {
             _isCloudSyncing.value = false
+        }
+    }
+
+    private suspend fun readLocalOfficerPasswords(): CloudOfficerPasswords =
+        CloudOfficerPasswords(
+            presidentPasswordHash = preferences.getOfficerPasswordHash(OfficerRole.PRESIDENT)?.takeIf { it.isNotBlank() },
+            secretaryPasswordHash = preferences.getOfficerPasswordHash(OfficerRole.SECRETARY)?.takeIf { it.isNotBlank() },
+            elevatedPasswordHash = preferences.getCustomElevatedPasswordHashOrNull()
+        )
+
+    private suspend fun saveCloudOfficerPasswordsLocally(cloudPasswords: CloudOfficerPasswords) {
+        cloudPasswords.presidentPasswordHash?.takeIf { it.isNotBlank() }?.let { cloudHash ->
+            if (preferences.getOfficerPasswordHash(OfficerRole.PRESIDENT) != cloudHash) {
+                preferences.setOfficerPasswordHash(OfficerRole.PRESIDENT, cloudHash)
+            }
+        }
+        cloudPasswords.secretaryPasswordHash?.takeIf { it.isNotBlank() }?.let { cloudHash ->
+            if (preferences.getOfficerPasswordHash(OfficerRole.SECRETARY) != cloudHash) {
+                preferences.setOfficerPasswordHash(OfficerRole.SECRETARY, cloudHash)
+            }
+        }
+        cloudPasswords.elevatedPasswordHash?.takeIf { it.isNotBlank() }?.let { cloudHash ->
+            if (preferences.getCustomElevatedPasswordHashOrNull() != cloudHash) {
+                preferences.setElevatedPasswordHash(cloudHash)
+            }
+        }
+    }
+
+    private suspend fun reconcileOfficerPasswords(
+        cloudPasswords: CloudOfficerPasswords,
+        localPasswords: CloudOfficerPasswords,
+        groupForUpload: SavingGroupEntity,
+        establishmentDateMillis: Long?,
+        currentCloudVersion: Long
+    ): Boolean {
+        saveCloudOfficerPasswordsLocally(cloudPasswords)
+
+        val missingInCloud = CloudOfficerPasswords(
+            presidentPasswordHash = if (cloudPasswords.presidentPasswordHash.isNullOrBlank()) {
+                localPasswords.presidentPasswordHash
+            } else null,
+            secretaryPasswordHash = if (cloudPasswords.secretaryPasswordHash.isNullOrBlank()) {
+                localPasswords.secretaryPasswordHash
+            } else null,
+            elevatedPasswordHash = if (cloudPasswords.elevatedPasswordHash.isNullOrBlank()) {
+                localPasswords.elevatedPasswordHash
+            } else null
+        )
+
+        if (!missingInCloud.hasAny()) return false
+
+        val pushRes = cloudSync.saveOfficerPasswords(
+            group = groupForUpload,
+            establishmentDateMillis = establishmentDateMillis,
+            passwords = missingInCloud
+        )
+        return if (pushRes.isSuccess) {
+            preferences.setHasPendingLocalSync(false)
+            preferences.updateSharedGroupSyncState(
+                SINGLE_GROUP_ID,
+                (currentCloudVersion + 1L).coerceAtLeast(1L)
+            )
+            true
+        } else {
+            preferences.setHasPendingLocalSync(true)
+            false
         }
     }
 
@@ -833,6 +935,24 @@ class BachatGatViewModel(
             }
         }
         preferences.setOfficerPasswordHash(role, hash)
+        preferences.setHasPendingLocalSync(true)
+        val updatedPasswords = CloudOfficerPasswords(
+            presidentPasswordHash = if (role == OfficerRole.PRESIDENT) hash else null,
+            secretaryPasswordHash = if (role == OfficerRole.SECRETARY) hash else null
+        )
+        val groupForPush = (uiState.value.activeGroup ?: SavingGroupEntity(
+            id = SINGLE_GROUP_ID,
+            name = strings.defaultGroupName
+        )).copy(id = SINGLE_GROUP_ID)
+        viewModelScope.launch {
+            cloudSync.saveOfficerPasswords(
+                group = groupForPush,
+                establishmentDateMillis = preferences.getEstablishmentDateMillis(),
+                passwords = updatedPasswords
+            )
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+        }
         consecutiveFailedAttempts = 0
         lockoutUntilMillis = 0L
         _loggedInOfficer.value = role
@@ -947,6 +1067,25 @@ class BachatGatViewModel(
             preferences.setElevatedPasswordHash(newHash)
         } else {
             preferences.setOfficerPasswordHash(role, newHash)
+        }
+        preferences.setHasPendingLocalSync(true)
+        val updatedPasswords = CloudOfficerPasswords(
+            presidentPasswordHash = if (!isElevated && role == OfficerRole.PRESIDENT) newHash else null,
+            secretaryPasswordHash = if (!isElevated && role == OfficerRole.SECRETARY) newHash else null,
+            elevatedPasswordHash = if (isElevated) newHash else null
+        )
+        val groupForPush = (uiState.value.activeGroup ?: SavingGroupEntity(
+            id = SINGLE_GROUP_ID,
+            name = strings.defaultGroupName
+        )).copy(id = SINGLE_GROUP_ID)
+        viewModelScope.launch {
+            cloudSync.saveOfficerPasswords(
+                group = groupForPush,
+                establishmentDateMillis = preferences.getEstablishmentDateMillis(),
+                passwords = updatedPasswords
+            )
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
         }
         _messages.emit(strings.passwordChangedSuccess)
         return OfficerAuthResult.Success
@@ -2462,7 +2601,13 @@ class BachatGatViewModel(
         }
         val activeLoanItems = activeLoansEntities.mapNotNull { loan ->
             val mName = memberMap[loan.memberId]?.name ?: return@mapNotNull null
-            val expectedInt = ((loan.remainingPrincipal * loan.interestRatePercent) / 100.0).roundToInt().toDouble()
+            val isHalfMonth = LoanInterestCalculator.isHalfMonthDisbursement(loan.disbursedAtMillis, ymKey)
+            val expectedInt = LoanInterestCalculator.calculateExpectedInterestForMonth(
+                remainingPrincipal = loan.remainingPrincipal,
+                interestRatePercent = loan.interestRatePercent,
+                disbursedAtMillis = loan.disbursedAtMillis,
+                targetYearMonthKey = ymKey
+            )
             ActiveLoanItem(
                 loanId = loan.id,
                 memberId = loan.memberId,
@@ -2472,7 +2617,8 @@ class BachatGatViewModel(
                 interestRatePercent = loan.interestRatePercent,
                 expectedMonthlyInterest = expectedInt,
                 disbursedAtMillis = loan.disbursedAtMillis,
-                dueDateLabel = dueDateLabel
+                dueDateLabel = dueDateLabel,
+                isHalfMonthInterestApplied = isHalfMonth
             )
         }.sortedWith(compareBy({ it.memberName }, { it.interestRatePercent }))
 
@@ -2505,7 +2651,13 @@ class BachatGatViewModel(
                     dateMillis = lMonthTx.maxOf { it.dateMillis }
                 )
             } else if (loan.remainingPrincipal > 0.01) {
-                val expectedInt = ((loan.remainingPrincipal * loan.interestRatePercent) / 100.0).roundToInt().toDouble()
+                val isHalfMonth = LoanInterestCalculator.isHalfMonthDisbursement(loan.disbursedAtMillis, ymKey)
+                val expectedInt = LoanInterestCalculator.calculateExpectedInterestForMonth(
+                    remainingPrincipal = loan.remainingPrincipal,
+                    interestRatePercent = loan.interestRatePercent,
+                    disbursedAtMillis = loan.disbursedAtMillis,
+                    targetYearMonthKey = ymKey
+                )
                 pendingEmis += PendingEmiRow(
                     loanId = loan.id,
                     memberId = loan.memberId,
@@ -2514,7 +2666,8 @@ class BachatGatViewModel(
                     interestRatePercent = loan.interestRatePercent,
                     expectedInterest = expectedInt,
                     calculatedFine = autoFine,
-                    daysLate = daysLate
+                    daysLate = daysLate,
+                    isHalfMonthInterestApplied = isHalfMonth
                 )
             }
         }
@@ -2698,8 +2851,16 @@ class BachatGatViewModel(
                     tx.loanId?.let { lid -> loanAccounts.firstOrNull { it.id == lid } }
                 }
             val totalRemaining = activeLoans.sumOf { it.remainingPrincipal }
+            val hasHalfMonthLoan = activeLoans.any {
+                LoanInterestCalculator.isHalfMonthDisbursement(it.disbursedAtMillis, yearMonthKey)
+            }
             val suggestedInterest = activeLoans.sumOf {
-                ((it.remainingPrincipal * it.interestRatePercent) / 100.0).roundToInt().toDouble()
+                LoanInterestCalculator.calculateExpectedInterestForMonth(
+                    remainingPrincipal = it.remainingPrincipal,
+                    interestRatePercent = it.interestRatePercent,
+                    disbursedAtMillis = it.disbursedAtMillis,
+                    targetYearMonthKey = yearMonthKey
+                )
             }
 
             MonthlyBatchMemberRow(
@@ -2713,7 +2874,8 @@ class BachatGatViewModel(
                 principalPaid = existingPrincipal,
                 interestPaid = if (hasExisting) existingInterest else suggestedInterest,
                 finePaid = existingFine,
-                hasExistingMonthEntry = hasExisting
+                hasExistingMonthEntry = hasExisting,
+                isHalfMonthInterestApplied = hasHalfMonthLoan
             )
         }
     }

@@ -184,6 +184,32 @@ test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating crea
       updatedAt: future,
     })
   );
+
+  // Officer salted password hash sync across devices (partial update succeeds; malformed hash fails)
+  const validHash = "aIOikM5u+SMcgn+Adxk+3A==:9+XjmeCm4bZ/9YQ9HXk6TnduI6JzvTha0pt5/mxrq7Y=";
+  await assertSucceeds(
+    aliceDb.collection("bachatGats").doc(GROUP_ID).update({
+      updatedByUid: ALICE_UID,
+      presidentPasswordHash: validHash,
+      syncVersion: 3,
+      updatedAt: updated,
+    })
+  );
+  const bobSnap = await assertSucceeds(
+    bobDb.collection("bachatGats").doc(GROUP_ID).get()
+  );
+  if (bobSnap.data().presidentPasswordHash !== validHash) {
+    throw new Error("Expected Bob on second device to read synced presidentPasswordHash");
+  }
+
+  await assertFails(
+    aliceDb.collection("bachatGats").doc(GROUP_ID).update({
+      updatedByUid: ALICE_UID,
+      secretaryPasswordHash: "plaintext_no_salt",
+      syncVersion: 4,
+      updatedAt: updated,
+    })
+  );
 });
 
 test("Kotlin-mirrored shared CRUD for members, transactions, loanAccounts, loanRequests, and notices", async () => {

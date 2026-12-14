@@ -569,7 +569,12 @@ object MasterRegisterCalculator {
             val repaidAsOf = repaidByLoanAsOf[loan.id] ?: 0.0
             val remAsOf = (loan.principalAmount - repaidAsOf).coerceAtLeast(0.0)
             if (remAsOf > 0.01 && loan.memberId !in paidLoanInterestMembersThisMonth) {
-                arrearsInterest += (remAsOf * loan.interestRatePercent) / 100.0
+                arrearsInterest += LoanInterestCalculator.calculateExpectedInterestForMonth(
+                    remainingPrincipal = remAsOf,
+                    interestRatePercent = loan.interestRatePercent,
+                    disbursedAtMillis = loan.disbursedAtMillis,
+                    targetYearMonthKey = yearMonthKey
+                )
             }
         }
 

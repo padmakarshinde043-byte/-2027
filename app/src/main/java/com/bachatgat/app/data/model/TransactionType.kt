@@ -1,6 +1,9 @@
 package com.bachatgat.app.data.model
 
 import kotlinx.serialization.Serializable
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @Serializable
 enum class TransactionType(
@@ -149,7 +152,8 @@ data class MonthlyBatchMemberRow(
     val principalPaid: Double,
     val interestPaid: Double,
     val finePaid: Double,
-    val hasExistingMonthEntry: Boolean
+    val hasExistingMonthEntry: Boolean,
+    val isHalfMonthInterestApplied: Boolean = false
 )
 
 data class BatchMemberEntryInput(
@@ -170,7 +174,8 @@ data class ActiveLoanItem(
     val interestRatePercent: Double,
     val expectedMonthlyInterest: Double,
     val disbursedAtMillis: Long,
-    val dueDateLabel: String
+    val dueDateLabel: String,
+    val isHalfMonthInterestApplied: Boolean = false
 )
 
 data class PendingSavingRow(
@@ -197,7 +202,8 @@ data class PendingEmiRow(
     val interestRatePercent: Double,
     val expectedInterest: Double,
     val calculatedFine: Double,
-    val daysLate: Int
+    val daysLate: Int,
+    val isHalfMonthInterestApplied: Boolean = false
 )
 
 data class PaidEmiRow(
@@ -264,3 +270,53 @@ data class MonthlyDashboardSnapshot(
     val pendingLoanRequests: List<PendingLoanRequestItem> = emptyList(),
     val riskRows: List<MemberLoanRiskRow> = emptyList()
 )
+
+object LoanInterestCalculator {
+    fun dayOfMonthFromMillis(millis: Long): Int {
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        return cal.get(Calendar.DAY_OF_MONTH)
+    }
+
+    fun yearMonthFromMillis(millis: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        return String.format(
+            Locale.US,
+            "%04d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1
+        )
+    }
+
+    fun isHalfMonthDisbursement(
+        disbursedAtMillis: Long,
+        targetYearMonthKey: String
+    ): Boolean {
+        if (targetYearMonthKey.isBlank()) return false
+        return yearMonthFromMillis(disbursedAtMillis) == targetYearMonthKey &&
+            dayOfMonthFromMillis(disbursedAtMillis) >= 16
+    }
+
+    fun calculateFullMonthlyInterest(
+        principalOrRemaining: Double,
+        interestRatePercent: Double
+    ): Double {
+        if (principalOrRemaining <= 0.0 || interestRatePercent <= 0.0) return 0.0
+        return ((principalOrRemaining * interestRatePercent) / 100.0).roundToInt().toDouble()
+    }
+
+    fun calculateExpectedInterestForMonth(
+        remainingPrincipal: Double,
+        interestRatePercent: Double,
+        disbursedAtMillis: Long,
+        targetYearMonthKey: String
+    ): Double {
+        if (remainingPrincipal <= 0.0 || interestRatePercent <= 0.0) return 0.0
+        val fullMonthlyInterest = (remainingPrincipal * interestRatePercent) / 100.0
+        val raw = if (isHalfMonthDisbursement(disbursedAtMillis, targetYearMonthKey)) {
+            fullMonthlyInterest / 2.0
+        } else {
+            fullMonthlyInterest
+        }
+        return raw.roundToInt().toDouble()
+    }
+}

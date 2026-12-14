@@ -56,6 +56,7 @@ import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.local.MemberEntity
 import com.bachatgat.app.data.local.SavingGroupEntity
 import com.bachatgat.app.data.model.ActiveLoanItem
+import com.bachatgat.app.data.model.LoanInterestCalculator
 import com.bachatgat.app.data.model.PendingEmiRow
 import com.bachatgat.app.data.model.PendingSavingRow
 import com.bachatgat.app.ui.components.fintechTextFieldColors
@@ -97,10 +98,24 @@ fun DisburseLoanDialog(
 
     val selectedMemberName = members.firstOrNull { it.id == selectedMemberId }?.name ?: strings.selectMember
     val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+    val parsedRate = selectedRateText.toDoubleOrNull() ?: activeGroup.interestRatePercent
     val safeAvailable = availableBalance.coerceAtLeast(0.0)
     val isInsufficient = parsedAmount > safeAvailable + 0.009
     val shortfall = (parsedAmount - safeAvailable).coerceAtLeast(0.0)
     val dateLocked = !isDateEditable(dateMillis)
+    val disburseDay = LoanInterestCalculator.dayOfMonthFromMillis(dateMillis)
+    val isHalfMonthRule = disburseDay >= 16
+    val disburseYearMonth = LoanInterestCalculator.yearMonthFromMillis(dateMillis)
+    val firstMonthExpectedInterest = LoanInterestCalculator.calculateExpectedInterestForMonth(
+        remainingPrincipal = parsedAmount,
+        interestRatePercent = parsedRate,
+        disbursedAtMillis = dateMillis,
+        targetYearMonthKey = disburseYearMonth
+    )
+    val regularMonthlyInterest = LoanInterestCalculator.calculateFullMonthlyInterest(
+        principalOrRemaining = parsedAmount,
+        interestRatePercent = parsedRate
+    )
 
     if (showDatePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
@@ -275,6 +290,41 @@ fun DisburseLoanDialog(
                         Icon(Icons.Outlined.CalendarToday, contentDescription = strings.date, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("${strings.date}: ${ReportGenerator.formatDate(dateMillis)}")
+                    }
+
+                    val ruleContainerColor = if (isHalfMonthRule) FreshOrangeContainer else FreshBlueLightContainer
+                    val ruleBorderColor = if (isHalfMonthRule) FreshOrangeSecondary.copy(alpha = 0.5f) else FreshBluePrimary.copy(alpha = 0.4f)
+                    val ruleTextColor = if (isHalfMonthRule) FreshOrangeDeepText else FreshBlueDeepText
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ruleContainerColor,
+                        border = BorderStroke(1.dp, ruleBorderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("disburse_interest_rule_badge")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (isHalfMonthRule) strings.halfMonthInterestRuleBadge else strings.fullMonthInterestRuleBadge,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = ruleTextColor
+                            )
+                            if (parsedAmount > 0.0) {
+                                val previewLine = if (isHalfMonthRule) {
+                                    "${strings.firstMonthInterestLabel} ${ReportGenerator.formatRupees(firstMonthExpectedInterest)} • ${strings.nextMonthRegularInterestLabel} ${ReportGenerator.formatRupees(regularMonthlyInterest)}"
+                                } else {
+                                    "${strings.monthlyRegularInterestLabel} ${ReportGenerator.formatRupees(regularMonthlyInterest)}"
+                                }
+                                Text(
+                                    text = previewLine,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ruleTextColor
+                                )
+                            }
+                        }
                     }
 
                     if (dateLocked) {
@@ -485,6 +535,9 @@ fun CollectEmiDialog(
     var showError by remember { mutableStateOf(false) }
 
     val selectedLoan = activeLoans.firstOrNull { it.loanId == selectedLoanId }
+    val isHalfMonthApplied = selectedLoan?.isHalfMonthInterestApplied
+        ?: preselectedRow?.takeIf { it.loanId == selectedLoanId }?.isHalfMonthInterestApplied
+        ?: false
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -562,6 +615,24 @@ fun CollectEmiDialog(
                             .fillMaxWidth()
                             .testTag("collect_emi_interest_input")
                     )
+
+                    if (isHalfMonthApplied) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = FreshOrangeContainer,
+                            border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("collect_emi_half_month_notice")
+                        ) {
+                            Text(
+                                text = strings.halfMonthEmiNotice,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                color = FreshOrangeDeepText,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
 
                     OutlinedTextField(
                         value = fineText,

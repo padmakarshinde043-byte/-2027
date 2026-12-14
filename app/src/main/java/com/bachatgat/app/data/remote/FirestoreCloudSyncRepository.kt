@@ -28,13 +28,28 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 
+data class CloudOfficerPasswords(
+    val presidentPasswordHash: String? = null,
+    val secretaryPasswordHash: String? = null,
+    val elevatedPasswordHash: String? = null
+) {
+    fun hasAny(): Boolean =
+        !presidentPasswordHash.isNullOrBlank() ||
+            !secretaryPasswordHash.isNullOrBlank() ||
+            !elevatedPasswordHash.isNullOrBlank()
+}
+
 sealed interface CloudSyncPullResult {
     data object NeedsInitialUpload : CloudSyncPullResult
-    data class UpToDate(val version: Long) : CloudSyncPullResult
+    data class UpToDate(
+        val version: Long,
+        val officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords()
+    ) : CloudSyncPullResult
     data class UpdatedData(
         val version: Long,
         val group: SavingGroupEntity,
         val establishmentDateMillis: Long?,
+        val officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords(),
         val members: List<MemberEntity>,
         val transactions: List<TransactionEntity>,
         val loanAccounts: List<LoanAccountEntity>,
@@ -44,6 +59,7 @@ sealed interface CloudSyncPullResult {
 
     data class MigratedFromLegacy(
         val group: SavingGroupEntity,
+        val officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords(),
         val members: List<MemberEntity>,
         val transactions: List<TransactionEntity>,
         val loanAccounts: List<LoanAccountEntity>,
@@ -153,8 +169,14 @@ class FirestoreCloudSyncRepository(
             }
 
             val cloudVersion = groupSnap.getLong("syncVersion") ?: 1L
+            val cloudPasswords = groupSnap.toCloudOfficerPasswords()
             if (!forceFullPull && localLastSyncedVersion >= cloudVersion && cloudVersion > 0L) {
-                return Result.success(CloudSyncPullResult.UpToDate(cloudVersion))
+                return Result.success(
+                    CloudSyncPullResult.UpToDate(
+                        version = cloudVersion,
+                        officerPasswords = cloudPasswords
+                    )
+                )
             }
 
             val parsedGroup = groupSnap.toSavingGroupEntity()
@@ -189,6 +211,7 @@ class FirestoreCloudSyncRepository(
                     version = cloudVersion,
                     group = parsedGroup,
                     establishmentDateMillis = estMillis,
+                    officerPasswords = cloudPasswords,
                     members = membersDeferred.await(),
                     transactions = txDeferred.await(),
                     loanAccounts = loansDeferred.await(),
@@ -247,6 +270,7 @@ class FirestoreCloudSyncRepository(
                 } else {
                     CloudSyncPullResult.MigratedFromLegacy(
                         group = parsedGroup,
+                        officerPasswords = legacyGroupSnap.toCloudOfficerPasswords(),
                         members = members,
                         transactions = txs,
                         loanAccounts = loans,
@@ -287,6 +311,7 @@ class FirestoreCloudSyncRepository(
     suspend fun uploadFullSnapshot(
         group: SavingGroupEntity,
         establishmentDateMillis: Long?,
+        officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords(),
         members: List<MemberEntity>,
         transactions: List<TransactionEntity>,
         loanAccounts: List<LoanAccountEntity>,
@@ -436,6 +461,7 @@ class FirestoreCloudSyncRepository(
                             uid = uid,
                             g = normalizedGroup,
                             establishmentDateMillis = establishmentDateMillis,
+                            officerPasswords = officerPasswords,
                             incrementVersion = true,
                             includeCreatedAtIfMissing = !groupHasCreatedAt
                         )
@@ -444,7 +470,15 @@ class FirestoreCloudSyncRepository(
                 finalVersion = (existingGroupSnap.getLong("syncVersion") ?: safeVersion) + 1L
             } else {
                 sharedGroupDoc(groupId)
-                    .set(groupCreateMap(uid, normalizedGroup, establishmentDateMillis, syncVersion = safeVersion))
+                    .set(
+                        groupCreateMap(
+                            uid = uid,
+                            g = normalizedGroup,
+                            establishmentDateMillis = establishmentDateMillis,
+                            officerPasswords = officerPasswords,
+                            syncVersion = safeVersion
+                        )
+                    )
                     .await()
                 finalVersion = safeVersion
             }
@@ -460,19 +494,67 @@ class FirestoreCloudSyncRepository(
 
     // --- Single-Document Delta Writes to Shared Group ---
 
-    suspend fun saveGroup(group: SavingGroupEntity, establishmentDateMillis: Long? = null): Result<Unit> {
+    suspend fun saveOfficerPasswords(
+        group: SavingGroupEntity,
+        establishmentDateMillis: Long? = null,
+        passwords: CloudOfficerPasswords
+    ): Result<Unit> {
+        val pres = sanitizePasswordHashOrNull(passwords.presidentPasswordHash)
+        val sec = sanitizePasswordHashOrNull(passwords.secretaryPasswordHash)
+        val elev = sanitizePasswordHashOrNull(passwords.elevatedPasswordHash)
+        if (pres == null && sec == null && elev == null) {
+            return Result.success(Unit)
+        }
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val normalized = group.copy(id = SHARED_GROUP_ID)
+        val path = "bachatGats/$SHARED_GROUP_ID"
+        val updateMap = mutableMapOf<String, Any>(
+            "updatedByUid" to uid,
+            "syncVersion" to FieldValue.increment(1L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (pres != null) updateMap["presidentPasswordHash"] = pres
+        if (sec != null) updateMap["secretaryPasswordHash"] = sec
+        if (elev != null) updateMap["elevatedPasswordHash"] = elev
+        return upsertWithCreatedAtPreserved(
+            docRef = sharedGroupDoc(SHARED_GROUP_ID),
+            path = path,
+            updateMap = updateMap,
+            createMap = groupCreateMap(
+                uid = uid,
+                g = normalized,
+                establishmentDateMillis = establishmentDateMillis,
+                officerPasswords = CloudOfficerPasswords(
+                    presidentPasswordHash = pres,
+                    secretaryPasswordHash = sec,
+                    elevatedPasswordHash = elev
+                ),
+                syncVersion = 1L
+            )
+        )
+    }
+
+    suspend fun saveGroup(
+        group: SavingGroupEntity,
+        establishmentDateMillis: Long? = null,
+        officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords()
+    ): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val normalized = group.copy(id = SHARED_GROUP_ID)
         val path = "bachatGats/$SHARED_GROUP_ID"
         return upsertWithCreatedAtPreserved(
             docRef = sharedGroupDoc(SHARED_GROUP_ID),
             path = path,
-            updateMap = groupUpdateMap(uid, normalized, establishmentDateMillis, incrementVersion = true),
-            createMap = groupCreateMap(uid, normalized, establishmentDateMillis, syncVersion = 1L)
+            updateMap = groupUpdateMap(uid, normalized, establishmentDateMillis, officerPasswords, incrementVersion = true),
+            createMap = groupCreateMap(uid, normalized, establishmentDateMillis, officerPasswords, syncVersion = 1L)
         )
     }
 
-    suspend fun bumpSyncVersion(group: SavingGroupEntity, establishmentDateMillis: Long? = null): Result<Unit> {
+    suspend fun bumpSyncVersion(
+        group: SavingGroupEntity,
+        establishmentDateMillis: Long? = null,
+        officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords()
+    ): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val normalized = group.copy(id = SHARED_GROUP_ID)
         val path = "bachatGats/$SHARED_GROUP_ID"
@@ -484,7 +566,7 @@ class FirestoreCloudSyncRepository(
                 "syncVersion" to FieldValue.increment(1L),
                 "updatedAt" to FieldValue.serverTimestamp()
             ),
-            createMap = groupCreateMap(uid, normalized, establishmentDateMillis, syncVersion = 1L)
+            createMap = groupCreateMap(uid, normalized, establishmentDateMillis, officerPasswords, syncVersion = 1L)
         )
     }
 
@@ -781,10 +863,17 @@ class FirestoreCloudSyncRepository(
         else -> LoanRequestEntity.STATUS_PENDING
     }
 
+    private fun sanitizePasswordHashOrNull(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.length !in 16..160) return null
+        return trimmed.takeIf { PASSWORD_HASH_REGEX.matches(it) }
+    }
+
     private fun groupCreateMap(
         uid: String,
         g: SavingGroupEntity,
         establishmentDateMillis: Long?,
+        officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords(),
         syncVersion: Long
     ): Map<String, Any> {
         val raw = mutableMapOf<String, Any?>(
@@ -798,6 +887,9 @@ class FirestoreCloudSyncRepository(
             "dailyFineAmount" to g.dailyFineAmount.safeFiniteIn(0.0, 10_000.0, 5.0),
             "bankName" to g.bankName.trim().take(120),
             "establishmentDateMillis" to establishmentDateMillis?.takeIf { it >= 0L },
+            "presidentPasswordHash" to sanitizePasswordHashOrNull(officerPasswords.presidentPasswordHash),
+            "secretaryPasswordHash" to sanitizePasswordHashOrNull(officerPasswords.secretaryPasswordHash),
+            "elevatedPasswordHash" to sanitizePasswordHashOrNull(officerPasswords.elevatedPasswordHash),
             "syncVersion" to syncVersion.coerceAtLeast(1L),
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
@@ -810,6 +902,7 @@ class FirestoreCloudSyncRepository(
         uid: String,
         g: SavingGroupEntity,
         establishmentDateMillis: Long?,
+        officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords(),
         incrementVersion: Boolean,
         includeCreatedAtIfMissing: Boolean = false
     ): Map<String, Any> {
@@ -830,6 +923,15 @@ class FirestoreCloudSyncRepository(
         }
         if (establishmentDateMillis != null && establishmentDateMillis >= 0L) {
             map["establishmentDateMillis"] = establishmentDateMillis
+        }
+        sanitizePasswordHashOrNull(officerPasswords.presidentPasswordHash)?.let {
+            map["presidentPasswordHash"] = it
+        }
+        sanitizePasswordHashOrNull(officerPasswords.secretaryPasswordHash)?.let {
+            map["secretaryPasswordHash"] = it
+        }
+        sanitizePasswordHashOrNull(officerPasswords.elevatedPasswordHash)?.let {
+            map["elevatedPasswordHash"] = it
         }
         if (incrementVersion) {
             map["syncVersion"] = FieldValue.increment(1L)
@@ -972,6 +1074,13 @@ class FirestoreCloudSyncRepository(
 
     // --- Type-Safe Deserializers (Using SDK Typed Accessors) ---
 
+    private fun DocumentSnapshot.toCloudOfficerPasswords(): CloudOfficerPasswords =
+        CloudOfficerPasswords(
+            presidentPasswordHash = sanitizePasswordHashOrNull(getString("presidentPasswordHash")),
+            secretaryPasswordHash = sanitizePasswordHashOrNull(getString("secretaryPasswordHash")),
+            elevatedPasswordHash = sanitizePasswordHashOrNull(getString("elevatedPasswordHash"))
+        )
+
     private fun DocumentSnapshot.toSavingGroupEntity(): SavingGroupEntity? {
         val name = getString("name") ?: return null
         return SavingGroupEntity(
@@ -1079,6 +1188,7 @@ class FirestoreCloudSyncRepository(
     companion object {
         private const val TAG = "FirestoreCloudSync"
         const val SHARED_GROUP_ID = "maratha_seva_sangh_majalgaon"
+        private val PASSWORD_HASH_REGEX = Regex("^[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$")
         private const val CACHE_SIZE_BYTES = 20L * 1024L * 1024L // 20 MB bounded local cache
         private const val BATCH_CHUNK_SIZE = 400
         private const val MAX_MEMBERS_FETCH = 200L

@@ -523,12 +523,38 @@ fun PendingEmiScreen(
                             TableDataCell(row.memberName, 1.5f, TextAlign.Start)
                             TableDataCell(ReportGenerator.formatRupees(row.remainingLoan), 0.9f, bold = true)
                             TableDataCell(BachatGatViewModel.formatRate(row.interestRatePercent), 0.55f, bold = true)
-                            TableDataCell(
-                                ReportGenerator.formatRupees(row.expectedInterest),
-                                0.75f,
-                                color = FreshOrangeDeepText,
-                                bold = true
-                            )
+                            if (row.isHalfMonthInterestApplied) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.75f)
+                                        .padding(horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = ReportGenerator.formatRupees(row.expectedInterest),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = FreshOrangeDeepText,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = strings.halfMonthInterestShortBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = FreshBluePrimary,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                TableDataCell(
+                                    ReportGenerator.formatRupees(row.expectedInterest),
+                                    0.75f,
+                                    color = FreshOrangeDeepText,
+                                    bold = true
+                                )
+                            }
                             TableDataCell(
                                 ReportGenerator.formatRupees(row.calculatedFine),
                                 0.65f,
