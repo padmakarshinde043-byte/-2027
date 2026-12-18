@@ -460,10 +460,10 @@ fun MemberLoanDetailScreen(
             }
         }
 
-        // Table 3: Last 10 Loan Installment History
+        // Table 3: Complete Loan Installment History (uncapped)
         item {
             BankingTableSectionCard(
-                title = strings.lastTenEmisTableTitle,
+                title = "${strings.allEmisHistoryTableTitle} (${memberLoanHistory.size})",
                 accentColor = FreshGreenDeepText
             ) {
                 if (memberLoanHistory.isEmpty()) {
@@ -496,13 +496,35 @@ fun MemberLoanDetailScreen(
                             TableDataCell(
                                 ReportGenerator.formatRupees(row.principalPaid),
                                 0.85f,
-                                color = FreshGreenDeepText,
+                                color = if (row.principalPaid > 0.0) FreshGreenDeepText else MaterialTheme.colorScheme.onSurfaceVariant,
                                 bold = true
                             )
                             TableDataCell(BachatGatViewModel.formatRate(row.interestRatePercent), 0.5f, bold = true)
                             TableDataCell(ReportGenerator.formatRupees(row.interestPaid), 0.75f, bold = true)
                             TableDataCell(ReportGenerator.formatRupees(row.finePaid), 0.6f, bold = true)
                         }
+                    }
+                    TableFooterRow {
+                        TableDataCell(strings.colTotalRow, 2.15f, TextAlign.Start, FreshBlueDeepText, bold = true)
+                        TableDataCell(
+                            ReportGenerator.formatRupees(memberLoanHistory.sumOf { it.principalPaid }),
+                            0.85f,
+                            color = FreshBlueDeepText,
+                            bold = true
+                        )
+                        TableDataCell("—", 0.5f, color = FreshBlueDeepText)
+                        TableDataCell(
+                            ReportGenerator.formatRupees(memberLoanHistory.sumOf { it.interestPaid }),
+                            0.75f,
+                            color = FreshBlueDeepText,
+                            bold = true
+                        )
+                        TableDataCell(
+                            ReportGenerator.formatRupees(memberLoanHistory.sumOf { it.finePaid }),
+                            0.6f,
+                            color = FreshBlueDeepText,
+                            bold = true
+                        )
                     }
                 }
             }

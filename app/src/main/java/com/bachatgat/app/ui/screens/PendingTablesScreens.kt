@@ -590,75 +590,16 @@ fun PendingEmiScreen(
             }
         }
 
-        // Table 2: Paid EMI
+        // Table 2: Paid EMI (with % and remaining loan balance, scrollable to prevent clipping)
         item {
             BankingTableSectionCard(
                 title = "${strings.paidEmiSectionTitle} (${dash.paidEmis.size})",
                 accentColor = FreshGreenDeepText
             ) {
-                if (dash.paidEmis.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = strings.noPaidEntriesThisMonth,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    TableHeaderRow {
-                        TableHeaderCell(strings.colSrNo, 0.45f)
-                        TableHeaderCell(strings.colMember, 1.85f, TextAlign.Start)
-                        TableHeaderCell(strings.colInstallment, 0.9f)
-                        TableHeaderCell(strings.colInterest, 0.85f)
-                        TableHeaderCell(strings.colFine, 0.7f)
-                    }
-                    dash.paidEmis.forEachIndexed { idx, row ->
-                        TableDataRow(index = idx) {
-                            TableDataCell("${idx + 1}", 0.45f, bold = true)
-                            TableDataCell(row.memberName, 1.85f, TextAlign.Start)
-                            TableDataCell(
-                                ReportGenerator.formatRupees(row.principalPaid),
-                                0.9f,
-                                color = FreshGreenDeepText,
-                                bold = true
-                            )
-                            TableDataCell(
-                                ReportGenerator.formatRupees(row.interestPaid),
-                                0.85f,
-                                color = FreshBlueDeepText,
-                                bold = true
-                            )
-                            TableDataCell(ReportGenerator.formatRupees(row.finePaid), 0.7f, bold = true)
-                        }
-                    }
-                    TableFooterRow {
-                        TableDataCell(strings.colTotalRow, 2.3f, TextAlign.Start, FreshBlueDeepText, bold = true)
-                        TableDataCell(
-                            ReportGenerator.formatRupees(dash.paidEmis.sumOf { it.principalPaid }),
-                            0.9f,
-                            color = FreshBlueDeepText,
-                            bold = true
-                        )
-                        TableDataCell(
-                            ReportGenerator.formatRupees(dash.paidEmis.sumOf { it.interestPaid }),
-                            0.85f,
-                            color = FreshBlueDeepText,
-                            bold = true
-                        )
-                        TableDataCell(
-                            ReportGenerator.formatRupees(dash.paidEmis.sumOf { it.finePaid }),
-                            0.7f,
-                            color = FreshBlueDeepText,
-                            bold = true
-                        )
-                    }
-                }
+                PaidEmiEnhancedTableContent(
+                    paidEmis = dash.paidEmis,
+                    emptyText = strings.noPaidEntriesThisMonth
+                )
             }
         }
     }

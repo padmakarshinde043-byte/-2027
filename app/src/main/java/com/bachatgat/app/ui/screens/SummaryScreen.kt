@@ -383,7 +383,7 @@ fun SummaryScreen(
                             accentColor = FreshSkyBlue,
                             badgeContainer = FreshSkyContainer,
                             badgeContent = FreshSkyDeepText,
-                            onClick = { onOpenLedgerFiltered(TransactionType.LOAN_DISBURSED) },
+                            onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_DISBURSEMENTS) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("tile_monthly_disbursed")
@@ -436,7 +436,7 @@ fun SummaryScreen(
                             accentColor = FreshOrangeSecondary,
                             badgeContainer = FreshOrangeContainer,
                             badgeContent = FreshOrangeDeepText,
-                            onClick = { onOpenLedgerFiltered(TransactionType.OTHER_EXPENSE) },
+                            onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_OTHER_EXPENSES) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("tile_monthly_expense")
@@ -449,7 +449,7 @@ fun SummaryScreen(
                             accentColor = FreshGreenAccent,
                             badgeContainer = FreshGreenContainer,
                             badgeContent = FreshGreenDeepText,
-                            onClick = { onOpenLedgerFiltered(TransactionType.OTHER_INCOME) },
+                            onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_OTHER_INCOME) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("tile_monthly_income")
@@ -508,14 +508,14 @@ fun SummaryScreen(
                                 .testTag("tile_rules_notices")
                         )
                         DashboardFeatureTile(
-                            title = strings.tileMonthlyReportDownload,
+                            title = strings.tileMonthlyReportView,
                             primaryValue = strings.exportPdfShort,
-                            badgeText = "${uiState.members.size} ${strings.membersCountSuffix}",
+                            badgeText = "WhatsApp",
                             icon = Icons.Outlined.PictureAsPdf,
                             accentColor = FreshGreenAccent,
                             badgeContainer = FreshGreenContainer,
                             badgeContent = FreshGreenDeepText,
-                            onClick = onExportPdf,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_REPORT) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("tile_monthly_report")

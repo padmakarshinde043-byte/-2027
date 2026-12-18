@@ -591,6 +591,12 @@ fun CollectEmiDialog(
                             showError = false
                         },
                         label = { Text(strings.principalRepayLabel) },
+                        supportingText = {
+                            Text(
+                                text = strings.interestOnlyHelperHint,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
                         shape = RoundedCornerShape(12.dp),
                         colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

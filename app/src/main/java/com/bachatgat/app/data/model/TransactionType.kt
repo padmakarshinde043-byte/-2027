@@ -69,7 +69,11 @@ enum class DashboardDetailPage {
     LOAN_REQUEST_RISK,
     GROUP_RULES_NOTICES,
     MASTER_REGISTER,
-    CONSOLIDATED_OPENING
+    CONSOLIDATED_OPENING,
+    MONTHLY_REPORT,
+    MONTHLY_DISBURSEMENTS,
+    MONTHLY_OTHER_EXPENSES,
+    MONTHLY_OTHER_INCOME
 }
 
 enum class LoanRiskLevel {
@@ -214,6 +218,24 @@ data class PaidEmiRow(
     val interestPaid: Double,
     val finePaid: Double,
     val interestRatePercent: Double,
+    val dateMillis: Long,
+    val remainingLoanAfterPayment: Double = 0.0
+)
+
+data class MonthlyDisbursementRow(
+    val id: String,
+    val memberId: String,
+    val memberName: String,
+    val amount: Double,
+    val interestRatePercent: Double,
+    val dateMillis: Long,
+    val note: String
+)
+
+data class MonthlyLedgerItemRow(
+    val id: String,
+    val title: String,
+    val amount: Double,
     val dateMillis: Long
 )
 
@@ -262,6 +284,20 @@ data class MonthlyDashboardSnapshot(
     val monthlyExpenseCount: Int = 0,
     val monthlyIncomeAmount: Double = 0.0,
     val monthlyIncomeCount: Int = 0,
+    val openingLiquidBalance: Double = 0.0,
+    val monthlySavingsInflow: Double = 0.0,
+    val monthlyPrincipalInflow: Double = 0.0,
+    val monthlyInterestInflow: Double = 0.0,
+    val monthlyFineInflow: Double = 0.0,
+    val monthlyOtherInflow: Double = 0.0,
+    val monthlyTotalInflow: Double = 0.0,
+    val totalAvailableFunds: Double = 0.0,
+    val monthlyOtherOutflow: Double = 0.0,
+    val monthlyTotalOutflow: Double = 0.0,
+    val closingLiquidBalance: Double = 0.0,
+    val monthlyDisbursementItems: List<MonthlyDisbursementRow> = emptyList(),
+    val monthlyExpenseItems: List<MonthlyLedgerItemRow> = emptyList(),
+    val monthlyIncomeItems: List<MonthlyLedgerItemRow> = emptyList(),
     val pendingSavings: List<PendingSavingRow> = emptyList(),
     val paidSavings: List<PaidSavingRow> = emptyList(),
     val pendingEmis: List<PendingEmiRow> = emptyList(),

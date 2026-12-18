@@ -127,7 +127,11 @@ import com.bachatgat.app.ui.screens.MasterRegisterScreen
 import com.bachatgat.app.ui.screens.MemberFormDialog
 import com.bachatgat.app.ui.screens.MemberLoanDetailScreen
 import com.bachatgat.app.ui.screens.MemberPassbookSheet
+import com.bachatgat.app.data.export.MonthlyWhatsAppFormatter
 import com.bachatgat.app.ui.screens.MembersScreen
+import com.bachatgat.app.ui.screens.MonthlyDisbursementsScreen
+import com.bachatgat.app.ui.screens.MonthlyOtherLedgerScreen
+import com.bachatgat.app.ui.screens.MonthlyReportScreen
 import com.bachatgat.app.ui.screens.OfficerAccountDialog
 import com.bachatgat.app.ui.screens.OfficerAuthDialog
 import com.bachatgat.app.ui.screens.PendingEmiScreen
@@ -644,6 +648,57 @@ fun BachatGatApp(
                                                         }
                                                     },
                                                     onDeleteNotice = viewModel::deleteGroupNotice,
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.MONTHLY_REPORT -> MonthlyReportScreen(
+                                                    uiState = uiState,
+                                                    onPreviousMonth = viewModel::selectPreviousMonth,
+                                                    onNextMonth = viewModel::selectNextMonth,
+                                                    onExportPdf = {
+                                                        exportPdfLauncher.launch("${suggestedFileBase()}_report.pdf")
+                                                    },
+                                                    onShareWhatsApp = {
+                                                        val text = MonthlyWhatsAppFormatter.buildMonthlySummaryText(
+                                                            group = activeGroup,
+                                                            snapshot = uiState.monthlyDashboard,
+                                                            strings = strings
+                                                        )
+                                                        MonthlyWhatsAppFormatter.shareSummaryText(
+                                                            context = context,
+                                                            message = text,
+                                                            chooserTitle = strings.shareWhatsAppChooserTitle
+                                                        )
+                                                    },
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.MONTHLY_DISBURSEMENTS -> MonthlyDisbursementsScreen(
+                                                    uiState = uiState,
+                                                    onPreviousMonth = viewModel::selectPreviousMonth,
+                                                    onNextMonth = viewModel::selectNextMonth,
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.MONTHLY_OTHER_EXPENSES -> MonthlyOtherLedgerScreen(
+                                                    title = strings.tileMonthlyOtherExpense,
+                                                    emptyMessage = strings.monthlyExpenseEmpty,
+                                                    monthLabel = uiState.monthlyDashboard.marathiMonthYearLabel,
+                                                    items = uiState.monthlyDashboard.monthlyExpenseItems,
+                                                    isIncome = false,
+                                                    onPreviousMonth = viewModel::selectPreviousMonth,
+                                                    onNextMonth = viewModel::selectNextMonth,
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.MONTHLY_OTHER_INCOME -> MonthlyOtherLedgerScreen(
+                                                    title = strings.tileMonthlyOtherIncome,
+                                                    emptyMessage = strings.monthlyIncomeEmpty,
+                                                    monthLabel = uiState.monthlyDashboard.marathiMonthYearLabel,
+                                                    items = uiState.monthlyDashboard.monthlyIncomeItems,
+                                                    isIncome = true,
+                                                    onPreviousMonth = viewModel::selectPreviousMonth,
+                                                    onNextMonth = viewModel::selectNextMonth,
                                                     onBack = { activeDetailPage = null }
                                                 )
 

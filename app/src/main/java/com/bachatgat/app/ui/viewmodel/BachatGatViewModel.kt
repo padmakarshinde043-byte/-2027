@@ -31,6 +31,8 @@ import com.bachatgat.app.data.model.MemberLoanRiskRow
 import com.bachatgat.app.data.model.MemberRole
 import com.bachatgat.app.data.model.MonthlyBatchMemberRow
 import com.bachatgat.app.data.model.MonthlyDashboardSnapshot
+import com.bachatgat.app.data.model.MonthlyDisbursementRow
+import com.bachatgat.app.data.model.MonthlyLedgerItemRow
 import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.data.model.PaidEmiRow
 import com.bachatgat.app.data.model.PaidSavingRow
@@ -871,9 +873,18 @@ class BachatGatViewModel(
                     else -> Unit
                 }
             }
-            val loanAmountRef = loan?.principalAmount
-                ?: state.memberFinancials.firstOrNull { it.memberId == memberId }?.totalLoanTaken
-                ?: 0.0
+            val loanAmountRef = if (loan != null) {
+                val repaidStrictlyBeforeYm = state.allGroupTransactions
+                    .filter { tx ->
+                        tx.loanId == loan.id &&
+                            parseTransactionType(tx.type) == TransactionType.LOAN_REPAYMENT &&
+                            (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) < ym
+                    }
+                    .sumOf { it.amount }
+                (loan.principalAmount - repaidStrictlyBeforeYm).coerceAtLeast(principalPaid)
+            } else {
+                state.memberFinancials.firstOrNull { it.memberId == memberId }?.totalLoanTaken ?: 0.0
+            }
             MemberLoanHistoryRow(
                 id = key,
                 monthLabel = formatMarathiMonthYearFromKey(ym),
@@ -884,7 +895,7 @@ class BachatGatViewModel(
                 finePaid = finePaid,
                 dateMillis = latestDate
             )
-        }.sortedByDescending { it.dateMillis }.take(10)
+        }.sortedWith(compareByDescending<MemberLoanHistoryRow> { it.dateMillis }.thenByDescending { it.id })
     }
 
     // --- Officer Authentication (President / Secretary) ---
@@ -2640,6 +2651,14 @@ class BachatGatViewModel(
             val intSum = lMonthTx.filter { parseTransactionType(it.type) == TransactionType.LOAN_INTEREST }.sumOf { it.amount }
             val fineSum = lMonthTx.filter { parseTransactionType(it.type) == TransactionType.LATE_FEE }.sumOf { it.amount }
             if (repaySum > 0.0 || intSum > 0.0) {
+                val repaidUpToYm = allTx
+                    .filter { tx ->
+                        tx.loanId == loan.id &&
+                            parseTransactionType(tx.type) == TransactionType.LOAN_REPAYMENT &&
+                            (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) <= ymKey
+                    }
+                    .sumOf { it.amount }
+                val remainingAfter = (loan.principalAmount - repaidUpToYm).coerceAtLeast(0.0)
                 paidEmis += PaidEmiRow(
                     loanId = loan.id,
                     memberId = loan.memberId,
@@ -2648,7 +2667,8 @@ class BachatGatViewModel(
                     interestPaid = intSum,
                     finePaid = fineSum,
                     interestRatePercent = loan.interestRatePercent,
-                    dateMillis = lMonthTx.maxOf { it.dateMillis }
+                    dateMillis = lMonthTx.maxOf { it.dateMillis },
+                    remainingLoanAfterPayment = if (remainingAfter <= 0.01) 0.0 else remainingAfter
                 )
             } else if (loan.remainingPrincipal > 0.01) {
                 val isHalfMonth = LoanInterestCalculator.isHalfMonthDisbursement(loan.disbursedAtMillis, ymKey)
@@ -2672,10 +2692,72 @@ class BachatGatViewModel(
             }
         }
 
-        // Monthly summary tiles
-        val monthlyDisbursedTx = monthTx.filter { parseTransactionType(it.type) == TransactionType.LOAN_DISBURSED }
-        val monthlyExpenseTx = monthTx.filter { parseTransactionType(it.type) == TransactionType.OTHER_EXPENSE }
-        val monthlyIncomeTx = monthTx.filter { parseTransactionType(it.type) == TransactionType.OTHER_INCOME }
+        // Monthly summary tiles & dedicated lists
+        val monthlyDisbursedTx = monthTx
+            .filter { parseTransactionType(it.type) == TransactionType.LOAN_DISBURSED }
+            .sortedBy { it.dateMillis }
+        val monthlyExpenseTx = monthTx
+            .filter { parseTransactionType(it.type) == TransactionType.OTHER_EXPENSE }
+            .sortedBy { it.dateMillis }
+        val monthlyIncomeTx = monthTx
+            .filter { parseTransactionType(it.type) == TransactionType.OTHER_INCOME }
+            .sortedBy { it.dateMillis }
+
+        val loanById = loanAccounts.associateBy { it.id }
+        val monthlyDisbursementItems = monthlyDisbursedTx.map { tx ->
+            val mName = tx.memberId?.let { memberMap[it]?.name }.orEmpty().ifBlank { MarathiBankingStrings.noMemberSelected }
+            val rate = tx.interestRatePercent
+                ?: tx.loanId?.let { loanById[it]?.interestRatePercent }
+                ?: group.interestRatePercent
+            MonthlyDisbursementRow(
+                id = tx.id,
+                memberId = tx.memberId.orEmpty(),
+                memberName = mName,
+                amount = tx.amount,
+                interestRatePercent = rate,
+                dateMillis = tx.dateMillis,
+                note = tx.note
+            )
+        }
+        val monthlyExpenseItems = monthlyExpenseTx.map { tx ->
+            MonthlyLedgerItemRow(
+                id = tx.id,
+                title = tx.note.ifBlank { MarathiBankingStrings.otherExpenses },
+                amount = tx.amount,
+                dateMillis = tx.dateMillis
+            )
+        }
+        val monthlyIncomeItems = monthlyIncomeTx.map { tx ->
+            MonthlyLedgerItemRow(
+                id = tx.id,
+                title = tx.note.ifBlank { MarathiBankingStrings.otherIncome },
+                amount = tx.amount,
+                dateMillis = tx.dateMillis
+            )
+        }
+
+        // Monthly Fund Flow Statement (exact reconciliation with totalLiquidFunds)
+        val priorTx = allTx.filter { tx ->
+            (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) < ymKey
+        }
+        val openingLiquidBalance = computeSummary(priorTx).totalLiquidFunds
+        val monthSummary = computeSummary(monthTx)
+        val monthlySavingsInflow = monthSummary.totalSavings + monthSummary.totalExtraSavings
+        val monthlyPrincipalInflow = monthSummary.totalLoanRepayments
+        val monthlyInterestInflow = monthSummary.totalInterestEarned
+        val monthlyFineInflow = monthSummary.totalLateFees
+        val monthlyOtherInflow = monthSummary.totalOtherIncome +
+            monthSummary.totalBankInterestReceived +
+            monthSummary.totalExternalBorrowing
+        val monthlyTotalInflow = monthSummary.totalInflow
+        val totalAvailableFunds = openingLiquidBalance + monthlyTotalInflow
+        val monthlyDisbursedSum = monthSummary.totalLoansDisbursed
+        val monthlyOtherOutflow = monthSummary.totalOtherExpenses +
+            monthSummary.totalSavingRefunds +
+            monthSummary.totalBankLoanRepayments +
+            monthSummary.totalBankInterestPaid
+        val monthlyTotalOutflow = monthSummary.totalOutflow
+        val closingLiquidBalance = totalAvailableFunds - monthlyTotalOutflow
 
         // Group corpus & per-member share
         val totalActiveLoansAmt = if (activeLoanItems.isNotEmpty()) {
@@ -2744,12 +2826,26 @@ class BachatGatViewModel(
             availableBalance = availableBalance,
             totalActiveLoansAmount = totalActiveLoansAmt,
             activeLoansCount = activeLoanItems.size,
-            monthlyDisbursedAmount = monthlyDisbursedTx.sumOf { it.amount },
+            monthlyDisbursedAmount = monthlyDisbursedSum,
             monthlyDisbursedCount = monthlyDisbursedTx.size,
             monthlyExpenseAmount = monthlyExpenseTx.sumOf { it.amount },
             monthlyExpenseCount = monthlyExpenseTx.size,
             monthlyIncomeAmount = monthlyIncomeTx.sumOf { it.amount },
             monthlyIncomeCount = monthlyIncomeTx.size,
+            openingLiquidBalance = openingLiquidBalance,
+            monthlySavingsInflow = monthlySavingsInflow,
+            monthlyPrincipalInflow = monthlyPrincipalInflow,
+            monthlyInterestInflow = monthlyInterestInflow,
+            monthlyFineInflow = monthlyFineInflow,
+            monthlyOtherInflow = monthlyOtherInflow,
+            monthlyTotalInflow = monthlyTotalInflow,
+            totalAvailableFunds = totalAvailableFunds,
+            monthlyOtherOutflow = monthlyOtherOutflow,
+            monthlyTotalOutflow = monthlyTotalOutflow,
+            closingLiquidBalance = closingLiquidBalance,
+            monthlyDisbursementItems = monthlyDisbursementItems,
+            monthlyExpenseItems = monthlyExpenseItems,
+            monthlyIncomeItems = monthlyIncomeItems,
             pendingSavings = pendingSavings,
             paidSavings = paidSavings,
             pendingEmis = pendingEmis,
