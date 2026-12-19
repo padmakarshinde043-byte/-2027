@@ -409,7 +409,6 @@ fun BachatGatApp(
                             viewModel.searchGroupByCode(rawCode) { _ -> onFound() }
                         },
                         onLoginMember = viewModel::loginAsMember,
-                        onOfficerLoginOrSetup = viewModel::loginOrSetupOfficerOnGroup,
                         onUnlockSuperAdminPin = viewModel::unlockOrCreateSuperAdminPin,
                         onShareApp = ::shareSmartBachatApp
                     )
@@ -932,11 +931,6 @@ fun BachatGatApp(
                                             cloudSyncVersion = uiState.cloudSyncVersion,
                                             cloudSyncError = uiState.cloudSyncError,
                                             onManualCloudSyncClick = viewModel::triggerManualCloudSync,
-                                            onSwitchGroupClick = {
-                                                activeDetailPage = null
-                                                currentTab = MainTab.SUMMARY
-                                                viewModel.switchGroupSession()
-                                            },
                                             onOpenOfficerAuth = { role ->
                                                 if (uiState.loggedInOfficer == role) {
                                                     showOfficerAccountDialog = true

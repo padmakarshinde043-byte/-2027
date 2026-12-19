@@ -85,26 +85,6 @@ fun GoogleAuthScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val logoTransition = rememberInfiniteTransition(label = "entry_logo_anim")
-    val logoRotation by logoTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "entry_logo_spin"
-    )
-    val logoPulse by logoTransition.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.03f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "entry_logo_pulse"
-    )
-
     // Silent auto sign-in for returning devices so they open straight into GroupLoginScreen.
     LaunchedEffect(Unit) {
         isSigningIn = true
@@ -175,30 +155,10 @@ fun GoogleAuthScreen(
                 modifier = Modifier.widthIn(max = 400.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    shape = RoundedCornerShape(30.dp),
-                    color = FreshBluePrimary,
-                    border = BorderStroke(3.dp, WarmGoldAccent.copy(alpha = 0.9f)),
-                    shadowElevation = 12.dp,
-                    modifier = Modifier
-                        .size(128.dp)
-                        .graphicsLayer {
-                            scaleX = logoPulse
-                            scaleY = logoPulse
-                            if (isSigningIn) {
-                                rotationZ = logoRotation
-                            }
-                        }
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.smart_bachat_logo),
-                        contentDescription = strings.appDisplayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(30.dp))
-                    )
-                }
+                AnimatedEntryLogo(
+                    isSigningIn = isSigningIn,
+                    contentDescription = strings.appDisplayName
+                )
 
                 Spacer(modifier = Modifier.height(22.dp))
 
@@ -310,5 +270,59 @@ fun GoogleAuthScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AnimatedEntryLogo(
+    isSigningIn: Boolean,
+    contentDescription: String
+) {
+    val logoModifier = if (isSigningIn) {
+        val logoTransition = rememberInfiniteTransition(label = "entry_logo_anim")
+        val logoRotation by logoTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "entry_logo_spin"
+        )
+        val logoPulse by logoTransition.animateFloat(
+            initialValue = 0.97f,
+            targetValue = 1.03f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "entry_logo_pulse"
+        )
+        Modifier
+            .size(128.dp)
+            .graphicsLayer {
+                scaleX = logoPulse
+                scaleY = logoPulse
+                rotationZ = logoRotation
+            }
+    } else {
+        Modifier.size(128.dp)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(30.dp),
+        color = FreshBluePrimary,
+        border = BorderStroke(3.dp, WarmGoldAccent.copy(alpha = 0.9f)),
+        shadowElevation = 12.dp,
+        modifier = logoModifier
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.smart_bachat_logo),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(30.dp))
+        )
     }
 }

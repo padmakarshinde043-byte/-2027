@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -193,38 +194,43 @@ class BachatGatViewModel(
 
     init {
         viewModelScope.launch {
+            var resolvedGroupId: String? = null
             try {
-                if (isSuperAdminEmailFlag && preferences.getSuperAdminPinHash() == null) {
+                val savedGroupId = preferences.getSelectedGroupId()
+                if (!savedGroupId.isNullOrBlank()) {
+                    resolvedGroupId = savedGroupId
+                } else {
+                    val localSnap = repository.getFullLocalSnapshot()
+                    val hasRealLocalData = localSnap.members.isNotEmpty() ||
+                        localSnap.transactions.isNotEmpty() ||
+                        localSnap.loanAccounts.isNotEmpty() ||
+                        localSnap.loanRequests.isNotEmpty() ||
+                        localSnap.groupNotices.isNotEmpty()
+                    if (hasRealLocalData && localSnap.groups.isNotEmpty()) {
+                        val existingId = localSnap.groups.first().id
+                        preferences.setSelectedGroupId(existingId)
+                        resolvedGroupId = existingId
+                    }
+                }
+            } finally {
+                // Render UI immediately without blocking on remote network calls
+                _isBootstrapping.value = false
+            }
+
+            if (isSuperAdminEmailFlag && preferences.getSuperAdminPinHash() == null) {
+                launch {
                     val remotePin = cloudSync.fetchSuperAdminPinHash(currentUserId)
                     if (!remotePin.isNullOrBlank()) {
                         preferences.setSuperAdminPinHash(remotePin)
                     }
                 }
+            }
 
-                val savedGroupId = preferences.getSelectedGroupId()
-                val localSnap = repository.getFullLocalSnapshot()
-                val hasRealLocalData = localSnap.members.isNotEmpty() ||
-                    localSnap.transactions.isNotEmpty() ||
-                    localSnap.loanAccounts.isNotEmpty() ||
-                    localSnap.loanRequests.isNotEmpty() ||
-                    localSnap.groupNotices.isNotEmpty()
-
-                val resolvedGroupId: String? = when {
-                    !savedGroupId.isNullOrBlank() -> savedGroupId
-                    hasRealLocalData && localSnap.groups.isNotEmpty() -> {
-                        val existingId = localSnap.groups.first().id
-                        preferences.setSelectedGroupId(existingId)
-                        existingId
-                    }
-                    else -> null
-                }
-
-                if (!resolvedGroupId.isNullOrBlank()) {
-                    lastAppOpenSyncMillis = System.currentTimeMillis()
+            if (!resolvedGroupId.isNullOrBlank()) {
+                lastAppOpenSyncMillis = System.currentTimeMillis()
+                launch {
                     performCloudSync(userInitiated = false)
                 }
-            } finally {
-                _isBootstrapping.value = false
             }
         }
 
@@ -334,22 +340,26 @@ class BachatGatViewModel(
         MultiGroupAndAdminSnapshot(bootstrapping, preview, searching, searchErr, admin)
     }
 
-    private val filtersFlow = combine(
-        _selectedPeriod,
-        _selectedCategory,
-        _searchQuery,
+    private val monthSelectionFlow = combine(
         _selectedYearMonth,
         _selectedMemberForLoanView
-    ) { period, category, query, ym, selectedMemberId ->
-        FilterParams(period, category, query, ym.first, ym.second, selectedMemberId)
+    ) { ym, selectedMemberId ->
+        MonthSelectionParams(ym.first, ym.second, selectedMemberId)
     }
 
-    val uiState: StateFlow<BachatGatUiState> = combine(
+    private val txFilterFlow = combine(
+        _selectedPeriod,
+        _selectedCategory,
+        _searchQuery
+    ) { period, category, query ->
+        TxFilterParams(period, category, query)
+    }
+
+    // Heavy ledger & monthly snapshot calculations decoupled from search/category filters and run off Main
+    private val computedLedgerFlow = combine(
         groupLedgerDataFlow,
-        filtersFlow,
-        authAndNoticesFlow,
-        multiGroupAndAdminFlow
-    ) { ledger, filters, authAndNotices, multiGroup ->
+        monthSelectionFlow
+    ) { ledger, monthSel ->
         val activeGroup = ledger.group
         val members = ledger.members
         val allTx = ledger.transactions
@@ -357,28 +367,10 @@ class BachatGatViewModel(
         val loanRequests = ledger.loanRequests
 
         val memberMap = members.associateBy { it.id }
-        val periodStart = periodStartMillis(filters.period)
-        val periodTx = if (periodStart == null) {
-            allTx
-        } else {
-            allTx.filter { it.dateMillis >= periodStart }
-        }
-
-        val queryLower = filters.query.trim().lowercase()
-        val filteredTx = periodTx.filter { tx ->
-            val typeMatch = filters.category == null || tx.type == filters.category.name
-            val queryMatch = if (queryLower.isEmpty()) {
-                true
-            } else {
-                val memberName = tx.memberId?.let { memberMap[it]?.name }.orEmpty().lowercase()
-                val note = tx.note.lowercase()
-                memberName.contains(queryLower) || note.contains(queryLower)
-            }
-            typeMatch && queryMatch
-        }
+        val txByMember = allTx.groupBy { it.memberId }
 
         val memberFinancials = members.map { member ->
-            val mTx = allTx.filter { it.memberId == member.id }
+            val mTx = txByMember[member.id].orEmpty()
             var savings = 0.0
             var loanTaken = 0.0
             var loanRepaid = 0.0
@@ -422,27 +414,18 @@ class BachatGatViewModel(
                 loanAccounts = loanAccounts,
                 loanRequests = loanRequests,
                 overallSummary = overallSummary,
-                year = filters.year,
-                monthIndex = filters.monthIndex
+                year = monthSel.year,
+                monthIndex = monthSel.monthIndex
             )
         } else {
             MonthlyDashboardSnapshot(
-                year = filters.year,
-                monthIndex = filters.monthIndex,
-                yearMonthKey = formatYearMonthKey(filters.year, filters.monthIndex),
-                marathiMonthYearLabel = formatMarathiMonthYear(filters.year, filters.monthIndex)
+                year = monthSel.year,
+                monthIndex = monthSel.monthIndex,
+                yearMonthKey = formatYearMonthKey(monthSel.year, monthSel.monthIndex),
+                marathiMonthYearLabel = formatMarathiMonthYear(monthSel.year, monthSel.monthIndex)
             )
         }
 
-        val validLoggedInMemberId = authAndNotices.loggedInMemberId
-            ?.takeIf { id -> members.any { it.id == id } }
-        val resolvedSelectedMemberId = filters.selectedMemberForLoanViewId
-            ?.takeIf { id -> members.any { it.id == id } }
-            ?: validLoggedInMemberId
-            ?: members.firstOrNull()?.id
-
-        val todayYmKey = currentYearMonthKey()
-        val selectedYmEditable = authAndNotices.isElevatedSession || monthlySnapshot.yearMonthKey >= todayYmKey
         val batchRows = if (activeGroup != null) {
             computeBatchEntryRows(
                 group = activeGroup,
@@ -455,25 +438,82 @@ class BachatGatViewModel(
             emptyList()
         }
 
+        ComputedLedgerSnapshot(
+            ledger = ledger,
+            memberMap = memberMap,
+            memberFinancials = memberFinancials,
+            overallSummary = overallSummary,
+            monthlyDashboard = monthlySnapshot,
+            batchEntryRows = batchRows,
+            requestedSelectedMemberId = monthSel.selectedMemberForLoanViewId
+        )
+    }.flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<BachatGatUiState> = combine(
+        computedLedgerFlow,
+        txFilterFlow,
+        authAndNoticesFlow,
+        multiGroupAndAdminFlow
+    ) { computed, txFilter, authAndNotices, multiGroup ->
+        val ledger = computed.ledger
+        val activeGroup = ledger.group
+        val members = ledger.members
+        val allTx = ledger.transactions
+        val memberMap = computed.memberMap
+
+        val periodStart = periodStartMillis(txFilter.period)
+        val periodTx = if (periodStart == null) {
+            allTx
+        } else {
+            allTx.filter { it.dateMillis >= periodStart }
+        }
+
+        val queryLower = txFilter.query.trim().lowercase()
+        val filteredTx = if (txFilter.category == null && queryLower.isEmpty()) {
+            periodTx
+        } else {
+            periodTx.filter { tx ->
+                val typeMatch = txFilter.category == null || tx.type == txFilter.category.name
+                val queryMatch = if (queryLower.isEmpty()) {
+                    true
+                } else {
+                    val memberName = tx.memberId?.let { memberMap[it]?.name }.orEmpty().lowercase()
+                    val note = tx.note.lowercase()
+                    memberName.contains(queryLower) || note.contains(queryLower)
+                }
+                typeMatch && queryMatch
+            }
+        }
+
+        val validLoggedInMemberId = authAndNotices.loggedInMemberId
+            ?.takeIf { id -> members.any { it.id == id } }
+        val resolvedSelectedMemberId = computed.requestedSelectedMemberId
+            ?.takeIf { id -> members.any { it.id == id } }
+            ?: validLoggedInMemberId
+            ?: members.firstOrNull()?.id
+
+        val todayYmKey = currentYearMonthKey()
+        val selectedYmEditable = authAndNotices.isElevatedSession || computed.monthlyDashboard.yearMonthKey >= todayYmKey
+
         BachatGatUiState(
             isLoading = multiGroup.isBootstrapping,
             activeGroup = activeGroup,
             members = members,
-            memberFinancials = memberFinancials,
+            memberFinancials = computed.memberFinancials,
             allGroupTransactions = allTx,
             periodTransactions = periodTx,
             filteredTransactions = filteredTx,
-            loanAccounts = loanAccounts,
-            loanRequests = loanRequests,
+            loanAccounts = ledger.loanAccounts,
+            loanRequests = ledger.loanRequests,
             groupNotices = authAndNotices.notices,
-            monthlyDashboard = monthlySnapshot,
+            monthlyDashboard = computed.monthlyDashboard,
             selectedMemberForLoanViewId = resolvedSelectedMemberId,
             loggedInMemberId = validLoggedInMemberId,
             periodSummary = computeSummary(periodTx),
-            overallSummary = overallSummary,
-            selectedPeriod = filters.period,
-            selectedCategoryFilter = filters.category,
-            searchQuery = filters.query,
+            overallSummary = computed.overallSummary,
+            selectedPeriod = txFilter.period,
+            selectedCategoryFilter = txFilter.category,
+            searchQuery = txFilter.query,
             language = AppLanguage.MARATHI,
             loggedInOfficer = authAndNotices.loggedInOfficer,
             isElevatedSession = authAndNotices.isElevatedSession,
@@ -481,7 +521,7 @@ class BachatGatViewModel(
             hasSecretaryPassword = authAndNotices.hasSecretaryPassword,
             currentYearMonthKey = todayYmKey,
             isSelectedMonthEditable = selectedYmEditable,
-            batchEntryRows = batchRows,
+            batchEntryRows = computed.batchEntryRows,
             googleUserEmail = currentUserEmail.orEmpty(),
             googleUserName = currentUserDisplayName.orEmpty(),
             isCloudSyncing = authAndNotices.cloudStatus.isSyncing,
@@ -499,7 +539,7 @@ class BachatGatViewModel(
             adminRegisteredGroups = multiGroup.admin.adminRegisteredGroups,
             isAdminBusy = multiGroup.admin.isAdminBusy
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = BachatGatUiState(
@@ -884,7 +924,8 @@ class BachatGatViewModel(
             _isSearchingGroup.value = true
             _groupSearchError.value = null
             val cloudRes = cloudSync.searchGroupPreviewByCode(code)
-            val preview = cloudRes.getOrNull() ?: findLocalGroupPreviewFallback(code)
+            val rawPreview = cloudRes.getOrNull() ?: findLocalGroupPreviewFallback(code)
+            val preview = rawPreview?.let(::ensureOfficersInPreview)
             _isSearchingGroup.value = false
             if (preview != null) {
                 _searchedGroupPreview.value = preview
@@ -896,16 +937,66 @@ class BachatGatViewModel(
         }
     }
 
+    private fun ensureOfficersInPreview(preview: GroupSearchPreview): GroupSearchPreview {
+        val group = preview.group
+        val combined = preview.members.toMutableList()
+        val hasPresident = combined.any { parseMemberRole(it.role) == MemberRole.PRESIDENT }
+        if (!hasPresident && group.presidentName.isNotBlank()) {
+            combined.add(
+                0,
+                MemberEntity(
+                    id = "officer_president_${group.id}",
+                    groupId = group.id,
+                    name = group.presidentName.trim(),
+                    phone = group.presidentPhone.trim(),
+                    role = MemberRole.PRESIDENT.name,
+                    passwordHash = ""
+                )
+            )
+        }
+        val hasSecretary = combined.any { parseMemberRole(it.role) == MemberRole.SECRETARY }
+        if (!hasSecretary && group.secretaryName.isNotBlank()) {
+            val insertIdx = if (combined.any { parseMemberRole(it.role) == MemberRole.PRESIDENT }) 1 else 0
+            combined.add(
+                insertIdx,
+                MemberEntity(
+                    id = "officer_secretary_${group.id}",
+                    groupId = group.id,
+                    name = group.secretaryName.trim(),
+                    phone = group.secretaryPhone.trim(),
+                    role = MemberRole.SECRETARY.name,
+                    passwordHash = ""
+                )
+            )
+        }
+        val sorted = combined.sortedWith(
+            compareBy<MemberEntity>(
+                {
+                    when (parseMemberRole(it.role)) {
+                        MemberRole.PRESIDENT -> 0
+                        MemberRole.SECRETARY -> 1
+                        MemberRole.TREASURER -> 2
+                        MemberRole.MEMBER -> 3
+                    }
+                },
+                { it.name.lowercase() }
+            )
+        )
+        return preview.copy(members = sorted)
+    }
+
     private suspend fun findLocalGroupPreviewFallback(code: String): GroupSearchPreview? {
         val snap = repository.getFullLocalSnapshot()
         val group = snap.groups.firstOrNull { it.id.equals(code, ignoreCase = true) } ?: return null
         val members = snap.members.filter { it.groupId == group.id }
         val passwords = readLocalOfficerPasswords()
-        return GroupSearchPreview(
-            group = group,
-            officerPasswords = passwords,
-            members = members,
-            establishmentDateMillis = preferences.getEstablishmentDateMillis()
+        return ensureOfficersInPreview(
+            GroupSearchPreview(
+                group = group,
+                officerPasswords = passwords,
+                members = members,
+                establishmentDateMillis = preferences.getEstablishmentDateMillis()
+            )
         )
     }
 
@@ -922,10 +1013,11 @@ class BachatGatViewModel(
             return OfficerAuthResult.Error(strings.wrongPasswordError)
         }
 
-        val preview = _searchedGroupPreview.value?.takeIf { it.group.id.equals(code, ignoreCase = true) }
+        val rawPreview = _searchedGroupPreview.value?.takeIf { it.group.id.equals(code, ignoreCase = true) }
             ?: cloudSync.searchGroupPreviewByCode(code).getOrNull()
             ?: findLocalGroupPreviewFallback(code)
             ?: return OfficerAuthResult.Error(strings.groupNotFoundMessage)
+        val preview = ensureOfficersInPreview(rawPreview)
 
         val member = preview.members.firstOrNull { it.id == memberId }
             ?: return OfficerAuthResult.Error(strings.selectMemberPlaceholder)
@@ -955,7 +1047,8 @@ class BachatGatViewModel(
             return OfficerAuthResult.Error(strings.wrongPasswordError)
         }
 
-        activateGroupSessionFromCloud(preview, member.id, if (matchesOfficerPwd) officerRoleForMember else null)
+        // Automatically grant President/Secretary edit privileges whenever they log in via their own name
+        activateGroupSessionFromCloud(preview, member.id, officerRoleForMember)
         _searchedGroupPreview.value = null
         _groupSearchError.value = null
         _messages.emit(strings.loginSuccessMessage)
@@ -1212,8 +1305,16 @@ class BachatGatViewModel(
         if (!isSuperAdminEmailFlag || !_isSuperAdminUnlocked.value) return
         val cleanName = groupName.trim()
         val cleanCode = FirestoreCloudSyncRepository.normalizeGroupCodeOrNull(groupCodeInput)
+        val presNameClean = presidentName.trim()
+        val presPhoneClean = presidentPhone.trim()
+        val secNameClean = secretaryName.trim()
+        val secPhoneClean = secretaryPhone.trim()
         if (cleanName.isBlank() || cleanCode == null) {
             viewModelScope.launch { _messages.emit("कृपया वैध गट नाव आणि गट कोड प्रविष्ट करा.") }
+            return
+        }
+        if (presNameClean.isBlank() || presPhoneClean.isBlank() || secNameClean.isBlank() || secPhoneClean.isBlank()) {
+            viewModelScope.launch { _messages.emit("कृपया अध्यक्ष आणि सचिव दोघांचेही पूर्ण नाव व मोबाईल क्रमांक भरा.") }
             return
         }
 
@@ -3600,13 +3701,26 @@ class BachatGatViewModel(
         val loanRequests: List<LoanRequestEntity>
     )
 
-    private data class FilterParams(
-        val period: PeriodFilter,
-        val category: TransactionType?,
-        val query: String,
+    private data class MonthSelectionParams(
         val year: Int,
         val monthIndex: Int,
         val selectedMemberForLoanViewId: String?
+    )
+
+    private data class TxFilterParams(
+        val period: PeriodFilter,
+        val category: TransactionType?,
+        val query: String
+    )
+
+    private data class ComputedLedgerSnapshot(
+        val ledger: GroupLedgerData,
+        val memberMap: Map<String, MemberEntity>,
+        val memberFinancials: List<MemberFinancials>,
+        val overallSummary: PeriodSummary,
+        val monthlyDashboard: MonthlyDashboardSnapshot,
+        val batchEntryRows: List<MonthlyBatchMemberRow>,
+        val requestedSelectedMemberId: String?
     )
 
     private data class CloudStatusSnapshot(

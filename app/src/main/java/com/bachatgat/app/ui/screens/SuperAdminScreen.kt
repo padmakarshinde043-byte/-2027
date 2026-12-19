@@ -165,7 +165,6 @@ fun SuperAdminScreen(
                 val secPwd = MemberPasswordGenerator.defaultPasswordForMember(group.secretaryName)
                 appendLine("सचिव: ${group.secretaryName} (पासवर्ड: $secPwd)")
             }
-            appendLine("सभासद डिफॉल्ट पासवर्ड नियम: नावाची 3 इंग्रजी अक्षरे + 2027")
         }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -428,7 +427,7 @@ fun SuperAdminScreen(
                             HorizontalDivider(color = SoftGoldBorder.copy(alpha = 0.6f))
 
                             Text(
-                                text = "अध्यक्ष व सचिव माहिती (पासवर्ड रिकामा ठेवल्यास ...2027 बनेल)",
+                                text = "अध्यक्ष व सचिव माहिती (दोन्ही अनिवार्य)",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = FreshBluePrimary
                             )
@@ -436,7 +435,7 @@ fun SuperAdminScreen(
                             OutlinedTextField(
                                 value = presidentName,
                                 onValueChange = { presidentName = it },
-                                label = { Text("${strings.rolePresident} नाव") },
+                                label = { Text("${strings.rolePresident} पूर्ण नाव *") },
                                 singleLine = true,
                                 colors = fintechTextFieldColors(),
                                 modifier = Modifier
@@ -450,11 +449,13 @@ fun SuperAdminScreen(
                                 OutlinedTextField(
                                     value = presidentPhone,
                                     onValueChange = { presidentPhone = it },
-                                    label = { Text("${strings.rolePresident} मोबाईल") },
+                                    label = { Text("${strings.rolePresident} मोबाईल *") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     colors = fintechTextFieldColors(),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("admin_president_phone_input")
                                 )
                                 OutlinedTextField(
                                     value = presidentPassword,
@@ -469,10 +470,12 @@ fun SuperAdminScreen(
                             OutlinedTextField(
                                 value = secretaryName,
                                 onValueChange = { secretaryName = it },
-                                label = { Text("${strings.roleSecretary} नाव (ऐच्छिक)") },
+                                label = { Text("${strings.roleSecretary} पूर्ण नाव *") },
                                 singleLine = true,
                                 colors = fintechTextFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("admin_secretary_name_input")
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -481,11 +484,13 @@ fun SuperAdminScreen(
                                 OutlinedTextField(
                                     value = secretaryPhone,
                                     onValueChange = { secretaryPhone = it },
-                                    label = { Text("${strings.roleSecretary} मोबाईल") },
+                                    label = { Text("${strings.roleSecretary} मोबाईल *") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     colors = fintechTextFieldColors(),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("admin_secretary_phone_input")
                                 )
                                 OutlinedTextField(
                                     value = secretaryPassword,
@@ -525,7 +530,13 @@ fun SuperAdminScreen(
                                         secretaryPassword = ""
                                     }
                                 },
-                                enabled = !uiState.isAdminBusy && groupName.isNotBlank() && groupCode.isNotBlank(),
+                                enabled = !uiState.isAdminBusy &&
+                                    groupName.isNotBlank() &&
+                                    groupCode.isNotBlank() &&
+                                    presidentName.isNotBlank() &&
+                                    presidentPhone.isNotBlank() &&
+                                    secretaryName.isNotBlank() &&
+                                    secretaryPhone.isNotBlank(),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = FreshGreenAccent,

@@ -205,9 +205,6 @@ fun OfficerAuthDialog(
                             )
                         }
                     },
-                    supportingText = if (!isPasswordConfigured && errorMessage == null) {
-                        { Text(strings.passwordRuleHint) }
-                    } else null,
                     isError = errorMessage != null,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -485,7 +482,6 @@ fun ChangePasswordDialog(
                     singleLine = true,
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    supportingText = { Text(strings.passwordRuleHint) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("change_new_password_input")

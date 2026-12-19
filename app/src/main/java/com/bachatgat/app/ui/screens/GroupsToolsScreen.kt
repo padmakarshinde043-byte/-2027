@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,7 +86,6 @@ fun GroupsToolsScreen(
     cloudSyncVersion: Long,
     cloudSyncError: String?,
     onManualCloudSyncClick: () -> Unit,
-    onSwitchGroupClick: () -> Unit,
     onOpenOfficerAuth: (OfficerRole) -> Unit,
     onChangePasswordClick: () -> Unit,
     onLogoutClick: () -> Unit,
@@ -104,8 +102,8 @@ fun GroupsToolsScreen(
         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Section 0: Cloud Data Sync & Switch Group
-        item {
+        // Section 0: Firebase Sync (group-isolated folder)
+        item(key = "tools_firebase_sync") {
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
@@ -186,80 +184,48 @@ fun GroupsToolsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    val syncInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = onManualCloudSyncClick,
+                        enabled = !isCloudSyncing,
+                        interactionSource = syncInteraction,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FreshBluePrimary,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .pressScaleFeedback(syncInteraction, enabled = !isCloudSyncing)
+                            .testTag("tools_cloud_sync_button")
                     ) {
-                        val syncInteraction = remember { MutableInteractionSource() }
-                        Button(
-                            onClick = onManualCloudSyncClick,
-                            enabled = !isCloudSyncing,
-                            interactionSource = syncInteraction,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FreshBluePrimary,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .pressScaleFeedback(syncInteraction, enabled = !isCloudSyncing)
-                                .testTag("tools_cloud_sync_button")
-                        ) {
-                            if (isCloudSyncing) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.CloudSync,
-                                    contentDescription = strings.cloudSyncNowButton,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isCloudSyncing) strings.cloudSyncingStatus else strings.cloudSyncNowButton,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        val switchGroupInteraction = remember { MutableInteractionSource() }
-                        OutlinedButton(
-                            onClick = onSwitchGroupClick,
-                            interactionSource = switchGroupInteraction,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.55f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = FreshOrangeDeepText
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .pressScaleFeedback(switchGroupInteraction)
-                                .testTag("tools_switch_group_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.SwapHoriz,
-                                contentDescription = strings.switchGroupAction,
+                        if (isCloudSyncing) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = strings.switchGroupAction,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudSync,
+                                contentDescription = strings.cloudSyncNowButton,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isCloudSyncing) strings.cloudSyncingStatus else strings.cloudSyncNowButton,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
         }
 
-        // Section 1: President & Secretary Login and Password Security
-        item {
+        // Section 1: Officer Account Controls
+        item(key = "tools_officer_security") {
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
@@ -401,26 +367,12 @@ fun GroupsToolsScreen(
                             Text(strings.officerLoginButton)
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = SoftGoldChampagne.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, SoftGoldBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = strings.defaultPasswordHintLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = FreshBlueDeepText,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                        )
-                    }
                 }
             }
         }
 
         // Section 2: Group Rules & Settings
-        item {
+        item(key = "tools_group_settings") {
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
@@ -560,8 +512,8 @@ fun GroupsToolsScreen(
             }
         }
 
-        // Section 3: Backup & Restore
-        item {
+        // Section 3: Local Backup & Restore
+        item(key = "tools_local_backup") {
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),

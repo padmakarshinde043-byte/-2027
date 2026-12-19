@@ -34,13 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.automirrored.outlined.ContactSupport
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ContactSupport
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
@@ -98,7 +96,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bachatgat.app.R
-import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.ui.components.fintechTextFieldColors
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.CrispInkPrimary
@@ -111,9 +108,6 @@ import com.bachatgat.app.ui.theme.FreshGreenContainer
 import com.bachatgat.app.ui.theme.FreshGreenDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeContainer
 import com.bachatgat.app.ui.theme.FreshOrangeDeepText
-import com.bachatgat.app.ui.theme.FreshOrangeSecondary
-import com.bachatgat.app.ui.theme.FreshSkyBlue
-import com.bachatgat.app.ui.theme.FreshSkyContainer
 import com.bachatgat.app.ui.theme.PureWhiteSurface
 import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.theme.SoftGoldChampagne
@@ -123,7 +117,6 @@ import com.bachatgat.app.ui.viewmodel.BachatGatUiState
 import com.bachatgat.app.ui.viewmodel.OfficerAuthResult
 import kotlinx.coroutines.launch
 
-private enum class LoginSubTab { MEMBER_LOGIN, OFFICER_SETUP }
 private enum class LoginFooterDestination { HOME, ABOUT, CONTACT }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,7 +126,6 @@ fun GroupLoginScreen(
     snackbarHostState: SnackbarHostState,
     onSearchGroup: (String, () -> Unit) -> Unit,
     onLoginMember: suspend (groupCode: String, memberId: String, password: String) -> OfficerAuthResult,
-    onOfficerLoginOrSetup: suspend (groupCode: String, role: OfficerRole, password: String) -> OfficerAuthResult,
     onUnlockSuperAdminPin: suspend (pin: String, confirmPin: String?) -> OfficerAuthResult,
     onShareApp: () -> Unit,
     modifier: Modifier = Modifier
@@ -142,17 +134,12 @@ fun GroupLoginScreen(
     val scope = rememberCoroutineScope()
 
     var footerDestination by remember { mutableStateOf(LoginFooterDestination.HOME) }
-    var activeSubTab by remember { mutableStateOf(LoginSubTab.MEMBER_LOGIN) }
 
     var groupCodeInput by remember { mutableStateOf("") }
     var selectedMemberId by remember { mutableStateOf<String?>(null) }
     var memberDropdownExpanded by remember { mutableStateOf(false) }
     var memberPassword by remember { mutableStateOf("") }
     var showMemberPassword by remember { mutableStateOf(false) }
-
-    var selectedOfficerRole by remember { mutableStateOf(OfficerRole.PRESIDENT) }
-    var officerPassword by remember { mutableStateOf("") }
-    var showOfficerPassword by remember { mutableStateOf(false) }
 
     var loginError by remember { mutableStateOf<String?>(null) }
     var isLoggingIn by remember { mutableStateOf(false) }
@@ -166,7 +153,21 @@ fun GroupLoginScreen(
     var showSuperAdminPinDialog by remember { mutableStateOf(false) }
 
     val preview = uiState.searchedGroupPreview
-    val membersInPreview = preview?.members.orEmpty()
+    val membersInPreview = remember(preview?.group?.id, preview?.members) {
+        preview?.members.orEmpty().sortedWith(
+            compareBy(
+                { member ->
+                    when (member.role) {
+                        "PRESIDENT" -> 0
+                        "SECRETARY" -> 1
+                        "TREASURER" -> 2
+                        else -> 3
+                    }
+                },
+                { it.name }
+            )
+        )
+    }
 
     LaunchedEffect(preview?.group?.id, membersInPreview.size) {
         if (preview != null && selectedMemberId != null && membersInPreview.none { it.id == selectedMemberId }) {
@@ -174,26 +175,7 @@ fun GroupLoginScreen(
         }
     }
 
-    // Subtle smooth rotation & breathing pulse on the login emblem while loading/signing in
-    val infiniteTransition = rememberInfiniteTransition(label = "login_logo_motion")
-    val gentleSpin by infiniteTransition.animateFloat(
-        initialValue = -6f,
-        targetValue = 6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "login_logo_sway"
-    )
-    val activeSpin by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "login_logo_spin"
-    )
+    val isBusy = uiState.isSearchingGroup || isLoggingIn
 
     if (footerDestination == LoginFooterDestination.ABOUT) {
         AboutUsScreen(
@@ -242,7 +224,7 @@ fun GroupLoginScreen(
                             testTag = "login_footer_about"
                         )
                         LoginBottomBarButton(
-                            icon = Icons.Outlined.ContactSupport,
+                            icon = Icons.AutoMirrored.Outlined.ContactSupport,
                             label = strings.contactUsTitle,
                             selected = false,
                             onClick = { footerDestination = LoginFooterDestination.CONTACT },
@@ -271,11 +253,11 @@ fun GroupLoginScreen(
                     .fillMaxSize()
                     .widthIn(max = 600.dp)
                     .statusBarsPadding(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. SmartBachat Plus Hero with Animated Logo + Tagline (ONLY shown on Login & Splash)
-                item {
+                // 1. SmartBachat Plus Hero with Logo (spins ONLY while busy for silky-smooth idle performance)
+                item(key = "login_hero") {
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = FreshBluePrimary),
@@ -290,50 +272,28 @@ fun GroupLoginScreen(
                                         colors = listOf(FreshBlueDeepText, FreshBluePrimary)
                                     )
                                 )
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                                .padding(horizontal = 18.dp, vertical = 18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            val isBusy = uiState.isSearchingGroup || isLoggingIn
-                            Surface(
-                                shape = CircleShape,
-                                color = PureWhiteSurface,
-                                border = BorderStroke(2.5.dp, WarmGoldAccent),
-                                shadowElevation = 6.dp,
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        val now = System.currentTimeMillis()
-                                        if (now - lastSecretTapMillis > 2500L) {
-                                            secretTapCount = 1
-                                        } else {
-                                            secretTapCount++
-                                        }
-                                        lastSecretTapMillis = now
-                                        if (secretTapCount >= 5) {
-                                            secretTapCount = 0
-                                            if (uiState.isSuperAdminEmail) {
-                                                showSuperAdminPinDialog = true
-                                            }
+                            AnimatedBusyLogo(
+                                isBusy = isBusy,
+                                contentDescription = strings.appDisplayName,
+                                onTap = {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSecretTapMillis > 2500L) {
+                                        secretTapCount = 1
+                                    } else {
+                                        secretTapCount++
+                                    }
+                                    lastSecretTapMillis = now
+                                    if (secretTapCount >= 5) {
+                                        secretTapCount = 0
+                                        if (uiState.isSuperAdminEmail) {
+                                            showSuperAdminPinDialog = true
                                         }
                                     }
-                                    .testTag("login_brand_logo")
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.smart_bachat_logo),
-                                    contentDescription = strings.appDisplayName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(4.dp)
-                                        .clip(CircleShape)
-                                        .graphicsLayer {
-                                            rotationZ = if (isBusy) activeSpin else gentleSpin
-                                        }
-                                )
-                            }
+                                }
+                            )
 
                             Spacer(modifier = Modifier.height(10.dp))
 
@@ -366,46 +326,8 @@ fun GroupLoginScreen(
                     }
                 }
 
-                // 2. Mode Switcher Tabs: लॉगिन | पदाधिकारी सेटअप
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = SoftGoldChampagne,
-                        border = BorderStroke(1.dp, SoftGoldBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            SubTabPill(
-                                label = strings.memberLoginButton.substringBefore(" "),
-                                selected = activeSubTab == LoginSubTab.MEMBER_LOGIN,
-                                onClick = {
-                                    activeSubTab = LoginSubTab.MEMBER_LOGIN
-                                    loginError = null
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("login_tab_member")
-                            )
-                            SubTabPill(
-                                label = strings.officerSectionTitle.substringBefore(" "),
-                                selected = activeSubTab == LoginSubTab.OFFICER_SETUP,
-                                onClick = {
-                                    activeSubTab = LoginSubTab.OFFICER_SETUP
-                                    loginError = null
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("login_tab_officer")
-                            )
-                        }
-                    }
-                }
-
-                // 3. Group Code Search + Login Form Card
-                item {
+                // 2. Single Unified Login Card (Group Code -> Search -> Select Name -> Password -> Login)
+                item(key = "unified_login_card") {
                     Card(
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
@@ -414,9 +336,15 @@ fun GroupLoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(11.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            Text(
+                                text = strings.memberLoginButton,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = FreshBlueDeepText
+                            )
+
                             // Group Code + Search Button Row
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -430,7 +358,6 @@ fun GroupLoginScreen(
                                         loginError = null
                                     },
                                     label = { Text(strings.groupCodeInputLabel) },
-                                    placeholder = { Text("उदा. BG10296C") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
                                         capitalization = KeyboardCapitalization.Characters
@@ -509,7 +436,7 @@ fun GroupLoginScreen(
                                         )
                                         if (preview != null) {
                                             Text(
-                                                text = "[ ${strings.groupCodeBadgePrefix} ${preview.group.id} ] • ${preview.members.size} ${strings.membersCountSuffix}",
+                                                text = "[ ${strings.groupCodeBadgePrefix} ${preview.group.id} ] • ${membersInPreview.size} ${strings.membersCountSuffix}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = FreshGreenDeepText.copy(alpha = 0.85f)
                                             )
@@ -526,358 +453,171 @@ fun GroupLoginScreen(
                                 )
                             }
 
-                            if (activeSubTab == LoginSubTab.MEMBER_LOGIN) {
-                                // Member Dropdown
-                                val selectedMember = membersInPreview.firstOrNull { it.id == selectedMemberId }
-                                ExposedDropdownMenuBox(
+                            // Unified Member Name Dropdown (automatically includes President & Secretary)
+                            val selectedMember = membersInPreview.firstOrNull { it.id == selectedMemberId }
+                            ExposedDropdownMenuBox(
+                                expanded = memberDropdownExpanded,
+                                onExpandedChange = {
+                                    if (membersInPreview.isNotEmpty()) {
+                                        memberDropdownExpanded = !memberDropdownExpanded
+                                    }
+                                }
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedMember?.name ?: "",
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text(strings.selectMemberPlaceholder) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Person,
+                                            contentDescription = strings.selectMemberPlaceholder,
+                                            tint = FreshBluePrimary
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = memberDropdownExpanded)
+                                    },
+                                    colors = fintechTextFieldColors(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                        .testTag("login_member_dropdown")
+                                )
+                                ExposedDropdownMenu(
                                     expanded = memberDropdownExpanded,
-                                    onExpandedChange = {
-                                        if (membersInPreview.isNotEmpty()) {
-                                            memberDropdownExpanded = !memberDropdownExpanded
-                                        }
-                                    }
+                                    onDismissRequest = { memberDropdownExpanded = false }
                                 ) {
-                                    OutlinedTextField(
-                                        value = selectedMember?.name ?: "",
-                                        onValueChange = {},
-                                        readOnly = true,
-                                        label = { Text(strings.selectMemberLoginLabel) },
-                                        placeholder = { Text(strings.selectMemberPlaceholder) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Person,
-                                                contentDescription = strings.selectMemberLoginLabel,
-                                                tint = FreshBluePrimary
-                                            )
-                                        },
-                                        trailingIcon = {
-                                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = memberDropdownExpanded)
-                                        },
-                                        colors = fintechTextFieldColors(),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                            .testTag("login_member_dropdown")
-                                    )
-                                    ExposedDropdownMenu(
-                                        expanded = memberDropdownExpanded,
-                                        onDismissRequest = { memberDropdownExpanded = false }
-                                    ) {
-                                        membersInPreview.forEach { member ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = member.name,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                },
-                                                onClick = {
-                                                    selectedMemberId = member.id
-                                                    memberDropdownExpanded = false
-                                                    loginError = null
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Password Field
-                                OutlinedTextField(
-                                    value = memberPassword,
-                                    onValueChange = {
-                                        memberPassword = it
-                                        loginError = null
-                                    },
-                                    label = { Text(strings.passwordLabel) },
-                                    placeholder = { Text("उदा. pcs2027") },
-                                    singleLine = true,
-                                    visualTransformation = if (showMemberPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Lock,
-                                            contentDescription = strings.passwordLabel,
-                                            tint = FreshBluePrimary
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        IconButton(onClick = { showMemberPassword = !showMemberPassword }) {
-                                            Icon(
-                                                imageVector = if (showMemberPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                                contentDescription = strings.passwordLabel
-                                            )
-                                        }
-                                    },
-                                    colors = fintechTextFieldColors(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("login_member_password_input")
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = strings.defaultPasswordHintLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = CrispInkSecondary,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(
-                                        onClick = { showForgotCodeDialog = true },
-                                        modifier = Modifier.height(48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.HelpOutline,
-                                            contentDescription = strings.forgotGroupCodeLabel,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = strings.forgotGroupCodeLabel,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = FreshOrangeDeepText
-                                        )
-                                    }
-                                }
-
-                                AnimatedVisibility(visible = !loginError.isNullOrBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = FreshOrangeContainer,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = loginError.orEmpty(),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                            color = FreshOrangeDeepText,
-                                            modifier = Modifier.padding(10.dp)
-                                        )
-                                    }
-                                }
-
-                                Button(
-                                    onClick = {
-                                        val mId = selectedMemberId
-                                        if (mId.isNullOrBlank()) {
-                                            loginError = strings.selectMemberPlaceholder
-                                            return@Button
-                                        }
-                                        scope.launch {
-                                            isLoggingIn = true
-                                            loginError = null
-                                            when (val res = onLoginMember(groupCodeInput, mId, memberPassword)) {
-                                                is OfficerAuthResult.Success -> Unit
-                                                is OfficerAuthResult.Error -> loginError = res.message
-                                            }
-                                            isLoggingIn = false
-                                        }
-                                    },
-                                    enabled = !isLoggingIn && groupCodeInput.isNotBlank() && selectedMemberId != null && memberPassword.isNotBlank(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = FreshGreenAccent,
-                                        contentColor = Color.White
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .testTag("login_submit_button")
-                                ) {
-                                    if (isLoggingIn) {
-                                        CircularProgressIndicator(
-                                            color = Color.White,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = strings.memberLoginButton,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
-                                        )
-                                    }
-                                }
-                            } else {
-                                // Officer Login / Setup Sub-Tab
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    OfficerRole.entries.forEach { role ->
-                                        val selected = selectedOfficerRole == role
-                                        Surface(
-                                            onClick = { selectedOfficerRole = role },
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = if (selected) FreshBlueLightContainer else PureWhiteSurface,
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (selected) FreshBluePrimary else SoftGoldBorder
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(48.dp)
-                                                .testTag("officer_setup_role_${role.name.lowercase()}")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxSize(),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.AdminPanelSettings,
-                                                    contentDescription = strings.officerRoleLabel(role),
-                                                    tint = if (selected) FreshBluePrimary else CrispInkSecondary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
+                                    membersInPreview.forEach { member ->
+                                        DropdownMenuItem(
+                                            text = {
                                                 Text(
-                                                    text = strings.officerRoleLabel(role),
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (selected) FreshBlueDeepText else CrispInkPrimary
+                                                    text = member.name,
+                                                    fontWeight = FontWeight.SemiBold
                                                 )
+                                            },
+                                            onClick = {
+                                                selectedMemberId = member.id
+                                                memberDropdownExpanded = false
+                                                loginError = null
                                             }
-                                        }
-                                    }
-                                }
-
-                                OutlinedTextField(
-                                    value = officerPassword,
-                                    onValueChange = {
-                                        officerPassword = it
-                                        loginError = null
-                                    },
-                                    label = { Text(strings.passwordLabel) },
-                                    placeholder = { Text(strings.officerPasswordHint) },
-                                    singleLine = true,
-                                    visualTransformation = if (showOfficerPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Key,
-                                            contentDescription = strings.passwordLabel,
-                                            tint = FreshBluePrimary
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        IconButton(onClick = { showOfficerPassword = !showOfficerPassword }) {
-                                            Icon(
-                                                imageVector = if (showOfficerPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                                contentDescription = strings.passwordLabel
-                                            )
-                                        }
-                                    },
-                                    colors = fintechTextFieldColors(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("officer_setup_password_input")
-                                )
-
-                                AnimatedVisibility(visible = !loginError.isNullOrBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = FreshOrangeContainer,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = loginError.orEmpty(),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                            color = FreshOrangeDeepText,
-                                            modifier = Modifier.padding(10.dp)
-                                        )
-                                    }
-                                }
-
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            isLoggingIn = true
-                                            loginError = null
-                                            when (
-                                                val res = onOfficerLoginOrSetup(
-                                                    groupCodeInput,
-                                                    selectedOfficerRole,
-                                                    officerPassword
-                                                )
-                                            ) {
-                                                is OfficerAuthResult.Success -> Unit
-                                                is OfficerAuthResult.Error -> loginError = res.message
-                                            }
-                                            isLoggingIn = false
-                                        }
-                                    },
-                                    enabled = !isLoggingIn && groupCodeInput.isNotBlank() && officerPassword.length >= 4,
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = FreshBluePrimary,
-                                        contentColor = Color.White
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .testTag("officer_setup_submit_button")
-                                ) {
-                                    if (isLoggingIn) {
-                                        CircularProgressIndicator(
-                                            color = Color.White,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = strings.officerLoginButton,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
                                         )
                                     }
                                 }
                             }
-                        }
-                    }
-                }
 
-                // 4. Existing Bachat Gat Step 1-4 Setup Guide (shown in Officer Setup sub-tab)
-                if (activeSubTab == LoginSubTab.OFFICER_SETUP) {
-                    item {
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
-                            border = BorderStroke(1.dp, SoftGoldBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            // Password Field (NO password hint or placeholder)
+                            OutlinedTextField(
+                                value = memberPassword,
+                                onValueChange = {
+                                    memberPassword = it
+                                    loginError = null
+                                },
+                                label = { Text(strings.passwordLabel) },
+                                singleLine = true,
+                                visualTransformation = if (showMemberPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Lock,
+                                        contentDescription = strings.passwordLabel,
+                                        tint = FreshBluePrimary
+                                    )
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = { showMemberPassword = !showMemberPassword }) {
+                                        Icon(
+                                            imageVector = if (showMemberPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                            contentDescription = strings.passwordLabel
+                                        )
+                                    }
+                                },
+                                colors = fintechTextFieldColors(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("login_member_password_input")
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "सुरुवात महिना निवड व जुना गट जोडणी संदर्भात:",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = FreshBlueDeepText
-                                )
-                                Text(
-                                    text = "• तुमच्या बचतगटाची सुरुवात खूप वर्षांपूर्वीची असेल व पूर्वीच्या महिन्यांची सर्व माहिती स्वतंत्र न भरता पुढील हिशोब सुरू करायचा असेल तर:",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = CrispInkSecondary
-                                )
-                                GuideStepLine(
-                                    step = "Step-1",
-                                    body = "पूर्वीच्या महिन्यांची माहिती न टाकता, बचतगटाचा पूर्वीचा हिशोब करून ज्या महिन्यापासून हिशोब सुरू करायचा आहे, तो सुरुवात महिना सेट करा."
-                                )
-                                GuideStepLine(
-                                    step = "Step-2",
-                                    body = "सेट केलेल्या सुरुवात महिन्यातील सर्व कर्ज हप्ते, व्याज व बचत हप्ते जमा झाल्यानंतर बचतगटाचा पूर्ण हिशोब करून प्रति सभासद वाटा काढा."
-                                )
-                                GuideStepLine(
-                                    step = "Step-3",
-                                    body = "लॉगिननंतर 'मास्टर रजिस्टर -> संकलित नोंदणी' मध्ये प्रति सभासद जमा बचत व इतर शिल्लक भरा."
-                                )
-                                GuideStepLine(
-                                    step = "Step-4",
-                                    body = "जे कर्ज येणे बाकी आहे, ते कर्ज त्याच संकलित नोंदणीमध्ये संबंधित सभासदाच्या नावावर नोंदवा."
-                                )
+                                TextButton(
+                                    onClick = { showForgotCodeDialog = true },
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                        contentDescription = strings.forgotGroupCodeLabel,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = strings.forgotGroupCodeLabel,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = FreshOrangeDeepText
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(visible = !loginError.isNullOrBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = FreshOrangeContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = loginError.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                        color = FreshOrangeDeepText,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    val mId = selectedMemberId
+                                    if (mId.isNullOrBlank()) {
+                                        loginError = strings.selectMemberPlaceholder
+                                        return@Button
+                                    }
+                                    scope.launch {
+                                        isLoggingIn = true
+                                        loginError = null
+                                        when (val res = onLoginMember(groupCodeInput, mId, memberPassword)) {
+                                            is OfficerAuthResult.Success -> Unit
+                                            is OfficerAuthResult.Error -> loginError = res.message
+                                        }
+                                        isLoggingIn = false
+                                    }
+                                },
+                                enabled = !isLoggingIn && groupCodeInput.isNotBlank() && selectedMemberId != null && memberPassword.isNotBlank(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FreshGreenAccent,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("login_submit_button")
+                            ) {
+                                if (isLoggingIn) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = strings.memberLoginButton,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
+                                    )
+                                }
                             }
                         }
                     }
@@ -976,53 +716,50 @@ fun GroupLoginScreen(
 }
 
 @Composable
-private fun SubTabPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun AnimatedBusyLogo(
+    isBusy: Boolean,
+    contentDescription: String,
+    onTap: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) FreshBluePrimary else Color.Transparent,
-        modifier = modifier.height(48.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = if (selected) Color.White else FreshBlueDeepText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+    val rotation = if (isBusy) {
+        val transition = rememberInfiniteTransition(label = "login_logo_busy")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "login_logo_spin"
+        )
+        angle
+    } else {
+        0f
     }
-}
 
-@Composable
-private fun GuideStepLine(step: String, body: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = FreshSkyContainer
-        ) {
-            Text(
-                text = step,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = FreshBlueDeepText,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+    Surface(
+        shape = CircleShape,
+        color = PureWhiteSurface,
+        border = BorderStroke(2.5.dp, WarmGoldAccent),
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .size(76.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onTap
             )
-        }
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodySmall,
-            color = CrispInkPrimary,
-            modifier = Modifier.weight(1f)
+            .testTag("login_brand_logo")
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.smart_bachat_logo),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp)
+                .clip(CircleShape)
+                .graphicsLayer { rotationZ = rotation }
         )
     }
 }
@@ -1059,8 +796,9 @@ private fun LoginBottomBarButton(
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold
                 ),
-                color = if (selected) FreshBluePrimary else CrispInkSecondary,
-                maxLines = 1
+                color = if (selected) FreshBlueDeepText else CrispInkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1069,7 +807,7 @@ private fun LoginBottomBarButton(
 @Composable
 private fun SuperAdminPinDialog(
     hasPinConfigured: Boolean,
-    onVerifyOrCreatePin: suspend (String, String?) -> OfficerAuthResult,
+    onVerifyOrCreatePin: suspend (pin: String, confirmPin: String?) -> OfficerAuthResult,
     onDismiss: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -1092,8 +830,11 @@ private fun SuperAdminPinDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = pin,
-                    onValueChange = { pin = it; errorMsg = null },
-                    label = { Text(strings.passwordLabel) },
+                    onValueChange = {
+                        pin = it
+                        errorMsg = null
+                    },
+                    label = { Text("PIN") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -1103,7 +844,10 @@ private fun SuperAdminPinDialog(
                 if (!hasPinConfigured) {
                     OutlinedTextField(
                         value = confirmPin,
-                        onValueChange = { confirmPin = it; errorMsg = null },
+                        onValueChange = {
+                            confirmPin = it
+                            errorMsg = null
+                        },
                         label = { Text(strings.confirmPasswordLabel) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
@@ -1115,7 +859,7 @@ private fun SuperAdminPinDialog(
                 if (!errorMsg.isNullOrBlank()) {
                     Text(
                         text = errorMsg.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                         color = FreshOrangeDeepText
                     )
                 }
