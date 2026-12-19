@@ -21,7 +21,13 @@ data class SavingGroupEntity(
     val dueDayOfMonth: Int = 3,
     val dailyFineAmount: Double = 5.0,
     val bankName: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val presidentName: String = "",
+    val presidentPhone: String = "",
+    val secretaryName: String = "",
+    val secretaryPhone: String = "",
+    val startMonth: Int = 1,
+    val startYear: Int = 2026
 )
 
 @Serializable
@@ -44,7 +50,8 @@ data class MemberEntity(
     val phone: String = "",
     val email: String = "",
     val role: String = MemberRole.MEMBER.name,
-    val joinedAt: Long = System.currentTimeMillis()
+    val joinedAt: Long = System.currentTimeMillis(),
+    val passwordHash: String = ""
 )
 
 @Serializable

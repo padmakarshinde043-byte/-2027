@@ -9,9 +9,12 @@ const fs = require("node:fs");
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const DATABASE_ID = "ai-studio-android-2027-cdec70bf-08de-4060-89c4-814816140278";
-const GROUP_ID = "maratha_seva_sangh_majalgaon";
+const GROUP_ID = "BG10296C";
+const SECOND_GROUP_ID = "BG20411A";
 const ALICE_UID = "alice_uid_123";
 const BOB_UID = "bob_uid_456";
+const SUPER_ADMIN_UID = "super_admin_uid";
+const SUPER_ADMIN_EMAIL = "padmakarshinde043@gmail.com";
 
 const [emulatorHost, emulatorPortStr] = (
   process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
@@ -42,13 +45,13 @@ beforeEach(async () => {
   }
 });
 
-function dbFor(uid) {
+function dbFor(uid, tokenOptions = {}) {
   return uid
-    ? testEnv.authenticatedContext(uid).firestore(DATABASE_ID)
+    ? testEnv.authenticatedContext(uid, tokenOptions).firestore(DATABASE_ID)
     : testEnv.unauthenticatedContext().firestore(DATABASE_ID);
 }
 
-test("Unauthenticated user cannot read or write any shared Bachat Gat collection", async () => {
+test("Unauthenticated user cannot read or write any Bachat Gat collection", async () => {
   const unauthDb = dbFor(null);
   const ts = new Date(Date.now() - 2000);
 
@@ -62,7 +65,7 @@ test("Unauthenticated user cannot read or write any shared Bachat Gat collection
       .doc(GROUP_ID)
       .set({
         updatedByUid: ALICE_UID,
-        name: "मराठा सेवा संघ बचत गट, माजलगाव",
+        name: "स्मार्ट बचत गट",
         monthlySavingAmount: 1000,
         interestRatePercent: 1,
         secondaryInterestRatePercent: 2,
@@ -77,16 +80,17 @@ test("Unauthenticated user cannot read or write any shared Bachat Gat collection
   );
 });
 
-test("Shared group is readable across different authenticated devices while blocking arbitrary group IDs and user PII", async () => {
-  const aliceDb = dbFor(ALICE_UID);
-  const bobDb = dbFor(BOB_UID);
+test("Multi-group search/get works across authenticated devices while restricting collection list/delete to Super Admin", async () => {
+  const adminDb = dbFor(SUPER_ADMIN_UID, { email: SUPER_ADMIN_EMAIL });
+  const aliceDb = dbFor(ALICE_UID, { email: "alice@example.com" });
+  const bobDb = dbFor(BOB_UID, { email: "bob@example.com" });
   const ts = new Date(Date.now() - 2000);
 
-  // Alice creates shared Bachat Gat document
+  // Super Admin registers two separate Bachat Gats with distinct codes
   await assertSucceeds(
-    aliceDb.collection("bachatGats").doc(GROUP_ID).set({
-      updatedByUid: ALICE_UID,
-      name: "मराठा सेवा संघ बचत गट, माजलगाव",
+    adminDb.collection("bachatGats").doc(GROUP_ID).set({
+      updatedByUid: SUPER_ADMIN_UID,
+      name: "शिवनेरी बचत गट",
       monthlySavingAmount: 1000.0,
       interestRatePercent: 1.0,
       secondaryInterestRatePercent: 2.0,
@@ -94,38 +98,75 @@ test("Shared group is readable across different authenticated devices while bloc
       dueDayOfMonth: 3,
       dailyFineAmount: 5.0,
       bankName: "स्टेट बँक ऑफ इंडिया",
-      establishmentDateMillis: 1700000000000,
+      presidentName: "श्री. पद्माकर चंद्रकांत शिंदे",
+      presidentPhone: "9876543210",
+      secretaryName: "श्री. गणेश ढिसले",
+      secretaryPhone: "9876500000",
+      startMonth: 12,
+      startYear: 2026,
+      syncVersion: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("bachatGats").doc(SECOND_GROUP_ID).set({
+      updatedByUid: SUPER_ADMIN_UID,
+      name: "सह्याद्री बचत गट",
+      monthlySavingAmount: 500.0,
+      interestRatePercent: 1.0,
+      secondaryInterestRatePercent: 2.0,
+      lateFeeAmount: 25.0,
+      dueDayOfMonth: 5,
+      dailyFineAmount: 2.0,
+      bankName: "",
+      startMonth: 1,
+      startYear: 2027,
       syncVersion: 1,
       createdAt: ts,
       updatedAt: ts,
     })
   );
 
-  // Bob on another mobile with another account CAN read the shared Bachat Gat
+  // Bob can search/get a specific group by its code and read its members
   await assertSucceeds(bobDb.collection("bachatGats").doc(GROUP_ID).get());
   await assertSucceeds(
     bobDb.collection("bachatGats").doc(GROUP_ID).collection("members").limit(200).get()
   );
 
-  // Listing all bachatGats or reading an unknown groupId is denied
+  // Regular users CANNOT list all bachatGats or delete a bachatGat
   await assertFails(bobDb.collection("bachatGats").get());
-  await assertFails(bobDb.collection("bachatGats").doc("other_group").get());
+  await assertFails(aliceDb.collection("bachatGats").get());
+  await assertFails(aliceDb.collection("bachatGats").doc(GROUP_ID).delete());
 
-  // Personal user profile remains strictly isolated per user
+  // Invalid short/malformed group IDs fail
+  await assertFails(bobDb.collection("bachatGats").doc("ab").get());
+  await assertFails(bobDb.collection("bachatGats").doc("bad group!").get());
+
+  // Super Admin CAN list all groups and delete a group
+  const listSnap = await assertSucceeds(adminDb.collection("bachatGats").limit(100).get());
+  if (listSnap.size !== 2) {
+    throw new Error(`Expected Super Admin to list 2 groups, got ${listSnap.size}`);
+  }
+  await assertSucceeds(adminDb.collection("bachatGats").doc(SECOND_GROUP_ID).delete());
+
+  // Personal user profile + superAdminPinHash remain strictly isolated per user
+  const pinHash = "aIOikM5u+SMcgn+Adxk+3A==:9+XjmeCm4bZ/9YQ9HXk6TnduI6JzvTha0pt5/mxrq7Y=";
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      displayName: "अध्यक्ष खाते",
-      email: "alice@example.com",
+    adminDb.collection("users").doc(SUPER_ADMIN_UID).set({
+      userId: SUPER_ADMIN_UID,
+      displayName: "Super Admin",
+      email: SUPER_ADMIN_EMAIL,
+      superAdminPinHash: pinHash,
       createdAt: ts,
       updatedAt: ts,
     })
   );
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("users").doc(SUPER_ADMIN_UID).get());
   await assertFails(aliceDb.collection("users").get());
 });
 
-test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating createdAt, future timestamps, and extra fields", async () => {
+test("SavingGroup validation rejects spoofing updatedByUid, mutating createdAt, future timestamps, and malformed hashes", async () => {
   const aliceDb = dbFor(ALICE_UID);
   const bobDb = dbFor(BOB_UID);
   const created = new Date(Date.now() - 10000);
@@ -136,7 +177,7 @@ test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating crea
   await assertSucceeds(
     groupRef.set({
       updatedByUid: ALICE_UID,
-      name: "मराठा सेवा संघ बचत गट, माजलगाव",
+      name: "स्मार्ट बचत गट",
       monthlySavingAmount: 1000.0,
       interestRatePercent: 1.0,
       secondaryInterestRatePercent: 2.0,
@@ -150,7 +191,7 @@ test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating crea
     })
   );
 
-  // Bob (another authorized officer phone) updates group settings with his own UID
+  // Bob updates group settings with his own UID
   await assertSucceeds(
     bobDb.collection("bachatGats").doc(GROUP_ID).update({
       updatedByUid: BOB_UID,
@@ -160,7 +201,7 @@ test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating crea
     })
   );
 
-  // Spoofing updatedByUid as Alice from Bob's session fails
+  // Spoofing updatedByUid fails
   await assertFails(
     bobDb.collection("bachatGats").doc(GROUP_ID).update({
       updatedByUid: ALICE_UID,
@@ -185,7 +226,6 @@ test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating crea
     })
   );
 
-  // Officer salted password hash sync across devices (partial update succeeds; malformed hash fails)
   const validHash = "aIOikM5u+SMcgn+Adxk+3A==:9+XjmeCm4bZ/9YQ9HXk6TnduI6JzvTha0pt5/mxrq7Y=";
   await assertSucceeds(
     aliceDb.collection("bachatGats").doc(GROUP_ID).update({
@@ -195,12 +235,6 @@ test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating crea
       updatedAt: updated,
     })
   );
-  const bobSnap = await assertSucceeds(
-    bobDb.collection("bachatGats").doc(GROUP_ID).get()
-  );
-  if (bobSnap.data().presidentPasswordHash !== validHash) {
-    throw new Error("Expected Bob on second device to read synced presidentPasswordHash");
-  }
 
   await assertFails(
     aliceDb.collection("bachatGats").doc(GROUP_ID).update({
@@ -212,7 +246,7 @@ test("Shared SavingGroup validation rejects spoofing updatedByUid, mutating crea
   );
 });
 
-test("Kotlin-mirrored shared CRUD for members, transactions, loanAccounts, loanRequests, and notices", async () => {
+test("Kotlin-mirrored multi-group CRUD for members (with passwordHash), transactions, loanAccounts, loanRequests, and notices", async () => {
   const aliceDb = dbFor(ALICE_UID);
   const bobDb = dbFor(BOB_UID);
   const nowMillis = Date.now();
@@ -220,27 +254,42 @@ test("Kotlin-mirrored shared CRUD for members, transactions, loanAccounts, loanR
   const updated = new Date(nowMillis - 1000);
   const groupDoc = aliceDb.collection("bachatGats").doc(GROUP_ID);
   const bobGroupDoc = bobDb.collection("bachatGats").doc(GROUP_ID);
+  const memberHash = "aIOikM5u+SMcgn+Adxk+3A==:9+XjmeCm4bZ/9YQ9HXk6TnduI6JzvTha0pt5/mxrq7Y=";
 
   await assertSucceeds(
     groupDoc.collection("members").doc("m1").set({
       updatedByUid: ALICE_UID,
       groupId: GROUP_ID,
-      name: "श्री. महेश साळुंके",
+      name: "श्री. पद्माकर चंद्रकांत शिंदे",
       phone: "9876543210",
-      email: "mahesh@example.com",
+      email: "pcs@example.com",
       role: "PRESIDENT",
       joinedAtMillis: nowMillis,
+      passwordHash: memberHash,
       createdAt: created,
       updatedAt: created,
     })
   );
   await assertSucceeds(bobGroupDoc.collection("members").limit(200).get());
 
-  // Reject mismatched groupId inside payload
+  // Reject invalid member passwordHash or mismatched groupId
+  await assertFails(
+    groupDoc.collection("members").doc("m_bad_hash").set({
+      updatedByUid: ALICE_UID,
+      groupId: GROUP_ID,
+      name: "Valid Name",
+      phone: "",
+      role: "MEMBER",
+      joinedAtMillis: nowMillis,
+      passwordHash: "pcs2027",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
   await assertFails(
     groupDoc.collection("members").doc("m_bad_group").set({
       updatedByUid: ALICE_UID,
-      groupId: "other_group",
+      groupId: "OTHER_GROUP",
       name: "Valid Name",
       phone: "",
       role: "MEMBER",
@@ -284,7 +333,7 @@ test("Kotlin-mirrored shared CRUD for members, transactions, loanAccounts, loanR
       amount: 1000.0,
       dateMillis: nowMillis,
       note: "मासिक बचत जमा",
-      billingYearMonth: "2026-11",
+      billingYearMonth: "2026-12",
       createdAt: created,
       updatedAt: created,
     })

@@ -11,17 +11,18 @@ import com.bachatgat.app.data.model.TransactionType
 
 /**
  * Standard Maharashtra Cooperative Banking (सहकार व बँकिंग) Marathi terminology
- * dedicated exclusively to Maratha Seva Sangh Bachat Gat, Majalgaon.
+ * for SmartBachat Plus multi-group Self-Help Group management.
  *
  * Defined as a zero-arg @Immutable class (instead of a data class with 255+ constructor
  * parameters) to stay safely within Android DEX's 255-argument invoke-range limit.
  */
 @Immutable
 open class AppStrings {
-    open val appTitle: String = "मराठा सेवा संघ बचत गट, माजलगाव"
-    open val organizationName: String = "मराठा सेवा संघ बचत गट, माजलगाव"
-    open val splashMotto: String = "बहुजन हिताय, बहुजन सुखाय"
-    open val defaultGroupName: String = "मराठा सेवा संघ बचत गट, माजलगाव"
+    open val appTitle: String = "SmartBachat Plus"
+    open val appDisplayName: String = "SmartBachat Plus"
+    open val organizationName: String = "SmartBachat Plus"
+    open val splashMotto: String = "फक्त बचत नाही, तर गटाच्या प्रगतीची नवी दिशा."
+    open val defaultGroupName: String = "बचत गट"
 
     // मुख्य विभाग
     open val summaryTab: String = "मुख्य पृष्ठ"
@@ -184,7 +185,7 @@ open class AppStrings {
     open val restoreData: String = "बॅकअप पुनर्प्राप्त करा"
 
     // अहवाल शीर्षके
-    open val reportStatementTitle: String = "मराठा सेवा संघ बचत गट, माजलगाव • खाते उतारा"
+    open val reportStatementTitle: String = "बचत गट • खाते उतारा"
     open val generatedOn: String = "अहवाल दिनांक"
     open val memberAndNote: String = "सभासद / तपशील"
     open val metric: String = "आर्थिक बाब"
@@ -411,28 +412,66 @@ open class AppStrings {
     open val nextMonthRegularInterestLabel: String = "पुढील महिन्यापासून:"
     open val monthlyRegularInterestLabel: String = "मासिक व्याज:"
 
-    // सामायिक Firebase सिंक व प्रवेश
-    open val cloudSignInTitle: String = "अधिकृत प्रवेश व Firebase जोडणी"
-    open val cloudSignInSubtitle: String = "मराठा सेवा संघ बचत गटाचा सर्व डेटा एकत्रित Firebase सर्व्हरवर जतन राहतो, जेणेकरून सर्व मोबाईलवर एकच माहिती दिसेल. प्रवेशासाठी फक्त Google ओळख पडताळणी आवश्यक आहे."
-    open val cloudFeatureBackup: String = "सर्व मोबाईलवर एकच माहिती: APK द्वारे लॉगिन करणाऱ्या प्रत्येक वापरकर्त्याला Firebase वर सेव्ह झालेला गटाचाच डेटा दिसतो (वैयक्तिक Google खात्यात डेटा सेव्ह केला जात नाही)."
-    open val cloudFeatureQuotaSafe: String = "अ‍ॅप उघडल्यावर एकदाच ताजी माहिती सिंक होते; सारखे डेटा फेच केले जात नाही व स्थानिक बदल वेळोवेळी Firebase वर पाठवले जातात."
-    open val cloudFeatureRoleProtection: String = "माहिती भरण्याचा व बदलण्याचा अधिकार फक्त अध्यक्ष व सचिव पासवर्ड लॉगिनसाठीच सुरक्षित राहील."
-    open val googleSignInButton: String = "Google ओळख पडताळणीसह प्रवेश करा"
-    open val cloudSigningInStatus: String = "Firebase सत्र सुरू आहे..."
-    open val cloudPrivacyFooter: String = "गटाची माहिती वैयक्तिक Google खात्यावर सेव्ह होत नाही; ती सर्व अधिकृत मोबाईलसाठी सामायिक Firebase सर्व्हरवर सुरक्षित राहते."
-    open val cloudSectionTitle: String = "Firebase सिंक स्थिती (सर्व मोबाईल सामायिक)"
-    open val cloudSectionSubtitle: String = "डेटा Google खात्यावर सेव्ह न करता गटाच्या सामायिक Firebase सर्व्हरवर जतन केला जातो. अ‍ॅप उघडल्यास सिंक होते व स्थानिक बदल वेळोवेळी पाठवले जातात."
-    open val cloudQuotaSafeBadge: String = "Firebase सर्व्हरशी अद्ययावत"
-    open val cloudPendingPushStatus: String = "स्थानिक बदल Firebase वर पाठवणे बाकी..."
-    open val cloudSyncNowButton: String = "आता सिंक करा"
-    open val cloudSyncingStatus: String = "Firebase सिंक सुरू आहे..."
-    open val cloudSyncedStatus: String = "Firebase अद्ययावत आहे"
+    // गट सिंक व प्रवेश (कोणतेही तृतीय-पक्ष ब्रँड नाव पोस्ट-लॉगिन मध्ये नाही)
+    open val cloudSignInTitle: String = "SmartBachat Plus सुरक्षित प्रवेश"
+    open val cloudSignInSubtitle: String = "आपल्या बचत गटाचा सर्व हिशोब सुरक्षित क्लाऊड सर्व्हरवर जतन राहतो, जेणेकरून अध्यक्ष, सचिव व सर्व सभासदांना अचूक व ताजी माहिती दिसते."
+    open val cloudFeatureBackup: String = "प्रत्येक बचत गटासाठी स्वतंत्र गट कोड आणि सुरक्षित डेटा संग्रहण."
+    open val cloudFeatureQuotaSafe: String = "अ‍ॅप उघडताच गटाची ताजी माहिती आपोआप सिंक होते."
+    open val cloudFeatureRoleProtection: String = "नोंदी करण्याचा व सुधारणा करण्याचा अधिकार केवळ अध्यक्ष व सचिवांकडे सुरक्षित."
+    open val googleSignInButton: String = "प्रवेश करा"
+    open val cloudSigningInStatus: String = "प्रवेश सुरू आहे..."
+    open val cloudPrivacyFooter: String = "गटाची सर्व आर्थिक माहिती गट कोडनुसार सुरक्षितरीत्या जतन राहते."
+    open val cloudSectionTitle: String = "डेटा सिंक व सुरक्षितता"
+    open val cloudSectionSubtitle: String = "सर्व मोबाईलवर गटाचा हिशोब एकसमान ठेवण्यासाठी डेटा सिंक करा."
+    open val cloudQuotaSafeBadge: String = "डेटा अद्ययावत आहे"
+    open val cloudPendingPushStatus: String = "स्थानिक बदल सिंक करणे बाकी..."
+    open val cloudSyncNowButton: String = "डेटा सिंक करा"
+    open val cloudSyncingStatus: String = "डेटा सिंक होत आहे..."
+    open val cloudSyncedStatus: String = "डेटा अद्ययावत आहे"
     open val cloudLocalOnlyStatus: String = "स्थानिक सुरक्षितता सक्रिय"
     open val cloudVersionPrefix: String = "सिंक आवृत्ती:"
     open val cloudSyncCooldownMsg: String = "कृपया 5 सेकंदांनंतर पुन्हा सिंक तपासा."
-    open val cloudSyncSuccessMsg: String = "Firebase सह ताजी माहिती यशस्वीरित्या सिंक झाली."
-    open val cloudUpToDateMsg: String = "सर्व माहिती आधीच Firebase शी अद्ययावत आहे."
+    open val cloudSyncSuccessMsg: String = "ताजी माहिती यशस्वीरित्या सिंक झाली."
+    open val cloudUpToDateMsg: String = "सर्व माहिती आधीच अद्ययावत आहे."
     open val googleSignOutButton: String = "सत्र बाहेर पडा"
+
+    // गट कोड लॉगिन, सभासद पासवर्ड (2027) व डॅशबोर्ड
+    open val groupCodeBadgePrefix: String = "बचतगट कोड:"
+    open val groupCodeInputLabel: String = "बचतगट कोड"
+    open val groupSearchAction: String = "शोधा"
+    open val groupNameHintPlaceholder: String = "बचतगट कोड टाकून बचतगट शोधा"
+    open val groupFoundTitle: String = "बचतगट सापडला आहे!"
+    open val groupFoundBody: String = "कृपया सभासद लिस्ट मधून आपले नाव सिलेक्ट करून लॉगिन करा."
+    open val groupNotFoundMessage: String = "हा बचतगट कोड सापडला नाही. कृपया योग्य कोड तपासा."
+    open val selectMemberLoginLabel: String = "सभासद"
+    open val selectMemberPlaceholder: String = "तुमचे नाव निवडा"
+    open val memberLoginButton: String = "लॉगिन करा"
+    open val forgotGroupCodeLabel: String = "बचतगट कोड विसरला?"
+    open val forgotGroupCodeHelp: String = "कृपया आपल्या बचतगटाच्या अध्यक्ष किंवा सचिवांशी संपर्क साधून बचतगट कोड व डिफॉल्ट पासवर्ड (नावाची 3 इंग्रजी अक्षरे + 2027) मिळवा."
+    open val switchGroupAction: String = "बचतगट बदला"
+    open val yourShareStrip: String = "बचतगटातील तुमचा वाटा"
+    open val yourLoanStrip: String = "तुम्ही घेतलेले एकूण कर्ज"
+    open val tileYourLoan: String = "तुम्ही घेतलेले कर्ज"
+    open val tileGovtSchemes: String = "शासकीय योजना"
+    open val govtSchemesTitle: String = "बचत गट व ग्रामीण शासकीय योजना"
+    open val aboutUsTitle: String = "आमच्याबद्दल"
+    open val contactUsTitle: String = "संपर्क साधा"
+    open val shareAppTitle: String = "SHARE"
+    open val defaultPasswordHintLabel: String = "डिफॉल्ट पासवर्ड नियम: इंग्रजी 3 आद्याक्षरे + 2027 (उदा. pcs2027)"
+    open val groupNameLabel: String = "बचतगटाचे नाव"
+    open val officerPasswordHint: String = "पदाधिकारी पासवर्ड (किमान 4 अक्षरे/अंक)"
+    open val unlockAction: String = "प्रवेश घ्या"
+    open val cancelAction: String = "रद्द करा"
+    open val refreshAction: String = "ताजे करा"
+
+    // सुपर अ‍ॅडमिन (गोपनीय)
+    open val superAdminTitle: String = "सुपर अ‍ॅडमिन पॅनेल"
+    open val superAdminSubtitle: String = "नवीन बचत गट नोंदणी, युनिक कोड निर्मिती आणि गट व्यवस्थापन"
+    open val superAdminPinPrompt: String = "सुपर अ‍ॅडमिन पिन प्रविष्ट करा"
+    open val superAdminSetPinTitle: String = "प्रथमच सुपर अ‍ॅडमिन पिन सेट करा"
+    open val superAdminUnauthorized: String = "या विभागात प्रवेशाचा अधिकार केवळ अधिकृत सुपर अ‍ॅडमिनलाच आहे."
+    open val superAdminCreateGroup: String = "नवीन बचत गट नोंदणी करा"
+    open val superAdminGroupRegisteredMsg: String = "नवीन बचत गट कोडसह यशस्वीरित्या नोंदणीकृत झाला!"
 
     fun officerRoleLabel(role: OfficerRole): String = when (role) {
         OfficerRole.PRESIDENT -> rolePresident

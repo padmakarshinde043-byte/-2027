@@ -7,7 +7,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -104,12 +109,14 @@ import com.bachatgat.app.data.model.DashboardDetailPage
 import com.bachatgat.app.data.model.DashboardMode
 import com.bachatgat.app.data.model.MasterRegisterSnapshot
 import com.bachatgat.app.data.model.MemberFinancials
+import com.bachatgat.app.data.model.MemberRole
 import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.data.model.PendingEmiRow
 import com.bachatgat.app.data.model.PendingSavingRow
 import com.bachatgat.app.ui.components.BrandTopHeader
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
+import com.bachatgat.app.ui.screens.AboutUsScreen
 import com.bachatgat.app.ui.screens.AddNoticeDialog
 import com.bachatgat.app.ui.screens.AllActiveLoansScreen
 import com.bachatgat.app.ui.screens.BorrowFundsDialog
@@ -118,8 +125,11 @@ import com.bachatgat.app.ui.screens.CollectEmiDialog
 import com.bachatgat.app.ui.screens.CollectSavingDialog
 import com.bachatgat.app.ui.screens.ConfirmDeleteDialog
 import com.bachatgat.app.ui.screens.ConsolidatedOpeningScreen
+import com.bachatgat.app.ui.screens.ContactUsScreen
 import com.bachatgat.app.ui.screens.DisburseLoanDialog
+import com.bachatgat.app.ui.screens.GovtSchemesScreen
 import com.bachatgat.app.ui.screens.GroupFormDialog
+import com.bachatgat.app.ui.screens.GroupLoginScreen
 import com.bachatgat.app.ui.screens.GroupRulesNoticesScreen
 import com.bachatgat.app.ui.screens.GroupsToolsScreen
 import com.bachatgat.app.ui.screens.LoanRequestRiskScreen
@@ -137,6 +147,7 @@ import com.bachatgat.app.ui.screens.OfficerAuthDialog
 import com.bachatgat.app.ui.screens.PendingEmiScreen
 import com.bachatgat.app.ui.screens.PendingSavingsScreen
 import com.bachatgat.app.ui.screens.SummaryScreen
+import com.bachatgat.app.ui.screens.SuperAdminScreen
 import com.bachatgat.app.ui.screens.TransactionFormDialog
 import com.bachatgat.app.ui.screens.TransactionsScreen
 import com.bachatgat.app.ui.theme.FreshBlueLightContainer
@@ -172,7 +183,7 @@ private enum class MainTab(
 @Composable
 fun BachatGatApp(
     viewModel: BachatGatViewModel,
-    onGoogleSignOutClick: () -> Unit
+    @Suppress("UNUSED_PARAMETER") onGoogleSignOutClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val strings = MarathiBankingStrings
@@ -218,15 +229,10 @@ fun BachatGatApp(
         showOfficerAuthDialog = true
     }
 
-    // Reset to View Info mode and hide Tools tab automatically if officer logs out
+    // Reset to View Info mode automatically if officer logs out
     LaunchedEffect(uiState.canEdit) {
-        if (!uiState.canEdit) {
-            if (dashboardMode == DashboardMode.ENTER_DATA) {
-                dashboardMode = DashboardMode.VIEW_INFO
-            }
-            if (currentTab == MainTab.TOOLS) {
-                currentTab = MainTab.SUMMARY
-            }
+        if (!uiState.canEdit && dashboardMode == DashboardMode.ENTER_DATA) {
+            dashboardMode = DashboardMode.VIEW_INFO
         }
     }
 
@@ -302,7 +308,20 @@ fun BachatGatApp(
 
     fun suggestedFileBase(): String {
         val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        return "maratha_seva_sangh_bachat_gat_$stamp"
+        val code = uiState.activeGroupCode.ifBlank { "group" }
+        return "smartbachat_${code}_$stamp"
+    }
+
+    fun shareSmartBachatApp() {
+        val groupCodePart = uiState.activeGroupCode.takeIf { it.isNotBlank() }?.let {
+            "\nबचतगट कोड: $it"
+        }.orEmpty()
+        val msg = "*SmartBachat Plus* — बचत गटाच्या संपूर्ण डिजिटल हिशोबाचे अ‍ॅप!$groupCodePart\nसंपर्क व नवीन गट नोंदणीसाठी: padmakarshinde043@gmail.com"
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, msg)
+        }
+        context.startActivity(Intent.createChooser(intent, strings.shareAppTitle))
     }
 
     fun triggerSharePdf() {
@@ -340,16 +359,63 @@ fun BachatGatApp(
     CompositionLocalProvider(LocalAppStrings provides strings) {
         Box(modifier = Modifier.fillMaxSize()) {
             val activeGroup = uiState.activeGroup
-            if (activeGroup == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = FreshBluePrimary)
+            when {
+                uiState.isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = FreshBluePrimary)
+                    }
                 }
-            } else {
+
+                uiState.isSuperAdminEmail && uiState.isSuperAdminUnlocked -> {
+                    BackHandler { viewModel.lockSuperAdminPanel() }
+                    SuperAdminScreen(
+                        uiState = uiState,
+                        snackbarHostState = snackbarHostState,
+                        onRefreshGroups = viewModel::loadAdminRegisteredGroups,
+                        onRegisterGroup = { groupName, groupCode, startMonth, startYear, monthlySaving, regularRate, extraRate, presName, presPhone, presPwd, secName, secPhone, secPwd, onDone ->
+                            viewModel.registerGroupAsSuperAdmin(
+                                groupName = groupName,
+                                groupCodeInput = groupCode,
+                                startMonth = startMonth,
+                                startYear = startYear,
+                                monthlySaving = monthlySaving,
+                                regularRate = regularRate,
+                                extraRate = extraRate,
+                                presidentName = presName,
+                                presidentPhone = presPhone,
+                                presidentCustomPassword = presPwd,
+                                secretaryName = secName,
+                                secretaryPhone = secPhone,
+                                secretaryCustomPassword = secPwd,
+                                onRegistered = onDone
+                            )
+                        },
+                        onOpenGroup = viewModel::openGroupFromSuperAdmin,
+                        onDeleteGroup = viewModel::deleteGroupFromSuperAdmin,
+                        onBackAndLock = viewModel::lockSuperAdminPanel
+                    )
+                }
+
+                activeGroup == null -> {
+                    GroupLoginScreen(
+                        uiState = uiState,
+                        snackbarHostState = snackbarHostState,
+                        onSearchGroup = { rawCode, onFound ->
+                            viewModel.searchGroupByCode(rawCode) { _ -> onFound() }
+                        },
+                        onLoginMember = viewModel::loginAsMember,
+                        onOfficerLoginOrSetup = viewModel::loginOrSetupOfficerOnGroup,
+                        onUnlockSuperAdminPin = viewModel::unlockOrCreateSuperAdminPin,
+                        onShareApp = ::shareSmartBachatApp
+                    )
+                }
+
+                else -> {
                 val tabLabels = mapOf(
                     MainTab.SUMMARY to strings.summaryTab,
                     MainTab.MEMBERS to strings.membersNavLabel,
@@ -358,17 +424,8 @@ fun BachatGatApp(
                     MainTab.TOOLS to strings.toolsNavLabel
                 )
 
-                val visibleTabs = remember(uiState.canEdit) {
-                    if (uiState.canEdit) {
-                        MainTab.entries
-                    } else {
-                        listOf(
-                            MainTab.SUMMARY,
-                            MainTab.MEMBERS,
-                            MainTab.TRANSACTIONS,
-                            MainTab.REGISTER
-                        )
-                    }
+                val visibleTabs = remember {
+                    MainTab.entries
                 }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -518,7 +575,18 @@ fun BachatGatApp(
                                         .widthIn(max = 840.dp)
                                         .statusBarsPadding()
                                 ) {
-                                    BrandTopHeader(activeGroup = activeGroup)
+                                    val memberHeaderLabel = uiState.loggedInMember?.let { m ->
+                                        val roleEnum = runCatching { MemberRole.valueOf(m.role) }
+                                            .getOrDefault(MemberRole.MEMBER)
+                                        "${m.name} (${strings.roleLabel(roleEnum)})"
+                                    } ?: uiState.loggedInOfficer?.let { off ->
+                                        strings.officerRoleLabel(off)
+                                    }
+                                    BrandTopHeader(
+                                        activeGroup = activeGroup,
+                                        groupCode = activeGroup.id,
+                                        loggedInMemberLabel = memberHeaderLabel
+                                    )
 
                                     when {
                                         activeDetailPage == DashboardDetailPage.MASTER_REGISTER -> MasterRegisterScreen(
@@ -702,6 +770,19 @@ fun BachatGatApp(
                                                     onBack = { activeDetailPage = null }
                                                 )
 
+                                                DashboardDetailPage.GOVT_SCHEMES -> GovtSchemesScreen(
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.ABOUT_US -> AboutUsScreen(
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.CONTACT_US -> ContactUsScreen(
+                                                    onShareApp = ::shareSmartBachatApp,
+                                                    onBack = { activeDetailPage = null }
+                                                )
+
                                                 DashboardDetailPage.MASTER_REGISTER,
                                                 DashboardDetailPage.CONSOLIDATED_OPENING -> Unit
                                             }
@@ -756,7 +837,8 @@ fun BachatGatApp(
                                                 editingMember = null
                                                 showMemberDialog = true
                                             },
-                                            onQuickAddNotice = { showAddNoticeDialog = true }
+                                            onQuickAddNotice = { showAddNoticeDialog = true },
+                                            onShareApp = ::shareSmartBachatApp
                                         )
 
                                         currentTab == MainTab.TRANSACTIONS -> TransactionsScreen(
@@ -850,7 +932,11 @@ fun BachatGatApp(
                                             cloudSyncVersion = uiState.cloudSyncVersion,
                                             cloudSyncError = uiState.cloudSyncError,
                                             onManualCloudSyncClick = viewModel::triggerManualCloudSync,
-                                            onGoogleSignOutClick = onGoogleSignOutClick,
+                                            onSwitchGroupClick = {
+                                                activeDetailPage = null
+                                                currentTab = MainTab.SUMMARY
+                                                viewModel.switchGroupSession()
+                                            },
                                             onOpenOfficerAuth = { role ->
                                                 if (uiState.loggedInOfficer == role) {
                                                     showOfficerAccountDialog = true
@@ -869,7 +955,7 @@ fun BachatGatApp(
                                             },
                                             onBackupClick = {
                                                 val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                                                exportBackupLauncher.launch("maratha_seva_sangh_backup_$stamp.json")
+                                                exportBackupLauncher.launch("smartbachat_${activeGroup.id}_backup_$stamp.json")
                                             },
                                             onRestoreClick = {
                                                 if (uiState.canEdit) {
@@ -1154,6 +1240,7 @@ fun BachatGatApp(
                         onDismiss = { deletingTransaction = null }
                     )
                 }
+                }
             }
         }
     }
@@ -1263,15 +1350,27 @@ internal fun AppLaunchSplashOverlay(
                 .widthIn(max = 380.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val splashMotion = rememberInfiniteTransition(label = "splash_logo_motion")
+            val logoRotate by splashMotion.animateFloat(
+                initialValue = -12f,
+                targetValue = 12f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1200, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "splash_logo_rotate"
+            )
+
             Surface(
                 shape = CircleShape,
-                color = PureWhiteSurface,
+                color = FreshBluePrimary,
                 border = BorderStroke(3.dp, WarmGoldAccent.copy(alpha = 0.7f)),
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .size(144.dp)
                     .scale(logoScale.value)
                     .alpha(logoAlpha.value)
+                    .graphicsLayer { rotationZ = logoRotate }
             ) {
                 Box(
                     modifier = Modifier
@@ -1280,8 +1379,8 @@ internal fun AppLaunchSplashOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.maratha_seva_sangh_logo),
-                        contentDescription = strings.organizationName,
+                        painter = painterResource(id = R.drawable.smart_bachat_logo),
+                        contentDescription = strings.appDisplayName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
@@ -1301,8 +1400,8 @@ internal fun AppLaunchSplashOverlay(
                     }
             ) {
                 Text(
-                    text = strings.organizationName,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    text = strings.appDisplayName,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = FreshBluePrimary,
                     textAlign = TextAlign.Center
                 )

@@ -47,10 +47,14 @@ import com.bachatgat.app.data.remote.CloudOfficerPasswords
 import com.bachatgat.app.data.remote.CloudSyncPullResult
 import com.bachatgat.app.data.remote.FirestoreCloudSyncRepository
 import com.bachatgat.app.data.remote.FirestoreErrorHandler
+import com.bachatgat.app.data.remote.GroupSearchPreview
 import com.bachatgat.app.data.remote.OperationType
 import com.bachatgat.app.data.repository.BachatGatRepository
+import com.bachatgat.app.data.security.MemberPasswordGenerator
 import com.bachatgat.app.data.security.PasswordHasher
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -73,7 +77,6 @@ import java.io.FileOutputStream
 import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.roundToInt
 
 data class BachatGatUiState(
     val isLoading: Boolean = true,
@@ -88,6 +91,7 @@ data class BachatGatUiState(
     val groupNotices: List<GroupNoticeEntity> = emptyList(),
     val monthlyDashboard: MonthlyDashboardSnapshot = MonthlyDashboardSnapshot(),
     val selectedMemberForLoanViewId: String? = null,
+    val loggedInMemberId: String? = null,
     val periodSummary: PeriodSummary = PeriodSummary(),
     val overallSummary: PeriodSummary = PeriodSummary(),
     val selectedPeriod: PeriodFilter = PeriodFilter.THIS_MONTH,
@@ -108,8 +112,22 @@ data class BachatGatUiState(
     val cloudSyncVersion: Long = 0L,
     val cloudLastSyncedMillis: Long = 0L,
     val cloudSyncError: String? = null,
-    val establishmentDateMillis: Long? = null
+    val establishmentDateMillis: Long? = null,
+    val searchedGroupPreview: GroupSearchPreview? = null,
+    val isSearchingGroup: Boolean = false,
+    val groupSearchError: String? = null,
+    val isSuperAdminEmail: Boolean = false,
+    val hasSuperAdminPinConfigured: Boolean = false,
+    val isSuperAdminUnlocked: Boolean = false,
+    val adminRegisteredGroups: List<SavingGroupEntity> = emptyList(),
+    val isAdminBusy: Boolean = false
 ) {
+    val activeGroupCode: String
+        get() = activeGroup?.id.orEmpty()
+
+    val loggedInMember: MemberEntity?
+        get() = loggedInMemberId?.let { id -> members.firstOrNull { it.id == id } }
+
     val canEdit: Boolean
         get() = loggedInOfficer == OfficerRole.PRESIDENT || loggedInOfficer == OfficerRole.SECRETARY
 
@@ -154,6 +172,16 @@ class BachatGatViewModel(
     private val _isElevatedSession = MutableStateFlow(false)
     private val _isCloudSyncing = MutableStateFlow(false)
     private val _cloudSyncError = MutableStateFlow<String?>(null)
+    private val _isBootstrapping = MutableStateFlow(true)
+    private val _searchedGroupPreview = MutableStateFlow<GroupSearchPreview?>(null)
+    private val _isSearchingGroup = MutableStateFlow(false)
+    private val _groupSearchError = MutableStateFlow<String?>(null)
+    private val _isSuperAdminUnlocked = MutableStateFlow(false)
+    private val _adminRegisteredGroups = MutableStateFlow<List<SavingGroupEntity>>(emptyList())
+    private val _isAdminBusy = MutableStateFlow(false)
+
+    private val isSuperAdminEmailFlag: Boolean =
+        currentUserEmail?.trim().equals(SUPER_ADMIN_EMAIL, ignoreCase = true)
 
     private var lastManualSyncAttemptMillis = 0L
     private var lastAppOpenSyncMillis = 0L
@@ -165,42 +193,65 @@ class BachatGatViewModel(
 
     init {
         viewModelScope.launch {
-            val existingGroups = repository.allGroups.first()
-            if (existingGroups.isEmpty()) {
-                val defaultGroup = SavingGroupEntity(
-                    id = SINGLE_GROUP_ID,
-                    name = MarathiBankingStrings.defaultGroupName,
-                    monthlySavingAmount = 1000.0,
-                    interestRatePercent = 1.0,
-                    secondaryInterestRatePercent = 2.0,
-                    lateFeeAmount = 50.0,
-                    dueDayOfMonth = 3,
-                    dailyFineAmount = 5.0,
-                    bankName = ""
-                )
-                repository.saveGroup(defaultGroup)
-                preferences.setSelectedGroupId(defaultGroup.id)
-            } else if (existingGroups.none { it.id == SINGLE_GROUP_ID }) {
-                normalizeLocalSnapshotToSingleGroup()
+            try {
+                if (isSuperAdminEmailFlag && preferences.getSuperAdminPinHash() == null) {
+                    val remotePin = cloudSync.fetchSuperAdminPinHash(currentUserId)
+                    if (!remotePin.isNullOrBlank()) {
+                        preferences.setSuperAdminPinHash(remotePin)
+                    }
+                }
+
+                val savedGroupId = preferences.getSelectedGroupId()
+                val localSnap = repository.getFullLocalSnapshot()
+                val hasRealLocalData = localSnap.members.isNotEmpty() ||
+                    localSnap.transactions.isNotEmpty() ||
+                    localSnap.loanAccounts.isNotEmpty() ||
+                    localSnap.loanRequests.isNotEmpty() ||
+                    localSnap.groupNotices.isNotEmpty()
+
+                val resolvedGroupId: String? = when {
+                    !savedGroupId.isNullOrBlank() -> savedGroupId
+                    hasRealLocalData && localSnap.groups.isNotEmpty() -> {
+                        val existingId = localSnap.groups.first().id
+                        preferences.setSelectedGroupId(existingId)
+                        existingId
+                    }
+                    else -> null
+                }
+
+                if (!resolvedGroupId.isNullOrBlank()) {
+                    lastAppOpenSyncMillis = System.currentTimeMillis()
+                    performCloudSync(userInitiated = false)
+                }
+            } finally {
+                _isBootstrapping.value = false
             }
-            // App-open 1-read sync check against shared Firebase workspace
-            lastAppOpenSyncMillis = System.currentTimeMillis()
-            performCloudSync(userInitiated = false)
         }
 
         // Periodic push loop: sends pending local changes to Firebase without repeated cloud fetching
         viewModelScope.launch {
             while (true) {
                 delay(PERIODIC_LOCAL_PUSH_INTERVAL_MS)
-                if (preferences.getHasPendingLocalSync() && !_isCloudSyncing.value) {
+                val targetGroupId = preferences.getSelectedGroupId()
+                if (!targetGroupId.isNullOrBlank() &&
+                    preferences.getHasPendingLocalSync() &&
+                    !_isCloudSyncing.value
+                ) {
                     performCloudSync(userInitiated = false)
                 }
             }
         }
     }
 
-    private val activeGroupFlow = repository.allGroups.map { groups ->
-        groups.firstOrNull { it.id == SINGLE_GROUP_ID } ?: groups.firstOrNull()
+    private val activeGroupFlow = combine(
+        preferences.selectedGroupId,
+        repository.allGroups
+    ) { selectedId, groups ->
+        if (selectedId.isNullOrBlank()) {
+            null
+        } else {
+            groups.firstOrNull { it.id == selectedId }
+        }
     }
 
     private val membersFlow = activeGroupFlow.flatMapLatest { group ->
@@ -250,8 +301,11 @@ class BachatGatViewModel(
 
     private val officerSessionFlow = combine(
         _loggedInOfficer,
-        _isElevatedSession
-    ) { officer, elevated -> officer to elevated }
+        _isElevatedSession,
+        preferences.loggedInMemberId
+    ) { officer, elevated, memberId ->
+        Triple(officer, elevated, memberId)
+    }
 
     private val authAndNoticesFlow = combine(
         officerSessionFlow,
@@ -259,8 +313,25 @@ class BachatGatViewModel(
         preferences.hasSecretaryPassword,
         noticesFlow,
         cloudStatusFlow
-    ) { (officer, elevated), hasPres, hasSec, notices, cloudStatus ->
-        AuthAndNoticesSnapshot(officer, elevated, hasPres, hasSec, notices, cloudStatus)
+    ) { (officer, elevated, memberId), hasPres, hasSec, notices, cloudStatus ->
+        AuthAndNoticesSnapshot(officer, elevated, memberId, hasPres, hasSec, notices, cloudStatus)
+    }
+
+    private val multiGroupAndAdminFlow = combine(
+        _isBootstrapping,
+        _searchedGroupPreview,
+        _isSearchingGroup,
+        _groupSearchError,
+        combine(
+            preferences.hasSuperAdminPin,
+            _isSuperAdminUnlocked,
+            _adminRegisteredGroups,
+            _isAdminBusy
+        ) { hasPin, unlocked, groups, busy ->
+            AdminStateSnapshot(hasPin, unlocked, groups, busy)
+        }
+    ) { bootstrapping, preview, searching, searchErr, admin ->
+        MultiGroupAndAdminSnapshot(bootstrapping, preview, searching, searchErr, admin)
     }
 
     private val filtersFlow = combine(
@@ -276,8 +347,9 @@ class BachatGatViewModel(
     val uiState: StateFlow<BachatGatUiState> = combine(
         groupLedgerDataFlow,
         filtersFlow,
-        authAndNoticesFlow
-    ) { ledger, filters, authAndNotices ->
+        authAndNoticesFlow,
+        multiGroupAndAdminFlow
+    ) { ledger, filters, authAndNotices, multiGroup ->
         val activeGroup = ledger.group
         val members = ledger.members
         val allTx = ledger.transactions
@@ -362,8 +434,11 @@ class BachatGatViewModel(
             )
         }
 
+        val validLoggedInMemberId = authAndNotices.loggedInMemberId
+            ?.takeIf { id -> members.any { it.id == id } }
         val resolvedSelectedMemberId = filters.selectedMemberForLoanViewId
             ?.takeIf { id -> members.any { it.id == id } }
+            ?: validLoggedInMemberId
             ?: members.firstOrNull()?.id
 
         val todayYmKey = currentYearMonthKey()
@@ -381,7 +456,7 @@ class BachatGatViewModel(
         }
 
         BachatGatUiState(
-            isLoading = activeGroup == null,
+            isLoading = multiGroup.isBootstrapping,
             activeGroup = activeGroup,
             members = members,
             memberFinancials = memberFinancials,
@@ -393,6 +468,7 @@ class BachatGatViewModel(
             groupNotices = authAndNotices.notices,
             monthlyDashboard = monthlySnapshot,
             selectedMemberForLoanViewId = resolvedSelectedMemberId,
+            loggedInMemberId = validLoggedInMemberId,
             periodSummary = computeSummary(periodTx),
             overallSummary = overallSummary,
             selectedPeriod = filters.period,
@@ -413,14 +489,23 @@ class BachatGatViewModel(
             cloudSyncVersion = authAndNotices.cloudStatus.syncVersion,
             cloudLastSyncedMillis = authAndNotices.cloudStatus.lastSyncedMillis,
             cloudSyncError = authAndNotices.cloudStatus.error,
-            establishmentDateMillis = authAndNotices.cloudStatus.establishmentDateMillis
+            establishmentDateMillis = authAndNotices.cloudStatus.establishmentDateMillis,
+            searchedGroupPreview = multiGroup.searchedGroupPreview,
+            isSearchingGroup = multiGroup.isSearchingGroup,
+            groupSearchError = multiGroup.groupSearchError,
+            isSuperAdminEmail = isSuperAdminEmailFlag,
+            hasSuperAdminPinConfigured = multiGroup.admin.hasSuperAdminPinConfigured,
+            isSuperAdminUnlocked = multiGroup.admin.isSuperAdminUnlocked,
+            adminRegisteredGroups = multiGroup.admin.adminRegisteredGroups,
+            isAdminBusy = multiGroup.admin.isAdminBusy
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = BachatGatUiState(
             googleUserEmail = currentUserEmail.orEmpty(),
-            googleUserName = currentUserDisplayName.orEmpty()
+            googleUserName = currentUserDisplayName.orEmpty(),
+            isSuperAdminEmail = isSuperAdminEmailFlag
         )
     )
 
@@ -452,80 +537,41 @@ class BachatGatViewModel(
         }
     }
 
-    private suspend fun normalizeLocalSnapshotToSingleGroup(): com.bachatgat.app.data.export.BackupPayload {
-        val rawSnap = repository.getFullLocalSnapshot()
-        val existingShared = rawSnap.groups.firstOrNull { it.id == SINGLE_GROUP_ID }
-        if (existingShared != null) {
-            return rawSnap
-        }
-        val sourceGroup = rawSnap.groups.firstOrNull()
-        val normalizedGroup = (sourceGroup ?: SavingGroupEntity(
-            id = SINGLE_GROUP_ID,
-            name = MarathiBankingStrings.defaultGroupName
-        )).copy(id = SINGLE_GROUP_ID)
-        val sourceId = sourceGroup?.id
-        val normalizedMembers = rawSnap.members
-            .filter { sourceId == null || it.groupId == sourceId }
-            .map { it.copy(groupId = SINGLE_GROUP_ID) }
-        val normalizedTx = rawSnap.transactions
-            .filter { sourceId == null || it.groupId == sourceId }
-            .map { it.copy(groupId = SINGLE_GROUP_ID) }
-        val normalizedLoans = rawSnap.loanAccounts
-            .filter { sourceId == null || it.groupId == sourceId }
-            .map { it.copy(groupId = SINGLE_GROUP_ID) }
-        val normalizedReqs = rawSnap.loanRequests
-            .filter { sourceId == null || it.groupId == sourceId }
-            .map { it.copy(groupId = SINGLE_GROUP_ID) }
-        val normalizedNotices = rawSnap.groupNotices
-            .filter { sourceId == null || it.groupId == sourceId }
-            .map { it.copy(groupId = SINGLE_GROUP_ID) }
-
-        repository.replaceAllFromCloud(
-            group = normalizedGroup,
-            members = normalizedMembers,
-            transactions = normalizedTx,
-            loanAccounts = normalizedLoans,
-            loanRequests = normalizedReqs,
-            notices = normalizedNotices
-        )
-        preferences.setSelectedGroupId(SINGLE_GROUP_ID)
-        preferences.setHasPendingLocalSync(
-            normalizedMembers.isNotEmpty() || normalizedTx.isNotEmpty() || normalizedLoans.isNotEmpty()
-        )
-        return repository.getFullLocalSnapshot()
-    }
-
     private suspend fun performCloudSync(userInitiated: Boolean) {
         if (_isCloudSyncing.value) return
+        val targetGroupId = preferences.getSelectedGroupId() ?: uiState.value.activeGroup?.id
+        if (targetGroupId.isNullOrBlank()) {
+            if (userInitiated) _messages.emit(MarathiBankingStrings.groupNotFoundMessage)
+            return
+        }
         _isCloudSyncing.value = true
         _cloudSyncError.value = null
         try {
-            val localVersion = preferences.getSharedGroupSyncVersion(SINGLE_GROUP_ID)
-            val localSnap = normalizeLocalSnapshotToSingleGroup()
-            val localGroup = localSnap.groups.firstOrNull { it.id == SINGLE_GROUP_ID }
-                ?: localSnap.groups.firstOrNull()?.copy(id = SINGLE_GROUP_ID)
+            val localVersion = preferences.getSharedGroupSyncVersion(targetGroupId)
+            val localSnap = repository.getFullLocalSnapshot()
+            val localGroup = localSnap.groups.firstOrNull { it.id == targetGroupId }
             val estMillis = preferences.getEstablishmentDateMillis()
             val localPasswords = readLocalOfficerPasswords()
             val hasPendingLocal = preferences.getHasPendingLocalSync()
-            val hasRealLocalData = localSnap.members.isNotEmpty() ||
-                localSnap.transactions.isNotEmpty() ||
-                localSnap.loanAccounts.isNotEmpty() ||
-                localSnap.loanRequests.isNotEmpty() ||
-                localSnap.groupNotices.isNotEmpty() ||
+            val hasRealLocalData = localSnap.members.any { it.groupId == targetGroupId } ||
+                localSnap.transactions.any { it.groupId == targetGroupId } ||
+                localSnap.loanAccounts.any { it.groupId == targetGroupId } ||
+                localSnap.loanRequests.any { it.groupId == targetGroupId } ||
+                localSnap.groupNotices.any { it.groupId == targetGroupId } ||
                 localPasswords.hasAny()
 
             // Step A: Push any unsynced local changes to Firebase first so local edits are preserved
             if (hasPendingLocal && localGroup != null) {
                 val nextVer = (localVersion + 1L).coerceAtLeast(1L)
                 val pushRes = cloudSync.uploadFullSnapshot(
-                    group = localGroup.copy(id = SINGLE_GROUP_ID),
+                    group = localGroup.copy(id = targetGroupId),
                     establishmentDateMillis = estMillis,
                     officerPasswords = localPasswords,
-                    members = localSnap.members.filter { it.groupId == localGroup.id },
-                    transactions = localSnap.transactions.filter { it.groupId == localGroup.id },
-                    loanAccounts = localSnap.loanAccounts.filter { it.groupId == localGroup.id },
-                    loanRequests = localSnap.loanRequests.filter { it.groupId == localGroup.id },
-                    notices = localSnap.groupNotices.filter { it.groupId == localGroup.id },
+                    members = localSnap.members.filter { it.groupId == targetGroupId },
+                    transactions = localSnap.transactions.filter { it.groupId == targetGroupId },
+                    loanAccounts = localSnap.loanAccounts.filter { it.groupId == targetGroupId },
+                    loanRequests = localSnap.loanRequests.filter { it.groupId == targetGroupId },
+                    notices = localSnap.groupNotices.filter { it.groupId == targetGroupId },
                     nextVersion = nextVer,
                     pruneMissing = true
                 )
@@ -534,7 +580,7 @@ class BachatGatViewModel(
                     val msg = FirestoreErrorHandler.handleFirestoreError(
                         pushError as? Exception ?: Exception(pushError),
                         OperationType.WRITE,
-                        "bachatGats/$SINGLE_GROUP_ID"
+                        "bachatGats/$targetGroupId"
                     )
                     _cloudSyncError.value = msg
                     if (userInitiated) _messages.emit(msg)
@@ -542,16 +588,16 @@ class BachatGatViewModel(
                 }
                 val pushedVersion = pushRes.getOrThrow()
                 preferences.setHasPendingLocalSync(false)
-                preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, pushedVersion)
+                preferences.updateSharedGroupSyncState(targetGroupId, pushedVersion)
                 if (userInitiated) _messages.emit(MarathiBankingStrings.cloudSyncSuccessMsg)
                 return
             }
 
-            // Step B: Single-read check on shared bachatGats/{groupId}
+            // Step B: Single-read check on bachatGats/{groupCode}
             val forcePull = localVersion == 0L && !hasRealLocalData
 
             val pullResult = cloudSync.pullIfCloudNewer(
-                groupId = SINGLE_GROUP_ID,
+                groupId = targetGroupId,
                 localLastSyncedVersion = localVersion,
                 forceFullPull = forcePull
             )
@@ -559,35 +605,32 @@ class BachatGatViewModel(
             pullResult.onSuccess { outcome ->
                 when (outcome) {
                     is CloudSyncPullResult.NeedsInitialUpload -> {
-                        if (!hasRealLocalData && !userInitiated) {
+                        if ((!hasRealLocalData && !userInitiated) || localGroup == null) {
                             return@onSuccess
                         }
-                        val groupToUpload = (localGroup ?: SavingGroupEntity(
-                            id = SINGLE_GROUP_ID,
-                            name = MarathiBankingStrings.defaultGroupName
-                        )).copy(id = SINGLE_GROUP_ID)
+                        val groupToUpload = localGroup.copy(id = targetGroupId)
                         val uploadRes = cloudSync.uploadFullSnapshot(
                             group = groupToUpload,
                             establishmentDateMillis = estMillis,
                             officerPasswords = localPasswords,
-                            members = localSnap.members.filter { it.groupId == groupToUpload.id },
-                            transactions = localSnap.transactions.filter { it.groupId == groupToUpload.id },
-                            loanAccounts = localSnap.loanAccounts.filter { it.groupId == groupToUpload.id },
-                            loanRequests = localSnap.loanRequests.filter { it.groupId == groupToUpload.id },
-                            notices = localSnap.groupNotices.filter { it.groupId == groupToUpload.id },
+                            members = localSnap.members.filter { it.groupId == targetGroupId },
+                            transactions = localSnap.transactions.filter { it.groupId == targetGroupId },
+                            loanAccounts = localSnap.loanAccounts.filter { it.groupId == targetGroupId },
+                            loanRequests = localSnap.loanRequests.filter { it.groupId == targetGroupId },
+                            notices = localSnap.groupNotices.filter { it.groupId == targetGroupId },
                             nextVersion = 1L,
                             pruneMissing = false
                         )
                         uploadRes.onSuccess { newVersion ->
                             preferences.setHasPendingLocalSync(false)
-                            preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, newVersion)
+                            preferences.updateSharedGroupSyncState(targetGroupId, newVersion)
                             if (userInitiated) _messages.emit(MarathiBankingStrings.cloudSyncSuccessMsg)
                         }.onFailure { err ->
                             preferences.setHasPendingLocalSync(true)
                             val msg = FirestoreErrorHandler.handleFirestoreError(
                                 err as? Exception ?: Exception(err),
                                 OperationType.WRITE,
-                                "bachatGats/$SINGLE_GROUP_ID"
+                                "bachatGats/$targetGroupId"
                             )
                             _cloudSyncError.value = msg
                             if (userInitiated) _messages.emit(msg)
@@ -595,12 +638,12 @@ class BachatGatViewModel(
                     }
 
                     is CloudSyncPullResult.MigratedFromLegacy -> {
-                        val normGroup = outcome.group.copy(id = SINGLE_GROUP_ID)
-                        val normMembers = outcome.members.map { it.copy(groupId = SINGLE_GROUP_ID) }
-                        val normTx = outcome.transactions.map { it.copy(groupId = SINGLE_GROUP_ID) }
-                        val normLoans = outcome.loanAccounts.map { it.copy(groupId = SINGLE_GROUP_ID) }
-                        val normReqs = outcome.loanRequests.map { it.copy(groupId = SINGLE_GROUP_ID) }
-                        val normNotices = outcome.notices.map { it.copy(groupId = SINGLE_GROUP_ID) }
+                        val normGroup = outcome.group.copy(id = targetGroupId)
+                        val normMembers = outcome.members.map { it.copy(groupId = targetGroupId) }
+                        val normTx = outcome.transactions.map { it.copy(groupId = targetGroupId) }
+                        val normLoans = outcome.loanAccounts.map { it.copy(groupId = targetGroupId) }
+                        val normReqs = outcome.loanRequests.map { it.copy(groupId = targetGroupId) }
+                        val normNotices = outcome.notices.map { it.copy(groupId = targetGroupId) }
                         repository.replaceAllFromCloud(
                             group = normGroup,
                             members = normMembers,
@@ -615,7 +658,7 @@ class BachatGatViewModel(
                             elevatedPasswordHash = outcome.officerPasswords.elevatedPasswordHash ?: localPasswords.elevatedPasswordHash
                         )
                         saveCloudOfficerPasswordsLocally(mergedPasswords)
-                        preferences.setSelectedGroupId(SINGLE_GROUP_ID)
+                        preferences.setSelectedGroupId(targetGroupId)
                         val uploadRes = cloudSync.uploadFullSnapshot(
                             group = normGroup,
                             establishmentDateMillis = estMillis,
@@ -630,14 +673,14 @@ class BachatGatViewModel(
                         )
                         uploadRes.onSuccess { newVersion ->
                             preferences.setHasPendingLocalSync(false)
-                            preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, newVersion)
+                            preferences.updateSharedGroupSyncState(targetGroupId, newVersion)
                             if (userInitiated) _messages.emit(MarathiBankingStrings.cloudSyncSuccessMsg)
                         }.onFailure { err ->
                             preferences.setHasPendingLocalSync(true)
                             val msg = FirestoreErrorHandler.handleFirestoreError(
                                 err as? Exception ?: Exception(err),
                                 OperationType.WRITE,
-                                "bachatGats/$SINGLE_GROUP_ID"
+                                "bachatGats/$targetGroupId"
                             )
                             _cloudSyncError.value = msg
                             if (userInitiated) _messages.emit(msg)
@@ -646,32 +689,32 @@ class BachatGatViewModel(
 
                     is CloudSyncPullResult.UpToDate -> {
                         val groupForPush = (localGroup ?: SavingGroupEntity(
-                            id = SINGLE_GROUP_ID,
+                            id = targetGroupId,
                             name = MarathiBankingStrings.defaultGroupName
-                        )).copy(id = SINGLE_GROUP_ID)
-                        if (userInitiated && hasRealLocalData && localGroup != null && cloudSync.isRemoteWorkspaceEmpty(SINGLE_GROUP_ID)) {
+                        )).copy(id = targetGroupId)
+                        if (userInitiated && hasRealLocalData && localGroup != null && cloudSync.isRemoteWorkspaceEmpty(targetGroupId)) {
                             val uploadRes = cloudSync.uploadFullSnapshot(
                                 group = groupForPush,
                                 establishmentDateMillis = estMillis,
                                 officerPasswords = localPasswords,
-                                members = localSnap.members.filter { it.groupId == localGroup.id },
-                                transactions = localSnap.transactions.filter { it.groupId == localGroup.id },
-                                loanAccounts = localSnap.loanAccounts.filter { it.groupId == localGroup.id },
-                                loanRequests = localSnap.loanRequests.filter { it.groupId == localGroup.id },
-                                notices = localSnap.groupNotices.filter { it.groupId == localGroup.id },
+                                members = localSnap.members.filter { it.groupId == targetGroupId },
+                                transactions = localSnap.transactions.filter { it.groupId == targetGroupId },
+                                loanAccounts = localSnap.loanAccounts.filter { it.groupId == targetGroupId },
+                                loanRequests = localSnap.loanRequests.filter { it.groupId == targetGroupId },
+                                notices = localSnap.groupNotices.filter { it.groupId == targetGroupId },
                                 nextVersion = (outcome.version + 1L).coerceAtLeast(1L),
                                 pruneMissing = false
                             )
                             uploadRes.onSuccess { newVer ->
                                 preferences.setHasPendingLocalSync(false)
-                                preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, newVer)
+                                preferences.updateSharedGroupSyncState(targetGroupId, newVer)
                                 _messages.emit(MarathiBankingStrings.cloudSyncSuccessMsg)
                             }.onFailure { err ->
                                 preferences.setHasPendingLocalSync(true)
                                 val msg = FirestoreErrorHandler.handleFirestoreError(
                                     err as? Exception ?: Exception(err),
                                     OperationType.WRITE,
-                                    "bachatGats/$SINGLE_GROUP_ID"
+                                    "bachatGats/$targetGroupId"
                                 )
                                 _cloudSyncError.value = msg
                                 _messages.emit(msg)
@@ -685,19 +728,19 @@ class BachatGatViewModel(
                                 currentCloudVersion = outcome.version
                             )
                             if (!pushedMissing) {
-                                preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, outcome.version)
+                                preferences.updateSharedGroupSyncState(targetGroupId, outcome.version)
                             }
                             if (userInitiated) _messages.emit(MarathiBankingStrings.cloudUpToDateMsg)
                         }
                     }
 
                     is CloudSyncPullResult.UpdatedData -> {
-                        val normGroup = outcome.group.copy(id = SINGLE_GROUP_ID)
-                        val normMembers = outcome.members.map { it.copy(groupId = SINGLE_GROUP_ID) }
-                        val normTx = outcome.transactions.map { it.copy(groupId = SINGLE_GROUP_ID) }
-                        val normLoans = outcome.loanAccounts.map { it.copy(groupId = SINGLE_GROUP_ID) }
-                        val normReqs = outcome.loanRequests.map { it.copy(groupId = SINGLE_GROUP_ID) }
-                        val normNotices = outcome.notices.map { it.copy(groupId = SINGLE_GROUP_ID) }
+                        val normGroup = outcome.group.copy(id = targetGroupId)
+                        val normMembers = outcome.members.map { it.copy(groupId = targetGroupId) }
+                        val normTx = outcome.transactions.map { it.copy(groupId = targetGroupId) }
+                        val normLoans = outcome.loanAccounts.map { it.copy(groupId = targetGroupId) }
+                        val normReqs = outcome.loanRequests.map { it.copy(groupId = targetGroupId) }
+                        val normNotices = outcome.notices.map { it.copy(groupId = targetGroupId) }
                         repository.replaceAllFromCloud(
                             group = normGroup,
                             members = normMembers,
@@ -709,7 +752,7 @@ class BachatGatViewModel(
                         outcome.establishmentDateMillis?.let {
                             preferences.setEstablishmentDateMillis(it)
                         }
-                        preferences.setSelectedGroupId(SINGLE_GROUP_ID)
+                        preferences.setSelectedGroupId(targetGroupId)
                         preferences.setHasPendingLocalSync(false)
                         val pushedMissing = reconcileOfficerPasswords(
                             cloudPasswords = outcome.officerPasswords,
@@ -719,7 +762,7 @@ class BachatGatViewModel(
                             currentCloudVersion = outcome.version
                         )
                         if (!pushedMissing) {
-                            preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, outcome.version)
+                            preferences.updateSharedGroupSyncState(targetGroupId, outcome.version)
                         }
                         if (userInitiated) _messages.emit(MarathiBankingStrings.cloudSyncSuccessMsg)
                     }
@@ -728,7 +771,7 @@ class BachatGatViewModel(
                 val msg = FirestoreErrorHandler.handleFirestoreError(
                     err as? Exception ?: Exception(err),
                     OperationType.GET,
-                    "bachatGats/$SINGLE_GROUP_ID"
+                    "bachatGats/$targetGroupId"
                 )
                 _cloudSyncError.value = msg
                 if (userInitiated) _messages.emit(msg)
@@ -794,7 +837,7 @@ class BachatGatViewModel(
         return if (pushRes.isSuccess) {
             preferences.setHasPendingLocalSync(false)
             preferences.updateSharedGroupSyncState(
-                SINGLE_GROUP_ID,
+                groupForUpload.id,
                 (currentCloudVersion + 1L).coerceAtLeast(1L)
             )
             true
@@ -805,20 +848,495 @@ class BachatGatViewModel(
     }
 
     private suspend fun markLocalCloudWriteSuccess() {
-        val current = preferences.getSharedGroupSyncVersion(SINGLE_GROUP_ID)
+        val groupId = preferences.getSelectedGroupId() ?: uiState.value.activeGroup?.id ?: return
+        val current = preferences.getSharedGroupSyncVersion(groupId)
         preferences.setHasPendingLocalSync(false)
-        preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, (current + 1L).coerceAtLeast(1L))
+        preferences.updateSharedGroupSyncState(groupId, (current + 1L).coerceAtLeast(1L))
         _cloudSyncError.value = null
     }
 
     private suspend fun handleBackgroundSyncFailure(err: Throwable) {
+        val groupId = preferences.getSelectedGroupId() ?: uiState.value.activeGroup?.id.orEmpty()
         preferences.setHasPendingLocalSync(true)
         val msg = FirestoreErrorHandler.handleFirestoreError(
             err as? Exception ?: Exception(err),
             OperationType.WRITE,
-            "bachatGats/$SINGLE_GROUP_ID"
+            "bachatGats/$groupId"
         )
         _cloudSyncError.value = msg
+    }
+
+    // --- Multi-Group Discovery, Member Login (2027), Officer Setup & Hidden Super Admin ---
+
+    fun clearSearchedGroupPreview() {
+        _searchedGroupPreview.value = null
+        _groupSearchError.value = null
+    }
+
+    fun searchGroupByCode(rawCode: String, onFound: (GroupSearchPreview) -> Unit = {}) {
+        val code = FirestoreCloudSyncRepository.normalizeGroupCodeOrNull(rawCode)
+        if (code == null) {
+            _groupSearchError.value = MarathiBankingStrings.groupNotFoundMessage
+            _searchedGroupPreview.value = null
+            return
+        }
+        viewModelScope.launch {
+            _isSearchingGroup.value = true
+            _groupSearchError.value = null
+            val cloudRes = cloudSync.searchGroupPreviewByCode(code)
+            val preview = cloudRes.getOrNull() ?: findLocalGroupPreviewFallback(code)
+            _isSearchingGroup.value = false
+            if (preview != null) {
+                _searchedGroupPreview.value = preview
+                onFound(preview)
+            } else {
+                _searchedGroupPreview.value = null
+                _groupSearchError.value = MarathiBankingStrings.groupNotFoundMessage
+            }
+        }
+    }
+
+    private suspend fun findLocalGroupPreviewFallback(code: String): GroupSearchPreview? {
+        val snap = repository.getFullLocalSnapshot()
+        val group = snap.groups.firstOrNull { it.id.equals(code, ignoreCase = true) } ?: return null
+        val members = snap.members.filter { it.groupId == group.id }
+        val passwords = readLocalOfficerPasswords()
+        return GroupSearchPreview(
+            group = group,
+            officerPasswords = passwords,
+            members = members,
+            establishmentDateMillis = preferences.getEstablishmentDateMillis()
+        )
+    }
+
+    suspend fun loginAsMember(
+        rawCode: String,
+        memberId: String,
+        password: String
+    ): OfficerAuthResult {
+        val strings = MarathiBankingStrings
+        val code = FirestoreCloudSyncRepository.normalizeGroupCodeOrNull(rawCode)
+            ?: return OfficerAuthResult.Error(strings.groupNotFoundMessage)
+        val trimmedPwd = password.trim()
+        if (trimmedPwd.isEmpty()) {
+            return OfficerAuthResult.Error(strings.wrongPasswordError)
+        }
+
+        val preview = _searchedGroupPreview.value?.takeIf { it.group.id.equals(code, ignoreCase = true) }
+            ?: cloudSync.searchGroupPreviewByCode(code).getOrNull()
+            ?: findLocalGroupPreviewFallback(code)
+            ?: return OfficerAuthResult.Error(strings.groupNotFoundMessage)
+
+        val member = preview.members.firstOrNull { it.id == memberId }
+            ?: return OfficerAuthResult.Error(strings.selectMemberPlaceholder)
+
+        val matchesMemberPwd = MemberPasswordGenerator.verifyMemberPassword(trimmedPwd, member)
+        val memberRole = parseMemberRole(member.role)
+        val officerRoleForMember = when (memberRole) {
+            MemberRole.PRESIDENT -> OfficerRole.PRESIDENT
+            MemberRole.SECRETARY -> OfficerRole.SECRETARY
+            else -> null
+        }
+        val officerHashForMember = when (officerRoleForMember) {
+            OfficerRole.PRESIDENT -> preview.officerPasswords.presidentPasswordHash
+            OfficerRole.SECRETARY -> preview.officerPasswords.secretaryPasswordHash
+            null -> null
+        }
+        val matchesOfficerPwd = officerHashForMember != null && withContext(Dispatchers.Default) {
+            val chars = trimmedPwd.toCharArray()
+            try {
+                PasswordHasher.verifyPassword(chars, officerHashForMember)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+
+        if (!matchesMemberPwd && !matchesOfficerPwd) {
+            return OfficerAuthResult.Error(strings.wrongPasswordError)
+        }
+
+        activateGroupSessionFromCloud(preview, member.id, if (matchesOfficerPwd) officerRoleForMember else null)
+        _searchedGroupPreview.value = null
+        _groupSearchError.value = null
+        _messages.emit(strings.loginSuccessMessage)
+        return OfficerAuthResult.Success
+    }
+
+    suspend fun loginOrSetupOfficerOnGroup(
+        rawCode: String,
+        role: OfficerRole,
+        password: String
+    ): OfficerAuthResult {
+        val strings = MarathiBankingStrings
+        val code = FirestoreCloudSyncRepository.normalizeGroupCodeOrNull(rawCode)
+            ?: return OfficerAuthResult.Error(strings.groupNotFoundMessage)
+        val trimmedPwd = password.trim()
+        if (trimmedPwd.length < MIN_PASSWORD_LENGTH) {
+            return OfficerAuthResult.Error(strings.passwordTooShortError)
+        }
+
+        val preview = _searchedGroupPreview.value?.takeIf { it.group.id.equals(code, ignoreCase = true) }
+            ?: cloudSync.searchGroupPreviewByCode(code).getOrNull()
+            ?: findLocalGroupPreviewFallback(code)
+            ?: return OfficerAuthResult.Error(strings.groupNotFoundMessage)
+
+        val targetRoleName = if (role == OfficerRole.PRESIDENT) MemberRole.PRESIDENT.name else MemberRole.SECRETARY.name
+        val officerMember = preview.members.firstOrNull { it.role == targetRoleName }
+            ?: preview.members.firstOrNull()
+
+        val existingHash = when (role) {
+            OfficerRole.PRESIDENT -> preview.officerPasswords.presidentPasswordHash
+            OfficerRole.SECRETARY -> preview.officerPasswords.secretaryPasswordHash
+        }
+
+        val matchesElevated = role == OfficerRole.PRESIDENT && withContext(Dispatchers.Default) {
+            val chars = trimmedPwd.toCharArray()
+            try {
+                PasswordHasher.verifyPassword(chars, preferences.getElevatedPasswordHash())
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+
+        if (matchesElevated) {
+            activateGroupSessionFromCloud(preview, officerMember?.id, OfficerRole.PRESIDENT, elevated = true)
+            _searchedGroupPreview.value = null
+            _messages.emit(strings.loginSuccessMessage)
+            return OfficerAuthResult.Success
+        }
+
+        if (existingHash.isNullOrBlank()) {
+            // First-time officer setup on group
+            val newHash = withContext(Dispatchers.Default) {
+                val chars = trimmedPwd.toCharArray()
+                try {
+                    PasswordHasher.hashPassword(chars)
+                } finally {
+                    chars.fill('\u0000')
+                }
+            }
+            val updatedPasswords = when (role) {
+                OfficerRole.PRESIDENT -> preview.officerPasswords.copy(presidentPasswordHash = newHash)
+                OfficerRole.SECRETARY -> preview.officerPasswords.copy(secretaryPasswordHash = newHash)
+            }
+            cloudSync.saveOfficerPasswords(
+                group = preview.group,
+                establishmentDateMillis = preview.establishmentDateMillis,
+                passwords = CloudOfficerPasswords(
+                    presidentPasswordHash = if (role == OfficerRole.PRESIDENT) newHash else null,
+                    secretaryPasswordHash = if (role == OfficerRole.SECRETARY) newHash else null
+                )
+            )
+            activateGroupSessionFromCloud(
+                preview.copy(officerPasswords = updatedPasswords),
+                officerMember?.id,
+                role
+            )
+            _searchedGroupPreview.value = null
+            _messages.emit(strings.passwordCreatedSuccess)
+            return OfficerAuthResult.Success
+        }
+
+        val valid = withContext(Dispatchers.Default) {
+            val chars = trimmedPwd.toCharArray()
+            try {
+                PasswordHasher.verifyPassword(chars, existingHash)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+        val matchesOfficerDefault = officerMember != null &&
+            MemberPasswordGenerator.verifyMemberPassword(trimmedPwd, officerMember)
+
+        if (!valid && !matchesOfficerDefault) {
+            return OfficerAuthResult.Error(strings.wrongPasswordError)
+        }
+
+        activateGroupSessionFromCloud(preview, officerMember?.id, role)
+        _searchedGroupPreview.value = null
+        _messages.emit(strings.loginSuccessMessage)
+        return OfficerAuthResult.Success
+    }
+
+    private suspend fun activateGroupSessionFromCloud(
+        preview: GroupSearchPreview,
+        memberId: String?,
+        officerRole: OfficerRole?,
+        elevated: Boolean = false
+    ) {
+        val code = preview.group.id
+        preferences.clearGroupSessionState()
+        val pullRes = cloudSync.pullIfCloudNewer(
+            groupId = code,
+            localLastSyncedVersion = 0L,
+            forceFullPull = true
+        ).getOrNull()
+
+        when (pullRes) {
+            is CloudSyncPullResult.UpdatedData -> {
+                repository.replaceAllFromCloud(
+                    group = pullRes.group.copy(id = code),
+                    members = pullRes.members.map { it.copy(groupId = code) },
+                    transactions = pullRes.transactions.map { it.copy(groupId = code) },
+                    loanAccounts = pullRes.loanAccounts.map { it.copy(groupId = code) },
+                    loanRequests = pullRes.loanRequests.map { it.copy(groupId = code) },
+                    notices = pullRes.notices.map { it.copy(groupId = code) }
+                )
+                saveCloudOfficerPasswordsLocally(pullRes.officerPasswords)
+                pullRes.establishmentDateMillis?.let { preferences.setEstablishmentDateMillis(it) }
+                preferences.updateSharedGroupSyncState(code, pullRes.version)
+            }
+            else -> {
+                // Keep existing Room data if local group already present, else store preview skeleton
+                val existingLocal = repository.getFullLocalSnapshot()
+                if (existingLocal.groups.none { it.id == code }) {
+                    repository.replaceAllFromCloud(
+                        group = preview.group.copy(id = code),
+                        members = preview.members.map { it.copy(groupId = code) },
+                        transactions = emptyList(),
+                        loanAccounts = emptyList(),
+                        loanRequests = emptyList(),
+                        notices = emptyList()
+                    )
+                }
+                saveCloudOfficerPasswordsLocally(preview.officerPasswords)
+                preview.establishmentDateMillis?.let { preferences.setEstablishmentDateMillis(it) }
+            }
+        }
+
+        preferences.setSelectedGroupId(code)
+        preferences.setLoggedInMemberId(memberId)
+        _loggedInOfficer.value = officerRole
+        _isElevatedSession.value = elevated
+        _selectedMemberForLoanView.value = memberId
+    }
+
+    fun switchGroupSession() {
+        viewModelScope.launch {
+            _loggedInOfficer.value = null
+            _isElevatedSession.value = false
+            _selectedMemberForLoanView.value = null
+            _searchedGroupPreview.value = null
+            _groupSearchError.value = null
+            preferences.clearGroupSessionState()
+        }
+    }
+
+    // --- Hidden Super Admin Panel (padmakarshinde043@gmail.com only) ---
+
+    suspend fun unlockOrCreateSuperAdminPin(
+        pin: String,
+        confirmPin: String? = null
+    ): OfficerAuthResult {
+        val strings = MarathiBankingStrings
+        if (!isSuperAdminEmailFlag) {
+            return OfficerAuthResult.Error(strings.superAdminUnauthorized)
+        }
+        val trimmed = pin.trim()
+        if (trimmed.length < MIN_PASSWORD_LENGTH) {
+            return OfficerAuthResult.Error(strings.passwordTooShortError)
+        }
+
+        val existingHash = preferences.getSuperAdminPinHash()
+            ?: cloudSync.fetchSuperAdminPinHash(currentUserId)?.also { preferences.setSuperAdminPinHash(it) }
+
+        if (existingHash.isNullOrBlank()) {
+            if (confirmPin == null || trimmed != confirmPin.trim()) {
+                return OfficerAuthResult.Error(strings.passwordMismatchError)
+            }
+            val newHash = withContext(Dispatchers.Default) {
+                val chars = trimmed.toCharArray()
+                try {
+                    PasswordHasher.hashPassword(chars)
+                } finally {
+                    chars.fill('\u0000')
+                }
+            }
+            preferences.setSuperAdminPinHash(newHash)
+            Firebase.auth.currentUser?.let { user ->
+                cloudSync.saveSuperAdminPinHash(user, newHash)
+            }
+            _isSuperAdminUnlocked.value = true
+            loadAdminRegisteredGroups()
+            return OfficerAuthResult.Success
+        }
+
+        val matches = withContext(Dispatchers.Default) {
+            val chars = trimmed.toCharArray()
+            try {
+                PasswordHasher.verifyPassword(chars, existingHash)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+        return if (matches) {
+            _isSuperAdminUnlocked.value = true
+            loadAdminRegisteredGroups()
+            OfficerAuthResult.Success
+        } else {
+            OfficerAuthResult.Error(strings.wrongPasswordError)
+        }
+    }
+
+    fun lockSuperAdminPanel() {
+        _isSuperAdminUnlocked.value = false
+    }
+
+    fun loadAdminRegisteredGroups() {
+        if (!isSuperAdminEmailFlag || !_isSuperAdminUnlocked.value) return
+        viewModelScope.launch {
+            _isAdminBusy.value = true
+            cloudSync.listAllGroupsForSuperAdmin()
+                .onSuccess { list -> _adminRegisteredGroups.value = list }
+                .onFailure { _messages.emit(MarathiBankingStrings.operationFailed) }
+            _isAdminBusy.value = false
+        }
+    }
+
+    fun registerGroupAsSuperAdmin(
+        groupName: String,
+        groupCodeInput: String,
+        startMonth: Int,
+        startYear: Int,
+        monthlySaving: Double,
+        regularRate: Double,
+        extraRate: Double,
+        presidentName: String,
+        presidentPhone: String,
+        presidentCustomPassword: String,
+        secretaryName: String,
+        secretaryPhone: String,
+        secretaryCustomPassword: String,
+        onRegistered: (SavingGroupEntity, String) -> Unit = { _, _ -> }
+    ) {
+        if (!isSuperAdminEmailFlag || !_isSuperAdminUnlocked.value) return
+        val cleanName = groupName.trim()
+        val cleanCode = FirestoreCloudSyncRepository.normalizeGroupCodeOrNull(groupCodeInput)
+        if (cleanName.isBlank() || cleanCode == null) {
+            viewModelScope.launch { _messages.emit("कृपया वैध गट नाव आणि गट कोड प्रविष्ट करा.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _isAdminBusy.value = true
+            val presTrim = presidentName.trim()
+            val secTrim = secretaryName.trim()
+
+            val presPasswordPlain = presidentCustomPassword.trim().ifBlank {
+                if (presTrim.isNotBlank()) MemberPasswordGenerator.defaultPasswordForMember(presTrim) else ""
+            }
+            val secPasswordPlain = secretaryCustomPassword.trim().ifBlank {
+                if (secTrim.isNotBlank()) MemberPasswordGenerator.defaultPasswordForMember(secTrim) else ""
+            }
+
+            val presHash = presPasswordPlain.takeIf { it.isNotBlank() }?.let { plain ->
+                withContext(Dispatchers.Default) {
+                    val c = plain.toCharArray()
+                    try { PasswordHasher.hashPassword(c) } finally { c.fill('\u0000') }
+                }
+            }
+            val secHash = secPasswordPlain.takeIf { it.isNotBlank() }?.let { plain ->
+                withContext(Dispatchers.Default) {
+                    val c = plain.toCharArray()
+                    try { PasswordHasher.hashPassword(c) } finally { c.fill('\u0000') }
+                }
+            }
+
+            val newGroup = SavingGroupEntity(
+                id = cleanCode,
+                name = cleanName,
+                monthlySavingAmount = monthlySaving.coerceAtLeast(100.0),
+                interestRatePercent = regularRate.coerceIn(0.0, 25.0),
+                secondaryInterestRatePercent = extraRate.coerceIn(0.0, 25.0),
+                presidentName = presTrim,
+                presidentPhone = presidentPhone.trim(),
+                secretaryName = secTrim,
+                secretaryPhone = secretaryPhone.trim(),
+                startMonth = startMonth.coerceIn(1, 12),
+                startYear = startYear.coerceIn(2000, 2100)
+            )
+
+            val initialMembers = buildList {
+                if (presTrim.isNotBlank()) {
+                    add(
+                        MemberEntity(
+                            id = UUID.randomUUID().toString(),
+                            groupId = cleanCode,
+                            name = presTrim,
+                            phone = presidentPhone.trim(),
+                            role = MemberRole.PRESIDENT.name,
+                            passwordHash = presHash.orEmpty()
+                        )
+                    )
+                }
+                if (secTrim.isNotBlank()) {
+                    add(
+                        MemberEntity(
+                            id = UUID.randomUUID().toString(),
+                            groupId = cleanCode,
+                            name = secTrim,
+                            phone = secretaryPhone.trim(),
+                            role = MemberRole.SECRETARY.name,
+                            passwordHash = secHash.orEmpty()
+                        )
+                    )
+                }
+            }
+
+            cloudSync.registerGroupForSuperAdmin(
+                group = newGroup,
+                officerPasswords = CloudOfficerPasswords(
+                    presidentPasswordHash = presHash,
+                    secretaryPasswordHash = secHash
+                ),
+                initialMembers = initialMembers
+            ).onSuccess {
+                loadAdminRegisteredGroups()
+                _messages.emit(MarathiBankingStrings.superAdminGroupRegisteredMsg)
+                onRegistered(newGroup, presPasswordPlain)
+            }.onFailure { err ->
+                _messages.emit(err.localizedMessage ?: MarathiBankingStrings.operationFailed)
+            }
+            _isAdminBusy.value = false
+        }
+    }
+
+    fun openGroupFromSuperAdmin(group: SavingGroupEntity) {
+        if (!isSuperAdminEmailFlag || !_isSuperAdminUnlocked.value) return
+        viewModelScope.launch {
+            _isAdminBusy.value = true
+            val preview = cloudSync.searchGroupPreviewByCode(group.id).getOrNull()
+                ?: GroupSearchPreview(group, CloudOfficerPasswords(), emptyList(), null)
+            val presMember = preview.members.firstOrNull { it.role == MemberRole.PRESIDENT.name }
+                ?: preview.members.firstOrNull()
+            activateGroupSessionFromCloud(
+                preview = preview,
+                memberId = presMember?.id,
+                officerRole = OfficerRole.PRESIDENT,
+                elevated = true
+            )
+            _isSuperAdminUnlocked.value = false
+            _isAdminBusy.value = false
+        }
+    }
+
+    fun deleteGroupFromSuperAdmin(groupCode: String) {
+        if (!isSuperAdminEmailFlag || !_isSuperAdminUnlocked.value) return
+        viewModelScope.launch {
+            _isAdminBusy.value = true
+            cloudSync.deleteGroupForSuperAdmin(groupCode)
+                .onSuccess {
+                    if (preferences.getSelectedGroupId().equals(groupCode, ignoreCase = true)) {
+                        preferences.clearGroupSessionState()
+                    }
+                    loadAdminRegisteredGroups()
+                    _messages.emit("बचत गट यशस्वीरित्या हटवला.")
+                }
+                .onFailure {
+                    _messages.emit(MarathiBankingStrings.operationFailed)
+                }
+            _isAdminBusy.value = false
+        }
     }
 
     // --- Month Navigation & Inspection ---
@@ -951,13 +1469,11 @@ class BachatGatViewModel(
             presidentPasswordHash = if (role == OfficerRole.PRESIDENT) hash else null,
             secretaryPasswordHash = if (role == OfficerRole.SECRETARY) hash else null
         )
-        val groupForPush = (uiState.value.activeGroup ?: SavingGroupEntity(
-            id = SINGLE_GROUP_ID,
-            name = strings.defaultGroupName
-        )).copy(id = SINGLE_GROUP_ID)
+        val activeGroup = uiState.value.activeGroup
+            ?: return OfficerAuthResult.Error(strings.groupNotFoundMessage)
         viewModelScope.launch {
             cloudSync.saveOfficerPasswords(
-                group = groupForPush,
+                group = activeGroup,
                 establishmentDateMillis = preferences.getEstablishmentDateMillis(),
                 passwords = updatedPasswords
             )
@@ -1085,13 +1601,11 @@ class BachatGatViewModel(
             secretaryPasswordHash = if (!isElevated && role == OfficerRole.SECRETARY) newHash else null,
             elevatedPasswordHash = if (isElevated) newHash else null
         )
-        val groupForPush = (uiState.value.activeGroup ?: SavingGroupEntity(
-            id = SINGLE_GROUP_ID,
-            name = strings.defaultGroupName
-        )).copy(id = SINGLE_GROUP_ID)
+        val activeGroup = uiState.value.activeGroup
+            ?: return OfficerAuthResult.Error(strings.groupNotFoundMessage)
         viewModelScope.launch {
             cloudSync.saveOfficerPasswords(
-                group = groupForPush,
+                group = activeGroup,
                 establishmentDateMillis = preferences.getEstablishmentDateMillis(),
                 passwords = updatedPasswords
             )
@@ -1264,8 +1778,8 @@ class BachatGatViewModel(
 
     fun rejectLoanRequest(requestId: String) {
         if (!requireOfficerAuthorized()) return
-        val activeGroup = uiState.value.activeGroup
-        val groupId = activeGroup?.id ?: SINGLE_GROUP_ID
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         viewModelScope.launch {
             repository.deleteLoanRequest(requestId)
             preferences.setHasPendingLocalSync(true)
@@ -1519,8 +2033,8 @@ class BachatGatViewModel(
 
     fun deleteGroupNotice(noticeId: String) {
         if (!requireOfficerAuthorized()) return
-        val activeGroup = uiState.value.activeGroup
-        val groupId = activeGroup?.id ?: SINGLE_GROUP_ID
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         viewModelScope.launch {
             repository.deleteGroupNotice(noticeId)
             preferences.setHasPendingLocalSync(true)
@@ -1582,6 +2096,8 @@ class BachatGatViewModel(
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
             val existing = uiState.value.members.firstOrNull { it.id == existingId }
+            val resolvedPasswordHash = existing?.passwordHash?.takeIf { it.isNotBlank() }
+                ?: MemberPasswordGenerator.hashMemberDefaultPassword(trimmed)
             val entity = MemberEntity(
                 id = existingId ?: UUID.randomUUID().toString(),
                 groupId = groupId,
@@ -1589,20 +2105,42 @@ class BachatGatViewModel(
                 phone = phone.trim(),
                 email = email.trim().take(160),
                 role = role.name,
-                joinedAt = existing?.joinedAt ?: System.currentTimeMillis()
+                joinedAt = existing?.joinedAt ?: System.currentTimeMillis(),
+                passwordHash = resolvedPasswordHash
             )
             repository.saveMember(entity)
             preferences.setHasPendingLocalSync(true)
             cloudSync.saveMember(entity, activeGroup)
                 .onSuccess { markLocalCloudWriteSuccess() }
                 .onFailure { handleBackgroundSyncFailure(it) }
+            if (existingId == null) {
+                val pwd = MemberPasswordGenerator.defaultPasswordForMember(trimmed)
+                _messages.emit("सभासद जतन झाला (पासवर्ड: $pwd)")
+            }
+        }
+    }
+
+    fun resetMemberPasswordToDefault(memberId: String) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        val member = uiState.value.members.firstOrNull { it.id == memberId } ?: return
+        viewModelScope.launch {
+            val defaultPwd = MemberPasswordGenerator.defaultPasswordForMember(member.name)
+            val newHash = MemberPasswordGenerator.hashMemberDefaultPassword(member.name)
+            val updated = member.copy(passwordHash = newHash)
+            repository.saveMember(updated)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.saveMember(updated, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("पासवर्ड रीसेट झाला: $defaultPwd")
         }
     }
 
     fun deleteMember(memberId: String) {
         if (!requireOfficerAuthorized()) return
-        val activeGroup = uiState.value.activeGroup
-        val groupId = activeGroup?.id ?: SINGLE_GROUP_ID
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         viewModelScope.launch {
             repository.deleteMember(memberId)
             preferences.setHasPendingLocalSync(true)
@@ -1953,8 +2491,8 @@ class BachatGatViewModel(
     fun deleteTransaction(transactionId: String) {
         if (!requireOfficerAuthorized()) return
         val existing = uiState.value.allGroupTransactions.firstOrNull { it.id == transactionId }
-        val activeGroup = uiState.value.activeGroup
-        val groupId = activeGroup?.id ?: SINGLE_GROUP_ID
+        val activeGroup = uiState.value.activeGroup ?: return
+        val groupId = activeGroup.id
         viewModelScope.launch {
             var firstErr: Throwable? = null
             if (existing != null && existing.loanId != null) {
@@ -2383,7 +2921,7 @@ class BachatGatViewModel(
                 runCatching {
                     val logoBitmap = BitmapFactory.decodeResource(
                         context.resources,
-                        R.drawable.maratha_seva_sangh_logo
+                        R.drawable.smart_bachat_logo
                     )
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         ReportGenerator.writePdfReport(
@@ -2414,10 +2952,10 @@ class BachatGatViewModel(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val dir = File(context.cacheDir, "reports").apply { mkdirs() }
-                    val file = File(dir, "maratha_seva_sangh_bachat_gat_report.pdf")
+                    val file = File(dir, "smartbachat_${group.id}_report.pdf")
                     val logoBitmap = BitmapFactory.decodeResource(
                         context.resources,
-                        R.drawable.maratha_seva_sangh_logo
+                        R.drawable.smart_bachat_logo
                     )
                     FileOutputStream(file).use { out ->
                         ReportGenerator.writePdfReport(
@@ -2496,28 +3034,27 @@ class BachatGatViewModel(
                 }
             }
             result.onSuccess { payload ->
-                val rawGroup = payload.groups.firstOrNull { it.id == SINGLE_GROUP_ID }
+                val currentGroup = uiState.value.activeGroup ?: return@onSuccess
+                val targetGroupId = currentGroup.id
+                val rawGroup = payload.groups.firstOrNull { it.id == targetGroupId }
                     ?: payload.groups.firstOrNull()
                 val rawGroupId = rawGroup?.id
-                val targetGroup = (rawGroup ?: SavingGroupEntity(
-                    id = SINGLE_GROUP_ID,
-                    name = MarathiBankingStrings.defaultGroupName
-                )).copy(id = SINGLE_GROUP_ID)
+                val targetGroup = (rawGroup ?: currentGroup).copy(id = targetGroupId)
                 val normMembers = payload.members
                     .filter { rawGroupId == null || it.groupId == rawGroupId }
-                    .map { it.copy(groupId = SINGLE_GROUP_ID) }
+                    .map { it.copy(groupId = targetGroupId) }
                 val normTx = payload.transactions
                     .filter { rawGroupId == null || it.groupId == rawGroupId }
-                    .map { it.copy(groupId = SINGLE_GROUP_ID) }
+                    .map { it.copy(groupId = targetGroupId) }
                 val normLoans = payload.loanAccounts
                     .filter { rawGroupId == null || it.groupId == rawGroupId }
-                    .map { it.copy(groupId = SINGLE_GROUP_ID) }
+                    .map { it.copy(groupId = targetGroupId) }
                 val normReqs = payload.loanRequests
                     .filter { rawGroupId == null || it.groupId == rawGroupId }
-                    .map { it.copy(groupId = SINGLE_GROUP_ID) }
+                    .map { it.copy(groupId = targetGroupId) }
                 val normNotices = payload.groupNotices
                     .filter { rawGroupId == null || it.groupId == rawGroupId }
-                    .map { it.copy(groupId = SINGLE_GROUP_ID) }
+                    .map { it.copy(groupId = targetGroupId) }
 
                 repository.replaceAllFromCloud(
                     group = targetGroup,
@@ -2527,9 +3064,9 @@ class BachatGatViewModel(
                     loanRequests = normReqs,
                     notices = normNotices
                 )
-                preferences.setSelectedGroupId(SINGLE_GROUP_ID)
+                preferences.setSelectedGroupId(targetGroupId)
                 preferences.setHasPendingLocalSync(true)
-                val nextVer = preferences.getSharedGroupSyncVersion(SINGLE_GROUP_ID) + 1L
+                val nextVer = preferences.getSharedGroupSyncVersion(targetGroupId) + 1L
                 cloudSync.uploadFullSnapshot(
                     group = targetGroup,
                     establishmentDateMillis = preferences.getEstablishmentDateMillis(),
@@ -2542,7 +3079,7 @@ class BachatGatViewModel(
                     pruneMissing = true
                 ).onSuccess { ver ->
                     preferences.setHasPendingLocalSync(false)
-                    preferences.updateSharedGroupSyncState(SINGLE_GROUP_ID, ver)
+                    preferences.updateSharedGroupSyncState(targetGroupId, ver)
                     _cloudSyncError.value = null
                 }.onFailure { handleBackgroundSyncFailure(it) }
                 _messages.emit(strings.restoreSuccess)
@@ -3084,14 +3621,30 @@ class BachatGatViewModel(
     private data class AuthAndNoticesSnapshot(
         val loggedInOfficer: OfficerRole?,
         val isElevatedSession: Boolean,
+        val loggedInMemberId: String?,
         val hasPresidentPassword: Boolean,
         val hasSecretaryPassword: Boolean,
         val notices: List<GroupNoticeEntity>,
         val cloudStatus: CloudStatusSnapshot
     )
 
+    private data class AdminStateSnapshot(
+        val hasSuperAdminPinConfigured: Boolean,
+        val isSuperAdminUnlocked: Boolean,
+        val adminRegisteredGroups: List<SavingGroupEntity>,
+        val isAdminBusy: Boolean
+    )
+
+    private data class MultiGroupAndAdminSnapshot(
+        val isBootstrapping: Boolean,
+        val searchedGroupPreview: GroupSearchPreview?,
+        val isSearchingGroup: Boolean,
+        val groupSearchError: String?,
+        val admin: AdminStateSnapshot
+    )
+
     companion object {
-        const val SINGLE_GROUP_ID = "maratha_seva_sangh_majalgaon"
+        const val SUPER_ADMIN_EMAIL = "padmakarshinde043@gmail.com"
         private const val MIN_PASSWORD_LENGTH = 4
         private const val MAX_FAILED_ATTEMPTS = 5
         private const val LOCKOUT_DURATION_MS = 30_000L

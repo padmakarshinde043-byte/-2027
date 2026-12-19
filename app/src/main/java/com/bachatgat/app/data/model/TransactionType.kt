@@ -73,7 +73,10 @@ enum class DashboardDetailPage {
     MONTHLY_REPORT,
     MONTHLY_DISBURSEMENTS,
     MONTHLY_OTHER_EXPENSES,
-    MONTHLY_OTHER_INCOME
+    MONTHLY_OTHER_INCOME,
+    GOVT_SCHEMES,
+    ABOUT_US,
+    CONTACT_US
 }
 
 enum class LoanRiskLevel {

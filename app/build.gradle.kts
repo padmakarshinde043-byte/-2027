@@ -14,8 +14,8 @@ android {
         applicationId = "com.bachatgat.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.0.9"
+        versionCode = 19
+        versionName = "2.0.0"
     }
 
     signingConfigs {

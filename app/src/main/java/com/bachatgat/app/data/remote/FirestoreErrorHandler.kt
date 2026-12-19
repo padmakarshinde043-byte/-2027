@@ -63,19 +63,19 @@ object FirestoreErrorHandler {
 
         return when {
             currentUser == null ->
-                "Firebase लॉगिन सत्र उपलब्ध नाही. कृपया पुन्हा प्रवेश करा."
+                "क्लाउड लॉगिन सत्र उपलब्ध नाही. कृपया पुन्हा प्रवेश करा."
             isQuota ->
                 "आजची क्लाउड मर्यादा पूर्ण झाली आहे. तुमची माहिती मोबाईलमध्ये सुरक्षित आहे; उद्या पुन्हा सिंक होईल."
             code == FirebaseFirestoreException.Code.UNAVAILABLE ||
                 code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
                 "इंटरनेट किंवा सर्व्हर संपर्क उपलब्ध नाही ($code). माहिती मोबाईलवर सुरक्षित जतन झाली आहे."
             code == FirebaseFirestoreException.Code.UNAUTHENTICATED ->
-                "Firebase ओळख पडताळणी कालबाह्य झाली आहे. कृपया 'बाहेर' वर क्लिक करून पुन्हा प्रवेश करा."
+                "क्लाउड ओळख पडताळणी कालबाह्य झाली आहे. कृपया पुन्हा प्रवेश करा."
             code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                "Firebase डेटा परवानगी नाकारली ($code). कृपया अ‍ॅप अद्ययावत करा किंवा पुन्हा प्रवेश करा."
+                "क्लाउड डेटा परवानगी नाकारली ($code). कृपया अ‍ॅप अद्ययावत करा किंवा पुन्हा प्रवेश करा."
             code == FirebaseFirestoreException.Code.INVALID_ARGUMENT ||
                 code == FirebaseFirestoreException.Code.FAILED_PRECONDITION ->
-                "Firebase सिंक माहिती पडताळणी त्रुटी ($code)."
+                "क्लाउड सिंक माहिती पडताळणी त्रुटी ($code)."
             code != null ->
                 "क्लाउड सिंकमध्ये अडचण आली ($code). स्थानिक माहिती सुरक्षित आहे."
             else -> {

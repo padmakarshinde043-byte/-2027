@@ -244,6 +244,8 @@ fun transactionBadgeColors(type: TransactionType): Pair<Color, Color> = when (ty
 @Composable
 fun BrandTopHeader(
     activeGroup: SavingGroupEntity,
+    groupCode: String = activeGroup.id,
+    loggedInMemberLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -254,48 +256,47 @@ fun BrandTopHeader(
         shadowElevation = 3.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Subtle cooperative Royal Blue -> Saffron-Gold brand accent hairline
+            // SmartBachat Plus Deep Navy -> Emerald -> Gold brand accent hairline
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(FreshBluePrimary, FreshOrangeSecondary, FreshBluePrimary)
+                            colors = listOf(FreshBluePrimary, FreshGreenAccent, FreshOrangeSecondary, FreshBluePrimary)
                         )
                     )
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = CircleShape,
-                    color = PureWhiteSurface,
-                    border = BorderStroke(2.dp, FreshOrangeSecondary.copy(alpha = 0.75f)),
-                    shadowElevation = 4.dp,
-                    modifier = Modifier.size(54.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    color = FreshBluePrimary,
+                    border = BorderStroke(1.2.dp, FreshOrangeSecondary.copy(alpha = 0.7f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.maratha_seva_sangh_logo),
+                        painter = painterResource(id = R.drawable.smart_bachat_logo),
                         contentDescription = activeGroup.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(54.dp)
-                            .padding(3.dp)
-                            .clip(CircleShape)
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .testTag("app_brand_logo")
                     )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = activeGroup.name,
-                        style = MaterialTheme.typography.titleMedium.copy(
+                        style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.ExtraBold
                         ),
                         color = FreshBlueDeepText,
@@ -304,14 +305,36 @@ fun BrandTopHeader(
                         modifier = Modifier.testTag("app_brand_title")
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = strings.splashMotto,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = FreshOrangeDeepText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("app_brand_motto")
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (groupCode.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = FreshBlueLightContainer
+                            ) {
+                                Text(
+                                    text = "[ ${strings.groupCodeBadgePrefix} $groupCode ]",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = FreshBlueDeepText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (!loggedInMemberLabel.isNullOrBlank()) {
+                            Text(
+                                text = loggedInMemberLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = FreshGreenDeepText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                    }
                 }
             }
             HorizontalDivider(color = SoftGoldBorder, thickness = 1.dp)

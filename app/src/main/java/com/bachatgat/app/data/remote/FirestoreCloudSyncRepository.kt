@@ -39,6 +39,13 @@ data class CloudOfficerPasswords(
             !elevatedPasswordHash.isNullOrBlank()
 }
 
+data class GroupSearchPreview(
+    val group: SavingGroupEntity,
+    val officerPasswords: CloudOfficerPasswords,
+    val members: List<MemberEntity>,
+    val establishmentDateMillis: Long?
+)
+
 sealed interface CloudSyncPullResult {
     data object NeedsInitialUpload : CloudSyncPullResult
     data class UpToDate(
@@ -69,13 +76,12 @@ sealed interface CloudSyncPullResult {
 }
 
 /**
- * Shared Firebase Firestore synchronization layer for Maratha Seva Sangh Bachat Gat.
+ * Multi-group Firebase Firestore synchronization layer for SmartBachat Plus.
  *
  * Architecture:
- * 1. All APK devices share ONE central Firestore workspace: `bachatGats/{groupId}` (NOT `users/{uid}`).
- *    Google Sign-In is used only for Firebase session authentication, never to isolate group data per Google account.
+ * 1. Each Bachat Gat is isolated in its own Firestore workspace: `bachatGats/{groupCode}`.
  * 2. Local Room DB + Firestore 20 MB disk cache act as primary UI store -> zero repeated fetching while browsing.
- * 3. App-open sync performs a 1-read `syncVersion` check on `bachatGats/{groupId}` and fetches subcollections ONLY when newer.
+ * 3. App-open sync performs a 1-read `syncVersion` check on `bachatGats/{groupCode}` and fetches subcollections ONLY when newer.
  * 4. Every local edit writes directly to Firebase (and marks pending sync if offline so periodic sync pushes local changes).
  */
 class FirestoreCloudSyncRepository(
@@ -145,8 +151,173 @@ class FirestoreCloudSyncRepository(
         }
     }
 
+    suspend fun saveSuperAdminPinHash(user: FirebaseUser, pinHash: String): Result<Unit> {
+        val safeHash = sanitizePasswordHashOrNull(pinHash)
+            ?: return Result.failure(IllegalArgumentException("Invalid PIN hash"))
+        val uid = user.uid
+        val path = "users/$uid"
+        return try {
+            val docRef = userRoot(uid)
+            val updateMap = mutableMapOf<String, Any>(
+                "superAdminPinHash" to safeHash,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            user.displayName?.take(120)?.let { updateMap["displayName"] = it }
+            user.email?.take(200)?.let { updateMap["email"] = it }
+            upsertWithCreatedAtPreserved(
+                docRef = docRef,
+                path = path,
+                updateMap = updateMap,
+                createMap = mapOf(
+                    "userId" to uid,
+                    "displayName" to user.displayName?.take(120),
+                    "email" to user.email?.take(200),
+                    "superAdminPinHash" to safeHash,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null } as Map<String, Any>
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchSuperAdminPinHash(uid: String): String? {
+        return try {
+            val snap = userRoot(uid).get().await()
+            sanitizePasswordHashOrNull(snap.getString("superAdminPinHash"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun searchGroupPreviewByCode(groupCode: String): Result<GroupSearchPreview?> {
+        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val code = normalizeGroupCodeOrNull(groupCode)
+            ?: return Result.success(null)
+        val groupPath = "bachatGats/$code"
+        return try {
+            val groupSnap = sharedGroupDoc(code).get().await()
+            if (!groupSnap.exists()) {
+                return Result.success(null)
+            }
+            val parsedGroup = groupSnap.toSavingGroupEntity() ?: return Result.success(null)
+            val members = membersCol(code).limit(MAX_MEMBERS_FETCH).get().await()
+                .documents.mapNotNull { it.toMemberEntity() }
+            Result.success(
+                GroupSearchPreview(
+                    group = parsedGroup,
+                    officerPasswords = groupSnap.toCloudOfficerPasswords(),
+                    members = members,
+                    establishmentDateMillis = groupSnap.getLong("establishmentDateMillis")?.takeIf { it > 0L }
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.handleFirestoreError(e, OperationType.GET, groupPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun listAllGroupsForSuperAdmin(): Result<List<SavingGroupEntity>> {
+        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val path = "bachatGats"
+        return try {
+            val snaps = db.collection("bachatGats").limit(100L).get().await()
+            val groups = snaps.documents.mapNotNull { it.toSavingGroupEntity() }
+                .sortedByDescending { it.createdAt }
+            Result.success(groups)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun registerGroupForSuperAdmin(
+        group: SavingGroupEntity,
+        officerPasswords: CloudOfficerPasswords,
+        initialMembers: List<MemberEntity>
+    ): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val code = normalizeGroupCodeOrNull(group.id)
+            ?: return Result.failure(IllegalArgumentException("अवैध बचतगट कोड"))
+        val normalizedGroup = group.copy(id = code)
+        val path = "bachatGats/$code"
+        return try {
+            val existing = sharedGroupDoc(code).get().await()
+            if (existing.exists()) {
+                return Result.failure(IllegalStateException("हा बचतगट कोड आधीपासून नोंदणीकृत आहे."))
+            }
+            sharedGroupDoc(code).set(
+                groupCreateMap(
+                    uid = uid,
+                    g = normalizedGroup,
+                    establishmentDateMillis = null,
+                    officerPasswords = officerPasswords,
+                    syncVersion = 1L
+                )
+            ).await()
+
+            val safeMembers = initialMembers.mapNotNull { m ->
+                val safeId = sanitizeDocIdOrNull(m.id) ?: return@mapNotNull null
+                m.copy(id = safeId, groupId = code)
+            }
+            if (safeMembers.isNotEmpty()) {
+                val batch = db.batch()
+                safeMembers.forEach { m ->
+                    batch.set(membersCol(code).document(m.id), memberCreateMap(uid, m))
+                }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteGroupForSuperAdmin(groupCode: String): Result<Unit> {
+        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val code = normalizeGroupCodeOrNull(groupCode)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val path = "bachatGats/$code"
+        return try {
+            // Delete subcollections first in bounded chunks, then group doc
+            coroutineScope {
+                val m = async { membersCol(code).limit(MAX_MEMBERS_FETCH).get().await().documents.map { it.reference } }
+                val t = async { transactionsCol(code).limit(MAX_TRANSACTIONS_FETCH).get().await().documents.map { it.reference } }
+                val l = async { loanAccountsCol(code).limit(MAX_LOANS_FETCH).get().await().documents.map { it.reference } }
+                val r = async { loanRequestsCol(code).limit(MAX_REQUESTS_FETCH).get().await().documents.map { it.reference } }
+                val n = async { noticesCol(code).limit(MAX_NOTICES_FETCH).get().await().documents.map { it.reference } }
+                val refs = m.await() + t.await() + l.await() + r.await() + n.await()
+                refs.chunked(BATCH_CHUNK_SIZE).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { batch.delete(it) }
+                    batch.commit().await()
+                }
+            }
+            sharedGroupDoc(code).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     /**
-     * App-open 1-read sync check against shared `bachatGats/{groupId}`.
+     * App-open 1-read sync check against `bachatGats/{groupCode}`.
      * Reads ONLY the single group header doc first (`syncVersion`). Subcollections are fetched ONLY when
      * `cloudVersion > localLastSyncedVersion` or when local DB needs an initial pull.
      */
@@ -156,12 +327,14 @@ class FirestoreCloudSyncRepository(
         forceFullPull: Boolean
     ): Result<CloudSyncPullResult> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val groupPath = "bachatGats/$groupId"
+        val safeGroupId = normalizeGroupCodeOrNull(groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val groupPath = "bachatGats/$safeGroupId"
         return try {
-            val groupSnap = sharedGroupDoc(groupId).get().await()
+            val groupSnap = sharedGroupDoc(safeGroupId).get().await()
             if (!groupSnap.exists()) {
                 // One-time check: migrate legacy `users/{uid}/groups/{groupId}` data if it exists
-                val legacyMigrated = tryReadLegacyUserGroup(uid, groupId)
+                val legacyMigrated = tryReadLegacyUserGroup(uid, safeGroupId)
                 if (legacyMigrated != null) {
                     return Result.success(legacyMigrated)
                 }
@@ -185,26 +358,26 @@ class FirestoreCloudSyncRepository(
 
             val result = coroutineScope {
                 val membersDeferred = async {
-                    membersCol(groupId).limit(MAX_MEMBERS_FETCH).get().await()
+                    membersCol(safeGroupId).limit(MAX_MEMBERS_FETCH).get().await()
                         .documents.mapNotNull { it.toMemberEntity() }
                 }
                 val txDeferred = async {
-                    transactionsCol(groupId)
+                    transactionsCol(safeGroupId)
                         .orderBy("dateMillis", Query.Direction.DESCENDING)
                         .limit(MAX_TRANSACTIONS_FETCH)
                         .get().await()
                         .documents.mapNotNull { it.toTransactionEntity() }
                 }
                 val loansDeferred = async {
-                    loanAccountsCol(groupId).limit(MAX_LOANS_FETCH).get().await()
+                    loanAccountsCol(safeGroupId).limit(MAX_LOANS_FETCH).get().await()
                         .documents.mapNotNull { it.toLoanAccountEntity() }
                 }
                 val reqsDeferred = async {
-                    loanRequestsCol(groupId).limit(MAX_REQUESTS_FETCH).get().await()
+                    loanRequestsCol(safeGroupId).limit(MAX_REQUESTS_FETCH).get().await()
                         .documents.mapNotNull { it.toLoanRequestEntity() }
                 }
                 val noticesDeferred = async {
-                    noticesCol(groupId).limit(MAX_NOTICES_FETCH).get().await()
+                    noticesCol(safeGroupId).limit(MAX_NOTICES_FETCH).get().await()
                         .documents.mapNotNull { it.toGroupNoticeEntity() }
                 }
                 CloudSyncPullResult.UpdatedData(
@@ -287,9 +460,9 @@ class FirestoreCloudSyncRepository(
         }
     }
 
-    suspend fun isRemoteWorkspaceEmpty(groupId: String = SHARED_GROUP_ID): Boolean {
+    suspend fun isRemoteWorkspaceEmpty(groupId: String): Boolean {
         return try {
-            val targetId = SHARED_GROUP_ID
+            val targetId = normalizeGroupCodeOrNull(groupId) ?: return false
             coroutineScope {
                 val mEmpty = async { membersCol(targetId).limit(1).get().await().isEmpty }
                 val tEmpty = async { transactionsCol(targetId).limit(1).get().await().isEmpty }
@@ -321,7 +494,8 @@ class FirestoreCloudSyncRepository(
         pruneMissing: Boolean = false
     ): Result<Long> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val groupId = SHARED_GROUP_ID
+        val groupId = normalizeGroupCodeOrNull(group.id)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val normalizedGroup = group.copy(id = groupId)
         val basePath = "bachatGats/$groupId"
         return try {
@@ -492,7 +666,7 @@ class FirestoreCloudSyncRepository(
         }
     }
 
-    // --- Single-Document Delta Writes to Shared Group ---
+    // --- Single-Document Delta Writes to Active Group ---
 
     suspend fun saveOfficerPasswords(
         group: SavingGroupEntity,
@@ -506,8 +680,10 @@ class FirestoreCloudSyncRepository(
             return Result.success(Unit)
         }
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val normalized = group.copy(id = SHARED_GROUP_ID)
-        val path = "bachatGats/$SHARED_GROUP_ID"
+        val groupId = normalizeGroupCodeOrNull(group.id)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val normalized = group.copy(id = groupId)
+        val path = "bachatGats/$groupId"
         val updateMap = mutableMapOf<String, Any>(
             "updatedByUid" to uid,
             "syncVersion" to FieldValue.increment(1L),
@@ -517,7 +693,7 @@ class FirestoreCloudSyncRepository(
         if (sec != null) updateMap["secretaryPasswordHash"] = sec
         if (elev != null) updateMap["elevatedPasswordHash"] = elev
         return upsertWithCreatedAtPreserved(
-            docRef = sharedGroupDoc(SHARED_GROUP_ID),
+            docRef = sharedGroupDoc(groupId),
             path = path,
             updateMap = updateMap,
             createMap = groupCreateMap(
@@ -540,10 +716,12 @@ class FirestoreCloudSyncRepository(
         officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords()
     ): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val normalized = group.copy(id = SHARED_GROUP_ID)
-        val path = "bachatGats/$SHARED_GROUP_ID"
+        val groupId = normalizeGroupCodeOrNull(group.id)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val normalized = group.copy(id = groupId)
+        val path = "bachatGats/$groupId"
         return upsertWithCreatedAtPreserved(
-            docRef = sharedGroupDoc(SHARED_GROUP_ID),
+            docRef = sharedGroupDoc(groupId),
             path = path,
             updateMap = groupUpdateMap(uid, normalized, establishmentDateMillis, officerPasswords, incrementVersion = true),
             createMap = groupCreateMap(uid, normalized, establishmentDateMillis, officerPasswords, syncVersion = 1L)
@@ -556,10 +734,12 @@ class FirestoreCloudSyncRepository(
         officerPasswords: CloudOfficerPasswords = CloudOfficerPasswords()
     ): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val normalized = group.copy(id = SHARED_GROUP_ID)
-        val path = "bachatGats/$SHARED_GROUP_ID"
+        val groupId = normalizeGroupCodeOrNull(group.id)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val normalized = group.copy(id = groupId)
+        val path = "bachatGats/$groupId"
         return upsertWithCreatedAtPreserved(
-            docRef = sharedGroupDoc(SHARED_GROUP_ID),
+            docRef = sharedGroupDoc(groupId),
             path = path,
             updateMap = mapOf(
                 "updatedByUid" to uid,
@@ -572,84 +752,96 @@ class FirestoreCloudSyncRepository(
 
     suspend fun saveMember(member: MemberEntity, group: SavingGroupEntity?): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: member.groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(member.id) ?: return Result.failure(IllegalArgumentException("Invalid member ID"))
-        val normalized = member.copy(id = safeId, groupId = SHARED_GROUP_ID)
-        val path = "bachatGats/$SHARED_GROUP_ID/members/$safeId"
+        val normalized = member.copy(id = safeId, groupId = safeGroupId)
+        val path = "bachatGats/$safeGroupId/members/$safeId"
         val res = upsertWithCreatedAtPreserved(
-            docRef = membersCol(SHARED_GROUP_ID).document(safeId),
+            docRef = membersCol(safeGroupId).document(safeId),
             path = path,
             updateMap = memberUpdateMap(uid, normalized),
             createMap = memberCreateMap(uid, normalized)
         )
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
 
     suspend fun deleteMember(groupId: String, memberId: String, group: SavingGroupEntity?): Result<Unit> {
         runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(memberId) ?: return Result.failure(IllegalArgumentException("Invalid member ID"))
-        val path = "bachatGats/$SHARED_GROUP_ID/members/$safeId"
-        val res = deleteDoc(membersCol(SHARED_GROUP_ID).document(safeId), path)
+        val path = "bachatGats/$safeGroupId/members/$safeId"
+        val res = deleteDoc(membersCol(safeGroupId).document(safeId), path)
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
 
     suspend fun saveTransaction(tx: TransactionEntity, group: SavingGroupEntity?): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: tx.groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(tx.id) ?: return Result.failure(IllegalArgumentException("Invalid transaction ID"))
-        val normalized = tx.copy(id = safeId, groupId = SHARED_GROUP_ID)
-        val path = "bachatGats/$SHARED_GROUP_ID/transactions/$safeId"
+        val normalized = tx.copy(id = safeId, groupId = safeGroupId)
+        val path = "bachatGats/$safeGroupId/transactions/$safeId"
         val res = upsertWithCreatedAtPreserved(
-            docRef = transactionsCol(SHARED_GROUP_ID).document(safeId),
+            docRef = transactionsCol(safeGroupId).document(safeId),
             path = path,
             updateMap = transactionUpdateMap(uid, normalized),
             createMap = transactionCreateMap(uid, normalized)
         )
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
 
     suspend fun deleteTransaction(groupId: String, txId: String, group: SavingGroupEntity?): Result<Unit> {
         runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(txId) ?: return Result.failure(IllegalArgumentException("Invalid transaction ID"))
-        val path = "bachatGats/$SHARED_GROUP_ID/transactions/$safeId"
-        val res = deleteDoc(transactionsCol(SHARED_GROUP_ID).document(safeId), path)
+        val path = "bachatGats/$safeGroupId/transactions/$safeId"
+        val res = deleteDoc(transactionsCol(safeGroupId).document(safeId), path)
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
 
     suspend fun saveLoanAccount(loan: LoanAccountEntity, group: SavingGroupEntity?): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: loan.groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(loan.id) ?: return Result.failure(IllegalArgumentException("Invalid loan ID"))
-        val normalized = loan.copy(id = safeId, groupId = SHARED_GROUP_ID)
-        val path = "bachatGats/$SHARED_GROUP_ID/loanAccounts/$safeId"
+        val normalized = loan.copy(id = safeId, groupId = safeGroupId)
+        val path = "bachatGats/$safeGroupId/loanAccounts/$safeId"
         val res = upsertWithCreatedAtPreserved(
-            docRef = loanAccountsCol(SHARED_GROUP_ID).document(safeId),
+            docRef = loanAccountsCol(safeGroupId).document(safeId),
             path = path,
             updateMap = loanAccountUpdateMap(uid, normalized),
             createMap = loanAccountCreateMap(uid, normalized)
         )
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
 
     suspend fun deleteLoanAccount(groupId: String, loanId: String, group: SavingGroupEntity?): Result<Unit> {
         runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(loanId) ?: return Result.failure(IllegalArgumentException("Invalid loan ID"))
-        val path = "bachatGats/$SHARED_GROUP_ID/loanAccounts/$safeId"
-        val res = deleteDoc(loanAccountsCol(SHARED_GROUP_ID).document(safeId), path)
+        val path = "bachatGats/$safeGroupId/loanAccounts/$safeId"
+        val res = deleteDoc(loanAccountsCol(safeGroupId).document(safeId), path)
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
@@ -665,7 +857,8 @@ class FirestoreCloudSyncRepository(
         deletedLoanIds: List<String>
     ): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val groupId = SHARED_GROUP_ID
+        val groupId = normalizeGroupCodeOrNull(group.id)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val normalizedGroup = group.copy(id = groupId)
         val basePath = "bachatGats/$groupId"
         return try {
@@ -737,56 +930,64 @@ class FirestoreCloudSyncRepository(
 
     suspend fun saveLoanRequest(req: LoanRequestEntity, group: SavingGroupEntity?): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: req.groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(req.id) ?: return Result.failure(IllegalArgumentException("Invalid request ID"))
-        val normalized = req.copy(id = safeId, groupId = SHARED_GROUP_ID)
-        val path = "bachatGats/$SHARED_GROUP_ID/loanRequests/$safeId"
+        val normalized = req.copy(id = safeId, groupId = safeGroupId)
+        val path = "bachatGats/$safeGroupId/loanRequests/$safeId"
         val res = upsertWithCreatedAtPreserved(
-            docRef = loanRequestsCol(SHARED_GROUP_ID).document(safeId),
+            docRef = loanRequestsCol(safeGroupId).document(safeId),
             path = path,
             updateMap = loanRequestUpdateMap(uid, normalized),
             createMap = loanRequestCreateMap(uid, normalized)
         )
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
 
     suspend fun deleteLoanRequest(groupId: String, reqId: String, group: SavingGroupEntity?): Result<Unit> {
         runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(reqId) ?: return Result.failure(IllegalArgumentException("Invalid request ID"))
-        val path = "bachatGats/$SHARED_GROUP_ID/loanRequests/$safeId"
-        val res = deleteDoc(loanRequestsCol(SHARED_GROUP_ID).document(safeId), path)
+        val path = "bachatGats/$safeGroupId/loanRequests/$safeId"
+        val res = deleteDoc(loanRequestsCol(safeGroupId).document(safeId), path)
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
 
     suspend fun saveNotice(notice: GroupNoticeEntity, group: SavingGroupEntity?): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: notice.groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(notice.id) ?: return Result.failure(IllegalArgumentException("Invalid notice ID"))
-        val normalized = notice.copy(id = safeId, groupId = SHARED_GROUP_ID)
-        val path = "bachatGats/$SHARED_GROUP_ID/notices/$safeId"
+        val normalized = notice.copy(id = safeId, groupId = safeGroupId)
+        val path = "bachatGats/$safeGroupId/notices/$safeId"
         val res = upsertWithCreatedAtPreserved(
-            docRef = noticesCol(SHARED_GROUP_ID).document(safeId),
+            docRef = noticesCol(safeGroupId).document(safeId),
             path = path,
             updateMap = noticeUpdateMap(uid, normalized),
             createMap = noticeCreateMap(uid, normalized)
         )
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
 
     suspend fun deleteNotice(groupId: String, noticeId: String, group: SavingGroupEntity?): Result<Unit> {
         runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
         val safeId = sanitizeDocIdOrNull(noticeId) ?: return Result.failure(IllegalArgumentException("Invalid notice ID"))
-        val path = "bachatGats/$SHARED_GROUP_ID/notices/$safeId"
-        val res = deleteDoc(noticesCol(SHARED_GROUP_ID).document(safeId), path)
+        val path = "bachatGats/$safeGroupId/notices/$safeId"
+        val res = deleteDoc(noticesCol(safeGroupId).document(safeId), path)
         if (res.isSuccess && group != null) {
-            return bumpSyncVersion(group)
+            return bumpSyncVersion(group.copy(id = safeGroupId))
         }
         return res
     }
@@ -878,7 +1079,7 @@ class FirestoreCloudSyncRepository(
     ): Map<String, Any> {
         val raw = mutableMapOf<String, Any?>(
             "updatedByUid" to uid,
-            "name" to g.name.trim().ifBlank { "मराठा सेवा संघ बचत गट, माजलगाव" }.take(120),
+            "name" to g.name.trim().ifBlank { "स्मार्ट बचत गट" }.take(120),
             "monthlySavingAmount" to g.monthlySavingAmount.safeFiniteIn(0.0, 1_000_000.0, 1000.0),
             "interestRatePercent" to g.interestRatePercent.safeFiniteIn(0.0, 25.0, 1.0),
             "secondaryInterestRatePercent" to g.secondaryInterestRatePercent.safeFiniteIn(0.0, 25.0, 2.0),
@@ -887,6 +1088,12 @@ class FirestoreCloudSyncRepository(
             "dailyFineAmount" to g.dailyFineAmount.safeFiniteIn(0.0, 10_000.0, 5.0),
             "bankName" to g.bankName.trim().take(120),
             "establishmentDateMillis" to establishmentDateMillis?.takeIf { it >= 0L },
+            "presidentName" to g.presidentName.trim().take(100),
+            "presidentPhone" to g.presidentPhone.trim().take(25),
+            "secretaryName" to g.secretaryName.trim().take(100),
+            "secretaryPhone" to g.secretaryPhone.trim().take(25),
+            "startMonth" to g.startMonth.coerceIn(1, 12),
+            "startYear" to g.startYear.coerceIn(2000, 2100),
             "presidentPasswordHash" to sanitizePasswordHashOrNull(officerPasswords.presidentPasswordHash),
             "secretaryPasswordHash" to sanitizePasswordHashOrNull(officerPasswords.secretaryPasswordHash),
             "elevatedPasswordHash" to sanitizePasswordHashOrNull(officerPasswords.elevatedPasswordHash),
@@ -908,7 +1115,7 @@ class FirestoreCloudSyncRepository(
     ): Map<String, Any> {
         val map = mutableMapOf<String, Any>(
             "updatedByUid" to uid,
-            "name" to g.name.trim().ifBlank { "मराठा सेवा संघ बचत गट, माजलगाव" }.take(120),
+            "name" to g.name.trim().ifBlank { "स्मार्ट बचत गट" }.take(120),
             "monthlySavingAmount" to g.monthlySavingAmount.safeFiniteIn(0.0, 1_000_000.0, 1000.0),
             "interestRatePercent" to g.interestRatePercent.safeFiniteIn(0.0, 25.0, 1.0),
             "secondaryInterestRatePercent" to g.secondaryInterestRatePercent.safeFiniteIn(0.0, 25.0, 2.0),
@@ -916,6 +1123,12 @@ class FirestoreCloudSyncRepository(
             "dueDayOfMonth" to g.dueDayOfMonth.coerceIn(1, 28),
             "dailyFineAmount" to g.dailyFineAmount.safeFiniteIn(0.0, 10_000.0, 5.0),
             "bankName" to g.bankName.trim().take(120),
+            "presidentName" to g.presidentName.trim().take(100),
+            "presidentPhone" to g.presidentPhone.trim().take(25),
+            "secretaryName" to g.secretaryName.trim().take(100),
+            "secretaryPhone" to g.secretaryPhone.trim().take(25),
+            "startMonth" to g.startMonth.coerceIn(1, 12),
+            "startYear" to g.startYear.coerceIn(2000, 2100),
             "updatedAt" to FieldValue.serverTimestamp()
         )
         if (includeCreatedAtIfMissing) {
@@ -939,33 +1152,44 @@ class FirestoreCloudSyncRepository(
         return map
     }
 
-    private fun memberCreateMap(uid: String, m: MemberEntity): Map<String, Any> = mapOf(
-        "updatedByUid" to uid,
-        "groupId" to SHARED_GROUP_ID,
-        "name" to m.name.trim().ifBlank { "सभासद" }.take(100),
-        "phone" to m.phone.trim().take(25),
-        "email" to m.email.trim().take(160),
-        "role" to sanitizeMemberRole(m.role),
-        "joinedAtMillis" to m.joinedAt.coerceAtLeast(0L),
-        "createdAt" to FieldValue.serverTimestamp(),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
+    private fun memberCreateMap(uid: String, m: MemberEntity): Map<String, Any> {
+        val raw = mutableMapOf<String, Any?>(
+            "updatedByUid" to uid,
+            "groupId" to m.groupId,
+            "name" to m.name.trim().ifBlank { "सभासद" }.take(100),
+            "phone" to m.phone.trim().take(25),
+            "email" to m.email.trim().take(160),
+            "role" to sanitizeMemberRole(m.role),
+            "joinedAtMillis" to m.joinedAt.coerceAtLeast(0L),
+            "passwordHash" to sanitizePasswordHashOrNull(m.passwordHash),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        @Suppress("UNCHECKED_CAST")
+        return raw.filterValues { it != null } as Map<String, Any>
+    }
 
-    private fun memberUpdateMap(uid: String, m: MemberEntity): Map<String, Any> = mapOf(
-        "updatedByUid" to uid,
-        "groupId" to SHARED_GROUP_ID,
-        "name" to m.name.trim().ifBlank { "सभासद" }.take(100),
-        "phone" to m.phone.trim().take(25),
-        "email" to m.email.trim().take(160),
-        "role" to sanitizeMemberRole(m.role),
-        "joinedAtMillis" to m.joinedAt.coerceAtLeast(0L),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
+    private fun memberUpdateMap(uid: String, m: MemberEntity): Map<String, Any> {
+        val map = mutableMapOf<String, Any>(
+            "updatedByUid" to uid,
+            "groupId" to m.groupId,
+            "name" to m.name.trim().ifBlank { "सभासद" }.take(100),
+            "phone" to m.phone.trim().take(25),
+            "email" to m.email.trim().take(160),
+            "role" to sanitizeMemberRole(m.role),
+            "joinedAtMillis" to m.joinedAt.coerceAtLeast(0L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        sanitizePasswordHashOrNull(m.passwordHash)?.let {
+            map["passwordHash"] = it
+        }
+        return map
+    }
 
     private fun transactionCreateMap(uid: String, tx: TransactionEntity): Map<String, Any> {
         val raw = mutableMapOf<String, Any?>(
             "updatedByUid" to uid,
-            "groupId" to SHARED_GROUP_ID,
+            "groupId" to tx.groupId,
             "memberId" to sanitizeDocIdOrNull(tx.memberId),
             "type" to sanitizeTransactionType(tx.type),
             "amount" to tx.amount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
@@ -984,7 +1208,7 @@ class FirestoreCloudSyncRepository(
     private fun transactionUpdateMap(uid: String, tx: TransactionEntity): Map<String, Any> {
         val raw = mutableMapOf<String, Any?>(
             "updatedByUid" to uid,
-            "groupId" to SHARED_GROUP_ID,
+            "groupId" to tx.groupId,
             "memberId" to (sanitizeDocIdOrNull(tx.memberId) ?: FieldValue.delete()),
             "type" to sanitizeTransactionType(tx.type),
             "amount" to tx.amount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
@@ -1001,7 +1225,7 @@ class FirestoreCloudSyncRepository(
 
     private fun loanAccountCreateMap(uid: String, l: LoanAccountEntity): Map<String, Any> = mapOf(
         "updatedByUid" to uid,
-        "groupId" to SHARED_GROUP_ID,
+        "groupId" to l.groupId,
         "memberId" to sanitizeDocId(l.memberId, "unknown_member"),
         "principalAmount" to l.principalAmount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
         "remainingPrincipal" to l.remainingPrincipal.safeFiniteIn(0.0, 100_000_000.0, 0.0),
@@ -1015,7 +1239,7 @@ class FirestoreCloudSyncRepository(
 
     private fun loanAccountUpdateMap(uid: String, l: LoanAccountEntity): Map<String, Any> = mapOf(
         "updatedByUid" to uid,
-        "groupId" to SHARED_GROUP_ID,
+        "groupId" to l.groupId,
         "memberId" to sanitizeDocId(l.memberId, "unknown_member"),
         "principalAmount" to l.principalAmount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
         "remainingPrincipal" to l.remainingPrincipal.safeFiniteIn(0.0, 100_000_000.0, 0.0),
@@ -1028,7 +1252,7 @@ class FirestoreCloudSyncRepository(
 
     private fun loanRequestCreateMap(uid: String, r: LoanRequestEntity): Map<String, Any> = mapOf(
         "updatedByUid" to uid,
-        "groupId" to SHARED_GROUP_ID,
+        "groupId" to r.groupId,
         "memberId" to sanitizeDocId(r.memberId, "unknown_member"),
         "requestedAmount" to r.requestedAmount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
         "interestRatePercent" to r.interestRatePercent.safeFiniteIn(0.0, 25.0, 1.0),
@@ -1041,7 +1265,7 @@ class FirestoreCloudSyncRepository(
 
     private fun loanRequestUpdateMap(uid: String, r: LoanRequestEntity): Map<String, Any> = mapOf(
         "updatedByUid" to uid,
-        "groupId" to SHARED_GROUP_ID,
+        "groupId" to r.groupId,
         "memberId" to sanitizeDocId(r.memberId, "unknown_member"),
         "requestedAmount" to r.requestedAmount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
         "interestRatePercent" to r.interestRatePercent.safeFiniteIn(0.0, 25.0, 1.0),
@@ -1053,7 +1277,7 @@ class FirestoreCloudSyncRepository(
 
     private fun noticeCreateMap(uid: String, n: GroupNoticeEntity): Map<String, Any> = mapOf(
         "updatedByUid" to uid,
-        "groupId" to SHARED_GROUP_ID,
+        "groupId" to n.groupId,
         "title" to n.title.trim().ifBlank { "सूचना" }.take(120),
         "content" to n.content.trim().ifBlank { "-" }.take(600),
         "createdAtMillis" to n.createdAtMillis.coerceAtLeast(0L),
@@ -1064,7 +1288,7 @@ class FirestoreCloudSyncRepository(
 
     private fun noticeUpdateMap(uid: String, n: GroupNoticeEntity): Map<String, Any> = mapOf(
         "updatedByUid" to uid,
-        "groupId" to SHARED_GROUP_ID,
+        "groupId" to n.groupId,
         "title" to n.title.trim().ifBlank { "सूचना" }.take(120),
         "content" to n.content.trim().ifBlank { "-" }.take(600),
         "createdAtMillis" to n.createdAtMillis.coerceAtLeast(0L),
@@ -1094,7 +1318,13 @@ class FirestoreCloudSyncRepository(
             dailyFineAmount = getDouble("dailyFineAmount") ?: 5.0,
             bankName = getString("bankName").orEmpty(),
             createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                ?.toDate()?.time ?: System.currentTimeMillis()
+                ?.toDate()?.time ?: System.currentTimeMillis(),
+            presidentName = getString("presidentName").orEmpty(),
+            presidentPhone = getString("presidentPhone").orEmpty(),
+            secretaryName = getString("secretaryName").orEmpty(),
+            secretaryPhone = getString("secretaryPhone").orEmpty(),
+            startMonth = (getLong("startMonth") ?: 1L).toInt().coerceIn(1, 12),
+            startYear = (getLong("startYear") ?: 2026L).toInt().coerceIn(2000, 2100)
         )
     }
 
@@ -1108,7 +1338,8 @@ class FirestoreCloudSyncRepository(
             phone = getString("phone").orEmpty(),
             email = getString("email").orEmpty(),
             role = getString("role") ?: "MEMBER",
-            joinedAt = getLong("joinedAtMillis") ?: System.currentTimeMillis()
+            joinedAt = getLong("joinedAtMillis") ?: System.currentTimeMillis(),
+            passwordHash = sanitizePasswordHashOrNull(getString("passwordHash")).orEmpty()
         )
     }
 
@@ -1187,7 +1418,7 @@ class FirestoreCloudSyncRepository(
 
     companion object {
         private const val TAG = "FirestoreCloudSync"
-        const val SHARED_GROUP_ID = "maratha_seva_sangh_majalgaon"
+        private val GROUP_CODE_REGEX = Regex("^[A-Za-z0-9_-]{3,40}$")
         private val PASSWORD_HASH_REGEX = Regex("^[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$")
         private const val CACHE_SIZE_BYTES = 20L * 1024L * 1024L // 20 MB bounded local cache
         private const val BATCH_CHUNK_SIZE = 400
@@ -1196,6 +1427,12 @@ class FirestoreCloudSyncRepository(
         private const val MAX_LOANS_FETCH = 250L
         private const val MAX_REQUESTS_FETCH = 100L
         private const val MAX_NOTICES_FETCH = 100L
+
+        fun normalizeGroupCodeOrNull(raw: String?): String? {
+            val cleaned = raw?.trim()?.replace(" ", "") ?: return null
+            if (!GROUP_CODE_REGEX.matches(cleaned)) return null
+            return if (cleaned == "maratha_seva_sangh_majalgaon") cleaned else cleaned.uppercase()
+        }
 
         fun createConfiguredFirestore(appContext: Context): FirebaseFirestore {
             val databaseId = appContext.getString(R.string.firestore_database_id)

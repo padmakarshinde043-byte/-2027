@@ -96,7 +96,7 @@ class GoogleAuthManager(
         } catch (e: Exception) {
             Log.e(TAG, "Interactive Google Sign-In failed", e)
             GoogleSignInOutcome.Error(
-                "गुगल प्रवेश पूर्ण होऊ शकला नाही. कृपया इंटरनेट व गुगल खाते तपासून पुन्हा प्रयत्न करा."
+                "प्रवेश पूर्ण होऊ शकला नाही. कृपया इंटरनेट व खाते तपासून पुन्हा प्रयत्न करा."
             )
         }
     }
@@ -111,10 +111,10 @@ class GoogleAuthManager(
             val firebaseCred = GoogleAuthProvider.getCredential(googleIdToken, null)
             val authResult = auth.signInWithCredential(firebaseCred).await()
             val user = authResult.user
-                ?: return GoogleSignInOutcome.Error("गुगल खाते पडताळणी अपयशी ठरली.")
+                ?: return GoogleSignInOutcome.Error("खाते पडताळणी अपयशी ठरली. कृपया पुन्हा प्रयत्न करा.")
             return GoogleSignInOutcome.Success(user)
         }
-        return GoogleSignInOutcome.Error("अवैध गुगल ओळखपत्र प्राप्त झाले.")
+        return GoogleSignInOutcome.Error("अवैध ओळखपत्र प्राप्त झाले. कृपया पुन्हा प्रयत्न करा.")
     }
 
     suspend fun signOut(context: Context) {

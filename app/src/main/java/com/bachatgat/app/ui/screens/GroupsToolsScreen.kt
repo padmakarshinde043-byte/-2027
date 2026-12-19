@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountBalance
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,7 +87,7 @@ fun GroupsToolsScreen(
     cloudSyncVersion: Long,
     cloudSyncError: String?,
     onManualCloudSyncClick: () -> Unit,
-    onGoogleSignOutClick: () -> Unit,
+    onSwitchGroupClick: () -> Unit,
     onOpenOfficerAuth: (OfficerRole) -> Unit,
     onChangePasswordClick: () -> Unit,
     onLogoutClick: () -> Unit,
@@ -102,7 +104,7 @@ fun GroupsToolsScreen(
         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Section 0: Quota-Safe Firebase Cloud Sync & Google Account
+        // Section 0: Cloud Data Sync & Switch Group
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -225,10 +227,10 @@ fun GroupsToolsScreen(
                             )
                         }
 
-                        val signOutInteraction = remember { MutableInteractionSource() }
+                        val switchGroupInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
-                            onClick = onGoogleSignOutClick,
-                            interactionSource = signOutInteraction,
+                            onClick = onSwitchGroupClick,
+                            interactionSource = switchGroupInteraction,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.55f)),
                             colors = ButtonDefaults.outlinedButtonColors(
@@ -236,18 +238,19 @@ fun GroupsToolsScreen(
                             ),
                             modifier = Modifier
                                 .height(48.dp)
-                                .pressScaleFeedback(signOutInteraction)
-                                .testTag("tools_google_signout_button")
+                                .pressScaleFeedback(switchGroupInteraction)
+                                .testTag("tools_switch_group_button")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                contentDescription = strings.googleSignOutButton,
+                                imageVector = Icons.Outlined.SwapHoriz,
+                                contentDescription = strings.switchGroupAction,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = strings.logoutAction.substringBefore(" "),
-                                maxLines = 1
+                                text = strings.switchGroupAction,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -398,11 +401,25 @@ fun GroupsToolsScreen(
                             Text(strings.officerLoginButton)
                         }
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = SoftGoldChampagne.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, SoftGoldBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.defaultPasswordHintLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = FreshBlueDeepText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }
 
-        // Section 2: Dedicated Single Group Rules & Settings
+        // Section 2: Group Rules & Settings
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -416,11 +433,11 @@ fun GroupsToolsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.maratha_seva_sangh_logo),
+                            painter = painterResource(id = R.drawable.smart_bachat_logo),
                             contentDescription = activeGroup.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(50.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -434,6 +451,11 @@ fun GroupsToolsScreen(
                                 text = activeGroup.name,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${strings.groupCodeBadgePrefix} ${activeGroup.id}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = FreshGreenDeepText
                             )
                         }
                     }
@@ -654,7 +676,7 @@ private fun OfficerStatusCard(
 
     Surface(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 56.dp),
         shape = RoundedCornerShape(14.dp),
         color = bg,
         border = BorderStroke(if (isActive) 1.5.dp else 1.dp, accent.copy(alpha = 0.45f))

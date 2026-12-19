@@ -13,7 +13,11 @@ service cloud.firestore {
     }
 
     function isAppGroup(groupId) {
-      return groupId == 'maratha_seva_sangh_majalgaon';
+      return groupId is string && groupId.matches('^[A-Za-z0-9_-]{3,40}$');
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && request.auth.token.email == 'padmakarshinde043@gmail.com';
     }
 
     function isValidId(id) {
@@ -86,13 +90,19 @@ service cloud.firestore {
 
     // --- Entity Schema Validators ---
     function isValidUserProfile(data, userId) {
-      return hasOnlyFields(data, ['userId', 'displayName', 'email', 'createdAt', 'updatedAt'])
+      return hasOnlyFields(data, ['userId', 'displayName', 'email', 'superAdminPinHash', 'createdAt', 'updatedAt'])
         && hasRequiredFields(data, ['userId', 'createdAt', 'updatedAt'])
         && data.userId == userId
         && isValidOptionalString(data, 'displayName', 0, 120)
         && isValidOptionalString(data, 'email', 0, 200)
+        && isValidOptionalPasswordHash(data, 'superAdminPinHash')
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOptionalIntRange(data, field, minVal, maxVal) {
+      return !(field in data)
+        || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
     }
 
     function isValidSharedSavingGroup(data) {
@@ -107,6 +117,12 @@ service cloud.firestore {
           'dailyFineAmount',
           'bankName',
           'establishmentDateMillis',
+          'presidentName',
+          'presidentPhone',
+          'secretaryName',
+          'secretaryPhone',
+          'startMonth',
+          'startYear',
           'presidentPasswordHash',
           'secretaryPasswordHash',
           'elevatedPasswordHash',
@@ -138,6 +154,12 @@ service cloud.firestore {
         && isValidNonNegativeNumber(data.dailyFineAmount, 10000)
         && isValidString(data.bankName, 0, 120)
         && isValidOptionalEpochMillis(data, 'establishmentDateMillis')
+        && isValidOptionalString(data, 'presidentName', 0, 100)
+        && isValidOptionalString(data, 'presidentPhone', 0, 25)
+        && isValidOptionalString(data, 'secretaryName', 0, 100)
+        && isValidOptionalString(data, 'secretaryPhone', 0, 25)
+        && isValidOptionalIntRange(data, 'startMonth', 1, 12)
+        && isValidOptionalIntRange(data, 'startYear', 2000, 2100)
         && isValidOptionalPasswordHash(data, 'presidentPasswordHash')
         && isValidOptionalPasswordHash(data, 'secretaryPasswordHash')
         && isValidOptionalPasswordHash(data, 'elevatedPasswordHash')
@@ -148,7 +170,7 @@ service cloud.firestore {
 
     function isValidSharedMember(data, groupId) {
       return hasOnlyFields(data, [
-          'updatedByUid', 'groupId', 'name', 'phone', 'email', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
+          'updatedByUid', 'groupId', 'name', 'phone', 'email', 'role', 'joinedAtMillis', 'passwordHash', 'createdAt', 'updatedAt'
         ])
         && hasRequiredFields(data, [
           'updatedByUid', 'groupId', 'name', 'phone', 'role', 'joinedAtMillis', 'createdAt', 'updatedAt'
@@ -160,6 +182,7 @@ service cloud.firestore {
         && isValidOptionalString(data, 'email', 0, 160)
         && data.role in ['PRESIDENT', 'SECRETARY', 'TREASURER', 'MEMBER']
         && isValidEpochMillis(data.joinedAtMillis)
+        && isValidOptionalPasswordHash(data, 'passwordHash')
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt);
     }
@@ -320,10 +343,10 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
-    // --- Shared Cooperative Group Rules (Single Group Across All APK Devices) ---
+    // --- Multi-Group Bachat Gat Rules (/bachatGats/{groupId}) ---
     match /bachatGats/{groupId} {
       allow get: if isSignedIn() && isAppGroup(groupId);
-      allow list: if false;
+      allow list: if isSuperAdmin();
       allow create: if isSignedIn()
         && isAppGroup(groupId)
         && isValidSharedSavingGroup(incoming());
@@ -331,7 +354,7 @@ service cloud.firestore {
         && isAppGroup(groupId)
         && isValidSharedSavingGroup(incoming())
         && isUnchanged('createdAt');
-      allow delete: if false;
+      allow delete: if isSuperAdmin() && isAppGroup(groupId);
 
       match /members/{memberId} {
         allow get: if isSignedIn() && isAppGroup(groupId) && isValidId(memberId);

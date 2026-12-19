@@ -39,6 +39,9 @@ import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.ContactSupport
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Visibility
@@ -109,12 +112,13 @@ fun SummaryScreen(
     onQuickOtherTransaction: () -> Unit,
     onQuickAddMember: () -> Unit,
     onQuickAddNotice: () -> Unit,
+    onShareApp: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val dash = uiState.monthlyDashboard
 
-    val inspectedMemberId = uiState.selectedMemberForLoanViewId
+    val inspectedMemberId = uiState.loggedInMemberId ?: uiState.selectedMemberForLoanViewId
     val selectedMemberLoan = if (inspectedMemberId != null) {
         val fromLoans = dash.allActiveLoans
             .filter { it.memberId == inspectedMemberId }
@@ -241,7 +245,7 @@ fun SummaryScreen(
                                         horizontalAlignment = Alignment.End
                                     ) {
                                         Text(
-                                            text = strings.perMemberShareStrip,
+                                            text = strings.yourShareStrip,
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                             color = Color(0xFFFEF3C7),
                                             maxLines = 1
@@ -340,9 +344,9 @@ fun SummaryScreen(
                     FinancialSummaryStripRow(
                         icon = Icons.Outlined.MonetizationOn,
                         label = if (selectedMemberName != null) {
-                            "${strings.selectedMemberLoanStrip} ($selectedMemberName)"
+                            "${strings.yourLoanStrip} ($selectedMemberName)"
                         } else {
-                            strings.selectedMemberLoanStrip
+                            strings.yourLoanStrip
                         },
                         value = ReportGenerator.formatRupees(selectedMemberLoan),
                         accentColor = WarmGoldAccent,
@@ -357,13 +361,13 @@ fun SummaryScreen(
             // 4. Two-Column Dashboard Tile Grid (सर्व मुख्य सुविधा एका दृष्टिक्षेपात)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    // Row 1: Member Loan Details | Monthly Loan Disbursement
+                    // Row 1: Your Loan Details | Monthly Loan Disbursement
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         DashboardFeatureTile(
-                            title = strings.tileMemberLoanDetail,
+                            title = strings.tileYourLoan,
                             primaryValue = ReportGenerator.formatRupees(selectedMemberLoan),
                             badgeText = null,
                             icon = Icons.Outlined.CreditScore,
@@ -522,50 +526,110 @@ fun SummaryScreen(
                         )
                     }
 
-                    // Quick Member Count Banner
-                    Surface(
-                        onClick = onOpenMembersTab,
-                        shape = RoundedCornerShape(14.dp),
-                        color = PureWhiteSurface,
-                        border = BorderStroke(1.dp, SoftGoldBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("tile_total_members_banner")
+                    // Row 6: Govt Schemes | Total Members
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Outlined.GroupAdd,
-                                    contentDescription = strings.tileTotalMembers,
-                                    tint = FreshBluePrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = strings.tileTotalMembers,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = FreshBlueLightContainer
-                            ) {
-                                Text(
-                                    text = "${uiState.members.size} ${strings.membersCountSuffix}",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = FreshBlueDeepText,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+                        DashboardFeatureTile(
+                            title = strings.tileGovtSchemes,
+                            primaryValue = "(12 योजना)",
+                            badgeText = "माहिती",
+                            icon = Icons.Outlined.AccountBalance,
+                            accentColor = FreshBluePrimary,
+                            badgeContainer = FreshBlueLightContainer,
+                            badgeContent = FreshBlueDeepText,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.GOVT_SCHEMES) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_govt_schemes")
+                        )
+                        DashboardFeatureTile(
+                            title = strings.tileTotalMembers,
+                            primaryValue = "${uiState.members.size} ${strings.membersCountSuffix}",
+                            badgeText = "खाते",
+                            icon = Icons.Outlined.GroupAdd,
+                            accentColor = FreshSkyBlue,
+                            badgeContainer = FreshSkyContainer,
+                            badgeContent = FreshSkyDeepText,
+                            onClick = onOpenMembersTab,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tile_total_members_banner")
+                        )
+                    }
+
+                    // Bottom Info & Share Strip: आमच्याबद्दल | संपर्क साधा | SHARE
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        SummaryBottomLinkChip(
+                            label = strings.aboutUsTitle,
+                            icon = Icons.Outlined.Info,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.ABOUT_US) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("summary_about_us_button")
+                        )
+                        SummaryBottomLinkChip(
+                            label = strings.contactUsTitle,
+                            icon = Icons.Outlined.ContactSupport,
+                            onClick = { onOpenDetailPage(DashboardDetailPage.CONTACT_US) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("summary_contact_us_button")
+                        )
+                        SummaryBottomLinkChip(
+                            label = strings.shareAppTitle,
+                            icon = Icons.Outlined.Share,
+                            onClick = onShareApp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("summary_share_app_button")
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SummaryBottomLinkChip(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = PureWhiteSurface,
+        border = BorderStroke(1.dp, SoftGoldBorder),
+        modifier = modifier.height(48.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = FreshBluePrimary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = FreshBlueDeepText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

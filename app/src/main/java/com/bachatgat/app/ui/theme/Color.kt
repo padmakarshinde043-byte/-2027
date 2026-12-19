@@ -2,7 +2,7 @@ package com.bachatgat.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Cooperative Fintech Palette: Deep Royal Blue (#1E3A8A) + Rich Saffron-Gold (#D97706)
+// SmartBachat Plus Palette: Deep Navy (#142648) + Emerald Green (#059669) + Rich Gold (#D97706)
 // paired with Clean Off-White (#F8FAFC), Pure White Cards (#FFFFFF), and Crisp Slate Text (#0F172A)
 
 // Base Canvas & Surfaces
@@ -12,12 +12,12 @@ val SoftGoldChampagne = Color(0xFFF1F5F9)
 val SoftGoldBorder = Color(0xFFE2E8F0)
 val WarmGoldAccent = Color(0xFFD97706)
 
-// Deep Royal Blue (Primary Trustworthy Brand Color)
-val FreshBluePrimary = Color(0xFF1E3A8A)
-val FreshBlueLightContainer = Color(0xFFE0E7FF)
-val FreshBlueDeepText = Color(0xFF172554)
+// Deep Navy (Primary SmartBachat Plus Brand Color)
+val FreshBluePrimary = Color(0xFF142648)
+val FreshBlueLightContainer = Color(0xFFE2E8F5)
+val FreshBlueDeepText = Color(0xFF0F1D36)
 
-// Crisp Sky / Cobalt Accent
+// Crisp Cobalt / Sky Accent
 val FreshSkyBlue = Color(0xFF0284C7)
 val FreshSkyContainer = Color(0xFFE0F2FE)
 val FreshSkyDeepText = Color(0xFF075985)
