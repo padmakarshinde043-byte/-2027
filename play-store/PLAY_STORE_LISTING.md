@@ -1,6 +1,6 @@
 # SmartBachat Plus — Google Play Store Listing & Compliance Kit
 
-> **Package Name (`applicationId`):** `com.bachatgat.app`
+> **Package Name (`applicationId`):** `com.padmakarshinde.smartbachatplus`
 > **Version:** `2.1.0` (`versionCode: 20`)
 > **Target SDK:** `36` | **Min SDK:** `24` (Android 7.0+)
 > **Release Bundle:** `play-store/SmartBachatPlus-v2.1.0.aab` (also at `app/build/outputs/bundle/release/app-release.aab`)

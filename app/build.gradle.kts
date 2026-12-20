@@ -11,7 +11,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.bachatgat.app"
+        applicationId = "com.padmakarshinde.smartbachatplus"
         minSdk = 24
         targetSdk = 36
         versionCode = 20
