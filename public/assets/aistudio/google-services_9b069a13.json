@@ -1,0 +1,138 @@
+{
+  "project_info": {
+    "project_number": "733569761414",
+    "firebase_url": "https://sugarcane-c2af2-default-rtdb.firebaseio.com",
+    "project_id": "sugarcane-c2af2",
+    "storage_bucket": "sugarcane-c2af2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733569761414:android:8bc75ae6ce8f276d579107",
+        "android_client_info": {
+          "package_name": "com.bachatgat.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "733569761414-mcq4tqnnpfuag77a90t1u9hlbqheqat4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bachatgat.app",
+            "certificate_hash": "869c7e71af1e0c6521f53f6420325e8bf9d9dc76"
+          }
+        },
+        {
+          "client_id": "733569761414-2tuk6hqhnnidm4an3b5oju3bmd5t73v3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB43AZaIA3ubRTjYr1rt2IthPvJqvCCSDA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "733569761414-2tuk6hqhnnidm4an3b5oju3bmd5t73v3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733569761414:android:6116d81bb72c482a579107",
+        "android_client_info": {
+          "package_name": "com.crcsawargaon.portal"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "733569761414-djps9jn14422946m9e5pnuauvsddvikd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.crcsawargaon.portal",
+            "certificate_hash": "ccdcce658e3d8cff1e3b534ed1758cf280229014"
+          }
+        },
+        {
+          "client_id": "733569761414-kil58gdlt4sgib6qrivt69rjj8et70rs.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.crcsawargaon.portal",
+            "certificate_hash": "b1c91110bc6ef640946bacd5f9da05d31bfcde50"
+          }
+        },
+        {
+          "client_id": "733569761414-2tuk6hqhnnidm4an3b5oju3bmd5t73v3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB43AZaIA3ubRTjYr1rt2IthPvJqvCCSDA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "733569761414-2tuk6hqhnnidm4an3b5oju3bmd5t73v3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733569761414:android:494b2a36f160ef86579107",
+        "android_client_info": {
+          "package_name": "com.padmakarshinde.smartbachatplus"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "733569761414-kkrctbvm0bmjfk0734fj7b220pd56hgr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.padmakarshinde.smartbachatplus",
+            "certificate_hash": "f61287e2c09bd3b55a876bd96d7bcb4c8018c5ad"
+          }
+        },
+        {
+          "client_id": "733569761414-ujdf7m7cg1oaml3f4v8du47g50nu06n5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.padmakarshinde.smartbachatplus",
+            "certificate_hash": "869c7e71af1e0c6521f53f6420325e8bf9d9dc76"
+          }
+        },
+        {
+          "client_id": "733569761414-2tuk6hqhnnidm4an3b5oju3bmd5t73v3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB43AZaIA3ubRTjYr1rt2IthPvJqvCCSDA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "733569761414-2tuk6hqhnnidm4an3b5oju3bmd5t73v3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
