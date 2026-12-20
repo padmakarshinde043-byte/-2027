@@ -55,6 +55,18 @@ object MonthlyWhatsAppFormatter {
         // Group Totals snapshot
         sb.appendLine("${strings.groupTotalCorpusStrip}: ${fmt(snapshot.totalGroupCorpus)}")
         sb.appendLine("${strings.groupTotalLoansStrip}: ${fmt(snapshot.totalActiveLoansAmount)}")
+        if (snapshot.totalExternalInvestmentBalance > 0.0) {
+            sb.appendLine("${strings.tileExternalInvestments}: ${fmt(snapshot.totalExternalInvestmentBalance)}")
+        }
+        if (snapshot.totalExternalBorrowingBalance > 0.0) {
+            sb.appendLine("${strings.tileExternalBorrowings}: ${fmt(snapshot.totalExternalBorrowingBalance)}")
+        }
+        if (snapshot.monthlyExternalInvestmentInterestInflow > 0.0) {
+            sb.appendLine("• गुंतवणूक व्याज उत्पन्न: ${fmt(snapshot.monthlyExternalInvestmentInterestInflow)}")
+        }
+        if (snapshot.monthlyExternalBorrowingInterestOutflow > 0.0) {
+            sb.appendLine("• बाह्य कर्ज व्याज खर्च: ${fmt(snapshot.monthlyExternalBorrowingInterestOutflow)}")
+        }
         sb.appendLine("${strings.perMemberShareStrip}: ${fmt(snapshot.perMemberShare)}")
         sb.appendLine()
 

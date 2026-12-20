@@ -3,6 +3,8 @@ package com.bachatgat.app.data.remote
 import android.content.Context
 import android.util.Log
 import com.bachatgat.app.R
+import com.bachatgat.app.data.local.ExternalBorrowingEntity
+import com.bachatgat.app.data.local.ExternalInvestmentEntity
 import com.bachatgat.app.data.local.GroupNoticeEntity
 import com.bachatgat.app.data.local.LoanAccountEntity
 import com.bachatgat.app.data.local.LoanRequestEntity
@@ -61,7 +63,9 @@ sealed interface CloudSyncPullResult {
         val transactions: List<TransactionEntity>,
         val loanAccounts: List<LoanAccountEntity>,
         val loanRequests: List<LoanRequestEntity>,
-        val notices: List<GroupNoticeEntity>
+        val notices: List<GroupNoticeEntity>,
+        val externalBorrowings: List<ExternalBorrowingEntity> = emptyList(),
+        val externalInvestments: List<ExternalInvestmentEntity> = emptyList()
     ) : CloudSyncPullResult
 
     data class MigratedFromLegacy(
@@ -71,7 +75,9 @@ sealed interface CloudSyncPullResult {
         val transactions: List<TransactionEntity>,
         val loanAccounts: List<LoanAccountEntity>,
         val loanRequests: List<LoanRequestEntity>,
-        val notices: List<GroupNoticeEntity>
+        val notices: List<GroupNoticeEntity>,
+        val externalBorrowings: List<ExternalBorrowingEntity> = emptyList(),
+        val externalInvestments: List<ExternalInvestmentEntity> = emptyList()
     ) : CloudSyncPullResult
 }
 
@@ -114,6 +120,8 @@ class FirestoreCloudSyncRepository(
     private fun loanAccountsCol(groupId: String) = sharedGroupDoc(groupId).collection("loanAccounts")
     private fun loanRequestsCol(groupId: String) = sharedGroupDoc(groupId).collection("loanRequests")
     private fun noticesCol(groupId: String) = sharedGroupDoc(groupId).collection("notices")
+    private fun externalBorrowingsCol(groupId: String) = sharedGroupDoc(groupId).collection("externalBorrowings")
+    private fun externalInvestmentsCol(groupId: String) = sharedGroupDoc(groupId).collection("externalInvestments")
 
     suspend fun ensureUserProfile(user: FirebaseUser): Result<Unit> {
         val uid = user.uid
@@ -299,7 +307,9 @@ class FirestoreCloudSyncRepository(
                 val l = async { loanAccountsCol(code).limit(MAX_LOANS_FETCH).get().await().documents.map { it.reference } }
                 val r = async { loanRequestsCol(code).limit(MAX_REQUESTS_FETCH).get().await().documents.map { it.reference } }
                 val n = async { noticesCol(code).limit(MAX_NOTICES_FETCH).get().await().documents.map { it.reference } }
-                val refs = m.await() + t.await() + l.await() + r.await() + n.await()
+                val eb = async { externalBorrowingsCol(code).limit(MAX_EXTERNAL_FETCH).get().await().documents.map { it.reference } }
+                val ei = async { externalInvestmentsCol(code).limit(MAX_EXTERNAL_FETCH).get().await().documents.map { it.reference } }
+                val refs = m.await() + t.await() + l.await() + r.await() + n.await() + eb.await() + ei.await()
                 refs.chunked(BATCH_CHUNK_SIZE).forEach { chunk ->
                     val batch = db.batch()
                     chunk.forEach { batch.delete(it) }
@@ -380,6 +390,14 @@ class FirestoreCloudSyncRepository(
                     noticesCol(safeGroupId).limit(MAX_NOTICES_FETCH).get().await()
                         .documents.mapNotNull { it.toGroupNoticeEntity() }
                 }
+                val externalBorrowingsDeferred = async {
+                    externalBorrowingsCol(safeGroupId).limit(MAX_EXTERNAL_FETCH).get().await()
+                        .documents.mapNotNull { it.toExternalBorrowingEntity() }
+                }
+                val externalInvestmentsDeferred = async {
+                    externalInvestmentsCol(safeGroupId).limit(MAX_EXTERNAL_FETCH).get().await()
+                        .documents.mapNotNull { it.toExternalInvestmentEntity() }
+                }
                 CloudSyncPullResult.UpdatedData(
                     version = cloudVersion,
                     group = parsedGroup,
@@ -389,7 +407,9 @@ class FirestoreCloudSyncRepository(
                     transactions = txDeferred.await(),
                     loanAccounts = loansDeferred.await(),
                     loanRequests = reqsDeferred.await(),
-                    notices = noticesDeferred.await()
+                    notices = noticesDeferred.await(),
+                    externalBorrowings = externalBorrowingsDeferred.await(),
+                    externalInvestments = externalInvestmentsDeferred.await()
                 )
             }
             Result.success(result)
@@ -490,6 +510,8 @@ class FirestoreCloudSyncRepository(
         loanAccounts: List<LoanAccountEntity>,
         loanRequests: List<LoanRequestEntity>,
         notices: List<GroupNoticeEntity>,
+        externalBorrowings: List<ExternalBorrowingEntity> = emptyList(),
+        externalInvestments: List<ExternalInvestmentEntity> = emptyList(),
         nextVersion: Long,
         pruneMissing: Boolean = false
     ): Result<Long> {
@@ -510,6 +532,8 @@ class FirestoreCloudSyncRepository(
             val existingLoanIds: Set<String>
             val existingRequestIds: Set<String>
             val existingNoticeIds: Set<String>
+            val existingExtBorrowIds: Set<String>
+            val existingExtInvestIds: Set<String>
 
             coroutineScope {
                 val mIds = async { membersCol(groupId).limit(MAX_MEMBERS_FETCH).get().await().documents.map { it.id }.toSet() }
@@ -517,11 +541,15 @@ class FirestoreCloudSyncRepository(
                 val lIds = async { loanAccountsCol(groupId).limit(MAX_LOANS_FETCH).get().await().documents.map { it.id }.toSet() }
                 val rIds = async { loanRequestsCol(groupId).limit(MAX_REQUESTS_FETCH).get().await().documents.map { it.id }.toSet() }
                 val nIds = async { noticesCol(groupId).limit(MAX_NOTICES_FETCH).get().await().documents.map { it.id }.toSet() }
+                val ebIds = async { externalBorrowingsCol(groupId).limit(MAX_EXTERNAL_FETCH).get().await().documents.map { it.id }.toSet() }
+                val eiIds = async { externalInvestmentsCol(groupId).limit(MAX_EXTERNAL_FETCH).get().await().documents.map { it.id }.toSet() }
                 existingMemberIds = mIds.await()
                 existingTxIds = tIds.await()
                 existingLoanIds = lIds.await()
                 existingRequestIds = rIds.await()
                 existingNoticeIds = nIds.await()
+                existingExtBorrowIds = ebIds.await()
+                existingExtInvestIds = eiIds.await()
             }
 
             val ops = mutableListOf<BatchOp>()
@@ -591,12 +619,40 @@ class FirestoreCloudSyncRepository(
                 }
             }
 
+            val safeExtBorrowings = externalBorrowings.mapNotNull { b ->
+                val safeId = sanitizeDocIdOrNull(b.id) ?: return@mapNotNull null
+                b.copy(id = safeId, groupId = groupId)
+            }
+            safeExtBorrowings.forEach { b ->
+                val ref = externalBorrowingsCol(groupId).document(b.id)
+                if (b.id in existingExtBorrowIds) {
+                    ops += BatchOp.UpdateDoc(ref, externalBorrowingUpdateMap(uid, b))
+                } else {
+                    ops += BatchOp.SetDoc(ref, externalBorrowingCreateMap(uid, b))
+                }
+            }
+
+            val safeExtInvestments = externalInvestments.mapNotNull { inv ->
+                val safeId = sanitizeDocIdOrNull(inv.id) ?: return@mapNotNull null
+                inv.copy(id = safeId, groupId = groupId)
+            }
+            safeExtInvestments.forEach { inv ->
+                val ref = externalInvestmentsCol(groupId).document(inv.id)
+                if (inv.id in existingExtInvestIds) {
+                    ops += BatchOp.UpdateDoc(ref, externalInvestmentUpdateMap(uid, inv))
+                } else {
+                    ops += BatchOp.SetDoc(ref, externalInvestmentCreateMap(uid, inv))
+                }
+            }
+
             if (pruneMissing && groupExists) {
                 val keepMembers = safeMembers.mapTo(HashSet()) { it.id }
                 val keepTx = boundedTx.mapTo(HashSet()) { it.id }
                 val keepLoans = safeLoans.mapTo(HashSet()) { it.id }
                 val keepReqs = safeRequests.mapTo(HashSet()) { it.id }
                 val keepNotices = safeNotices.mapTo(HashSet()) { it.id }
+                val keepExtBorrow = safeExtBorrowings.mapTo(HashSet()) { it.id }
+                val keepExtInvest = safeExtInvestments.mapTo(HashSet()) { it.id }
 
                 existingMemberIds.filterNot { it in keepMembers }.forEach { id ->
                     ops += BatchOp.DeleteDoc(membersCol(groupId).document(id))
@@ -612,6 +668,12 @@ class FirestoreCloudSyncRepository(
                 }
                 existingNoticeIds.filterNot { it in keepNotices }.forEach { id ->
                     ops += BatchOp.DeleteDoc(noticesCol(groupId).document(id))
+                }
+                existingExtBorrowIds.filterNot { it in keepExtBorrow }.forEach { id ->
+                    ops += BatchOp.DeleteDoc(externalBorrowingsCol(groupId).document(id))
+                }
+                existingExtInvestIds.filterNot { it in keepExtInvest }.forEach { id ->
+                    ops += BatchOp.DeleteDoc(externalInvestmentsCol(groupId).document(id))
                 }
             }
 
@@ -992,6 +1054,88 @@ class FirestoreCloudSyncRepository(
         return res
     }
 
+    suspend fun saveExternalBorrowing(
+        item: ExternalBorrowingEntity,
+        group: SavingGroupEntity?
+    ): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: item.groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val safeId = sanitizeDocIdOrNull(item.id)
+            ?: return Result.failure(IllegalArgumentException("Invalid borrowing ID"))
+        val normalized = item.copy(id = safeId, groupId = safeGroupId)
+        val path = "bachatGats/$safeGroupId/externalBorrowings/$safeId"
+        val res = upsertWithCreatedAtPreserved(
+            docRef = externalBorrowingsCol(safeGroupId).document(safeId),
+            path = path,
+            updateMap = externalBorrowingUpdateMap(uid, normalized),
+            createMap = externalBorrowingCreateMap(uid, normalized)
+        )
+        if (res.isSuccess && group != null) {
+            return bumpSyncVersion(group.copy(id = safeGroupId))
+        }
+        return res
+    }
+
+    suspend fun deleteExternalBorrowing(
+        groupId: String,
+        borrowingId: String,
+        group: SavingGroupEntity?
+    ): Result<Unit> {
+        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val safeId = sanitizeDocIdOrNull(borrowingId)
+            ?: return Result.failure(IllegalArgumentException("Invalid borrowing ID"))
+        val path = "bachatGats/$safeGroupId/externalBorrowings/$safeId"
+        val res = deleteDoc(externalBorrowingsCol(safeGroupId).document(safeId), path)
+        if (res.isSuccess && group != null) {
+            return bumpSyncVersion(group.copy(id = safeGroupId))
+        }
+        return res
+    }
+
+    suspend fun saveExternalInvestment(
+        item: ExternalInvestmentEntity,
+        group: SavingGroupEntity?
+    ): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: item.groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val safeId = sanitizeDocIdOrNull(item.id)
+            ?: return Result.failure(IllegalArgumentException("Invalid investment ID"))
+        val normalized = item.copy(id = safeId, groupId = safeGroupId)
+        val path = "bachatGats/$safeGroupId/externalInvestments/$safeId"
+        val res = upsertWithCreatedAtPreserved(
+            docRef = externalInvestmentsCol(safeGroupId).document(safeId),
+            path = path,
+            updateMap = externalInvestmentUpdateMap(uid, normalized),
+            createMap = externalInvestmentCreateMap(uid, normalized)
+        )
+        if (res.isSuccess && group != null) {
+            return bumpSyncVersion(group.copy(id = safeGroupId))
+        }
+        return res
+    }
+
+    suspend fun deleteExternalInvestment(
+        groupId: String,
+        investmentId: String,
+        group: SavingGroupEntity?
+    ): Result<Unit> {
+        runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val safeGroupId = normalizeGroupCodeOrNull(group?.id ?: groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        val safeId = sanitizeDocIdOrNull(investmentId)
+            ?: return Result.failure(IllegalArgumentException("Invalid investment ID"))
+        val path = "bachatGats/$safeGroupId/externalInvestments/$safeId"
+        val res = deleteDoc(externalInvestmentsCol(safeGroupId).document(safeId), path)
+        if (res.isSuccess && group != null) {
+            return bumpSyncVersion(group.copy(id = safeGroupId))
+        }
+        return res
+    }
+
     // --- Helpers preserving immutable createdAt & groupId ---
 
     private suspend fun upsertWithCreatedAtPreserved(
@@ -1296,6 +1440,101 @@ class FirestoreCloudSyncRepository(
         "updatedAt" to FieldValue.serverTimestamp()
     )
 
+    private fun sanitizeBorrowingSource(raw: String): String = when (raw.trim().uppercase()) {
+        ExternalBorrowingEntity.SOURCE_OTHER_GROUP -> ExternalBorrowingEntity.SOURCE_OTHER_GROUP
+        ExternalBorrowingEntity.SOURCE_OTHER -> ExternalBorrowingEntity.SOURCE_OTHER
+        else -> ExternalBorrowingEntity.SOURCE_BANK
+    }
+
+    private fun sanitizeInvestmentType(raw: String): String = when (raw.trim().uppercase()) {
+        ExternalInvestmentEntity.TYPE_OTHER_GROUP_LOAN -> ExternalInvestmentEntity.TYPE_OTHER_GROUP_LOAN
+        else -> ExternalInvestmentEntity.TYPE_BANK_FD
+    }
+
+    private fun sanitizeRateBasis(raw: String): String = when (raw.trim().uppercase()) {
+        "ANNUAL" -> "ANNUAL"
+        else -> "MONTHLY"
+    }
+
+    private fun sanitizeInterval(raw: String): String = when (raw.trim().uppercase()) {
+        "QUARTERLY" -> "QUARTERLY"
+        "CUSTOM_DAYS" -> "CUSTOM_DAYS"
+        else -> "MONTHLY"
+    }
+
+    private fun sanitizeExternalStatus(raw: String): String = when (raw.trim().uppercase()) {
+        "CLOSED" -> "CLOSED"
+        else -> "ACTIVE"
+    }
+
+    private fun externalBorrowingCreateMap(uid: String, b: ExternalBorrowingEntity): Map<String, Any> = mapOf(
+        "updatedByUid" to uid,
+        "groupId" to b.groupId,
+        "sourceType" to sanitizeBorrowingSource(b.sourceType),
+        "lenderName" to b.lenderName.trim().ifBlank { "बँक / इतर गट" }.take(120),
+        "principalAmount" to b.principalAmount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
+        "remainingPrincipal" to b.remainingPrincipal.safeFiniteIn(0.0, 100_000_000.0, 0.0),
+        "interestRatePercent" to b.interestRatePercent.safeFiniteIn(0.0, 50.0, 1.0),
+        "interestRateBasis" to sanitizeRateBasis(b.interestRateBasis),
+        "interestInterval" to sanitizeInterval(b.interestInterval),
+        "customIntervalDays" to b.customIntervalDays.coerceIn(1, 3650),
+        "startDateMillis" to b.startDateMillis.coerceAtLeast(0L),
+        "status" to sanitizeExternalStatus(b.status),
+        "note" to b.note.trim().take(200),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    private fun externalBorrowingUpdateMap(uid: String, b: ExternalBorrowingEntity): Map<String, Any> = mapOf(
+        "updatedByUid" to uid,
+        "groupId" to b.groupId,
+        "sourceType" to sanitizeBorrowingSource(b.sourceType),
+        "lenderName" to b.lenderName.trim().ifBlank { "बँक / इतर गट" }.take(120),
+        "principalAmount" to b.principalAmount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
+        "remainingPrincipal" to b.remainingPrincipal.safeFiniteIn(0.0, 100_000_000.0, 0.0),
+        "interestRatePercent" to b.interestRatePercent.safeFiniteIn(0.0, 50.0, 1.0),
+        "interestRateBasis" to sanitizeRateBasis(b.interestRateBasis),
+        "interestInterval" to sanitizeInterval(b.interestInterval),
+        "customIntervalDays" to b.customIntervalDays.coerceIn(1, 3650),
+        "startDateMillis" to b.startDateMillis.coerceAtLeast(0L),
+        "status" to sanitizeExternalStatus(b.status),
+        "note" to b.note.trim().take(200),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    private fun externalInvestmentCreateMap(uid: String, inv: ExternalInvestmentEntity): Map<String, Any> = mapOf(
+        "updatedByUid" to uid,
+        "groupId" to inv.groupId,
+        "investmentType" to sanitizeInvestmentType(inv.investmentType),
+        "institutionName" to inv.institutionName.trim().ifBlank { "बँक FD / इतर गट" }.take(120),
+        "principalAmount" to inv.principalAmount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
+        "remainingPrincipal" to inv.remainingPrincipal.safeFiniteIn(0.0, 100_000_000.0, 0.0),
+        "interestRatePercent" to inv.interestRatePercent.safeFiniteIn(0.0, 50.0, 7.0),
+        "interestRateBasis" to sanitizeRateBasis(inv.interestRateBasis),
+        "startDateMillis" to inv.startDateMillis.coerceAtLeast(0L),
+        "maturityDateMillis" to inv.maturityDateMillis.coerceAtLeast(0L),
+        "status" to sanitizeExternalStatus(inv.status),
+        "note" to inv.note.trim().take(200),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    private fun externalInvestmentUpdateMap(uid: String, inv: ExternalInvestmentEntity): Map<String, Any> = mapOf(
+        "updatedByUid" to uid,
+        "groupId" to inv.groupId,
+        "investmentType" to sanitizeInvestmentType(inv.investmentType),
+        "institutionName" to inv.institutionName.trim().ifBlank { "बँक FD / इतर गट" }.take(120),
+        "principalAmount" to inv.principalAmount.safeFiniteIn(0.01, 100_000_000.0, 1.0),
+        "remainingPrincipal" to inv.remainingPrincipal.safeFiniteIn(0.0, 100_000_000.0, 0.0),
+        "interestRatePercent" to inv.interestRatePercent.safeFiniteIn(0.0, 50.0, 7.0),
+        "interestRateBasis" to sanitizeRateBasis(inv.interestRateBasis),
+        "startDateMillis" to inv.startDateMillis.coerceAtLeast(0L),
+        "maturityDateMillis" to inv.maturityDateMillis.coerceAtLeast(0L),
+        "status" to sanitizeExternalStatus(inv.status),
+        "note" to inv.note.trim().take(200),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
     // --- Type-Safe Deserializers (Using SDK Typed Accessors) ---
 
     private fun DocumentSnapshot.toCloudOfficerPasswords(): CloudOfficerPasswords =
@@ -1410,6 +1649,47 @@ class FirestoreCloudSyncRepository(
         )
     }
 
+    private fun DocumentSnapshot.toExternalBorrowingEntity(): ExternalBorrowingEntity? {
+        val groupId = getString("groupId") ?: return null
+        val lenderName = getString("lenderName") ?: return null
+        val principal = getDouble("principalAmount") ?: return null
+        return ExternalBorrowingEntity(
+            id = id,
+            groupId = groupId,
+            sourceType = getString("sourceType") ?: ExternalBorrowingEntity.SOURCE_BANK,
+            lenderName = lenderName,
+            principalAmount = principal,
+            remainingPrincipal = getDouble("remainingPrincipal") ?: principal,
+            interestRatePercent = getDouble("interestRatePercent") ?: 1.0,
+            interestRateBasis = getString("interestRateBasis") ?: "MONTHLY",
+            interestInterval = getString("interestInterval") ?: "MONTHLY",
+            customIntervalDays = (getLong("customIntervalDays") ?: 30L).toInt().coerceIn(1, 3650),
+            startDateMillis = getLong("startDateMillis") ?: System.currentTimeMillis(),
+            status = getString("status") ?: ExternalBorrowingEntity.STATUS_ACTIVE,
+            note = getString("note").orEmpty()
+        )
+    }
+
+    private fun DocumentSnapshot.toExternalInvestmentEntity(): ExternalInvestmentEntity? {
+        val groupId = getString("groupId") ?: return null
+        val institutionName = getString("institutionName") ?: return null
+        val principal = getDouble("principalAmount") ?: return null
+        return ExternalInvestmentEntity(
+            id = id,
+            groupId = groupId,
+            investmentType = getString("investmentType") ?: ExternalInvestmentEntity.TYPE_BANK_FD,
+            institutionName = institutionName,
+            principalAmount = principal,
+            remainingPrincipal = getDouble("remainingPrincipal") ?: principal,
+            interestRatePercent = getDouble("interestRatePercent") ?: 7.0,
+            interestRateBasis = getString("interestRateBasis") ?: "ANNUAL",
+            startDateMillis = getLong("startDateMillis") ?: System.currentTimeMillis(),
+            maturityDateMillis = getLong("maturityDateMillis") ?: 0L,
+            status = getString("status") ?: ExternalInvestmentEntity.STATUS_ACTIVE,
+            note = getString("note").orEmpty()
+        )
+    }
+
     private sealed interface BatchOp {
         data class SetDoc(val ref: DocumentReference, val data: Map<String, Any>) : BatchOp
         data class UpdateDoc(val ref: DocumentReference, val data: Map<String, Any>) : BatchOp
@@ -1427,6 +1707,7 @@ class FirestoreCloudSyncRepository(
         private const val MAX_LOANS_FETCH = 250L
         private const val MAX_REQUESTS_FETCH = 100L
         private const val MAX_NOTICES_FETCH = 100L
+        private const val MAX_EXTERNAL_FETCH = 150L
 
         fun normalizeGroupCodeOrNull(raw: String?): String? {
             val cleaned = raw?.trim()?.replace(" ", "") ?: return null

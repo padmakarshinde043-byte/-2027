@@ -88,10 +88,13 @@ data class MasterRegisterMonthlyCashbook(
     val monthBankLoanReceived: Double = 0.0,
     val monthGroupOtherIncome: Double = 0.0,
     val monthBankInterestReceived: Double = 0.0,
+    val monthExternalInvestmentReturned: Double = 0.0,
+    val monthExternalInvestmentInterest: Double = 0.0,
     val monthMemberInflowCol9: Double = 0.0,
     val monthBankDeposit: Double = 0.0,
     val monthBankLoanRepaid: Double = 0.0,
     val monthBankInterestPaid: Double = 0.0,
+    val monthExternalInvestmentDisbursed: Double = 0.0,
     val monthGroupExpense: Double = 0.0,
     val monthMemberOutflowCol12: Double = 0.0,
     val closingCashBalance: Double = 0.0,
@@ -99,10 +102,13 @@ data class MasterRegisterMonthlyCashbook(
 ) {
     val inflowGrandTotal: Double
         get() = openingCashBalance + monthBankWithdrawal + monthBankLoanReceived +
-            monthGroupOtherIncome + monthBankInterestReceived + monthMemberInflowCol9
+            monthGroupOtherIncome + monthBankInterestReceived +
+            monthExternalInvestmentReturned + monthExternalInvestmentInterest +
+            monthMemberInflowCol9
 
     val outflowGrandTotal: Double
         get() = monthBankDeposit + monthBankLoanRepaid + monthBankInterestPaid +
+            monthExternalInvestmentDisbursed +
             monthGroupExpense + monthMemberOutflowCol12 + closingCashBalance
 }
 
@@ -116,6 +122,8 @@ data class MasterRegisterBalanceSheet(
     val cumMemberOtherInflow22: Double = 0.0,
     val cumBankLoanTaken: Double = 0.0,
     val cumBankInterestReceived: Double = 0.0,
+    val cumExternalInvestmentReturned: Double = 0.0,
+    val cumExternalInvestmentInterest: Double = 0.0,
     val cumGroupOtherIncome: Double = 0.0,
     // Right side (खर्च तपशील व शिल्लक)
     val cumReceivableYene: Double = 0.0,
@@ -125,17 +133,20 @@ data class MasterRegisterBalanceSheet(
     val cumBankAccountBalance: Double = 0.0,
     val cumBankInterestPaid: Double = 0.0,
     val cumBankLoanRepaid: Double = 0.0,
+    val cumExternalInvestmentDisbursed: Double = 0.0,
     val cumCashInHand: Double = 0.0
 ) {
     val inflowGrandTotal: Double
         get() = openingBalance + cumMemberSaving14 + cumMemberExtraSaving15 +
             cumMemberLoanRepaid18 + cumMemberInterest20 + cumMemberFine21 +
             cumMemberOtherInflow22 + cumBankLoanTaken + cumBankInterestReceived +
+            cumExternalInvestmentReturned + cumExternalInvestmentInterest +
             cumGroupOtherIncome
 
     val outflowGrandTotal: Double
         get() = cumMemberSavingRefund16 + cumGroupExpense + cumMemberLoanDisbursed17 +
-            cumBankAccountBalance + cumBankInterestPaid + cumBankLoanRepaid + cumCashInHand
+            cumBankAccountBalance + cumBankInterestPaid + cumBankLoanRepaid +
+            cumExternalInvestmentDisbursed + cumCashInHand
 }
 
 data class MasterRegisterSnapshot(
@@ -279,11 +290,13 @@ object MasterRegisterCalculator {
         val priorTx = cumulativeTx.filter { it.id !in currentMonthIds }
 
         val memberIdSet = members.mapTo(HashSet()) { it.id }
+        val monthTxByMember = currentMonthTx.groupBy { it.memberId }
+        val cumTxByMember = cumulativeTx.groupBy { it.memberId }
 
         // Build per-member rows (Cols 1..23)
         val rows = members.mapIndexed { index, member ->
-            val mMonthTx = currentMonthTx.filter { it.memberId == member.id }
-            val mCumTx = cumulativeTx.filter { it.memberId == member.id }
+            val mMonthTx = monthTxByMember[member.id].orEmpty()
+            val mCumTx = cumTxByMember[member.id].orEmpty()
 
             var mSaving = 0.0
             var mExtraSaving = 0.0
@@ -396,7 +409,9 @@ object MasterRegisterCalculator {
                     TransactionType.LATE_FEE,
                     TransactionType.OTHER_INCOME,
                     TransactionType.EXTERNAL_BORROWING,
-                    TransactionType.BANK_INTEREST_RECEIVED -> inflow += tx.amount
+                    TransactionType.BANK_INTEREST_RECEIVED,
+                    TransactionType.EXTERNAL_INVESTMENT_PRINCIPAL_RETURN,
+                    TransactionType.EXTERNAL_INVESTMENT_INTEREST -> inflow += tx.amount
 
                     TransactionType.BANK_WITHDRAWAL -> {
                         inflow += tx.amount
@@ -410,7 +425,8 @@ object MasterRegisterCalculator {
                     TransactionType.SAVING_REFUND,
                     TransactionType.OTHER_EXPENSE,
                     TransactionType.BANK_LOAN_REPAYMENT,
-                    TransactionType.BANK_INTEREST_PAID -> outflow += tx.amount
+                    TransactionType.BANK_INTEREST_PAID,
+                    TransactionType.EXTERNAL_INVESTMENT_DISBURSED -> outflow += tx.amount
                 }
             }
             return (inflow - outflow) to (bankDep - bankWith)
@@ -426,6 +442,9 @@ object MasterRegisterCalculator {
         var mBankLoanRepaid = 0.0
         var mBankIntReceived = 0.0
         var mBankIntPaid = 0.0
+        var mExtInvDisbursed = 0.0
+        var mExtInvReturned = 0.0
+        var mExtInvInterest = 0.0
         var mGroupExpense = 0.0
         var mGroupOtherIncome = 0.0
         var mExtraUnassignedInflow = 0.0
@@ -441,6 +460,9 @@ object MasterRegisterCalculator {
                 TransactionType.BANK_LOAN_REPAYMENT -> mBankLoanRepaid += tx.amount
                 TransactionType.BANK_INTEREST_RECEIVED -> mBankIntReceived += tx.amount
                 TransactionType.BANK_INTEREST_PAID -> mBankIntPaid += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_DISBURSED -> mExtInvDisbursed += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_PRINCIPAL_RETURN -> mExtInvReturned += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_INTEREST -> mExtInvInterest += tx.amount
                 TransactionType.OTHER_EXPENSE -> mGroupExpense += tx.amount
                 TransactionType.OTHER_INCOME -> if (!belongsToListedMember) mGroupOtherIncome += tx.amount
                 TransactionType.MONTHLY_SAVING,
@@ -460,10 +482,13 @@ object MasterRegisterCalculator {
             monthBankLoanReceived = mBankLoanReceived,
             monthGroupOtherIncome = mGroupOtherIncome + mExtraUnassignedInflow,
             monthBankInterestReceived = mBankIntReceived,
+            monthExternalInvestmentReturned = mExtInvReturned,
+            monthExternalInvestmentInterest = mExtInvInterest,
             monthMemberInflowCol9 = totals.monthInflowTotal,
             monthBankDeposit = mBankDeposit,
             monthBankLoanRepaid = mBankLoanRepaid,
             monthBankInterestPaid = mBankIntPaid,
+            monthExternalInvestmentDisbursed = mExtInvDisbursed,
             monthGroupExpense = mGroupExpense + mExtraUnassignedOutflow,
             monthMemberOutflowCol12 = totals.monthOutflowTotal,
             closingCashBalance = closingCash,
@@ -475,6 +500,9 @@ object MasterRegisterCalculator {
         var cBankLoanRepaid = 0.0
         var cBankIntReceived = 0.0
         var cBankIntPaid = 0.0
+        var cExtInvDisbursed = 0.0
+        var cExtInvReturned = 0.0
+        var cExtInvInterest = 0.0
         var cGroupExpense = 0.0
         var cGroupOtherIncome = 0.0
         var cUnassignedInflow = 0.0
@@ -488,6 +516,9 @@ object MasterRegisterCalculator {
                 TransactionType.BANK_LOAN_REPAYMENT -> cBankLoanRepaid += tx.amount
                 TransactionType.BANK_INTEREST_RECEIVED -> cBankIntReceived += tx.amount
                 TransactionType.BANK_INTEREST_PAID -> cBankIntPaid += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_DISBURSED -> cExtInvDisbursed += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_PRINCIPAL_RETURN -> cExtInvReturned += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_INTEREST -> cExtInvInterest += tx.amount
                 TransactionType.OTHER_EXPENSE -> cGroupExpense += tx.amount
                 TransactionType.OTHER_INCOME -> if (!belongsToListedMember) cGroupOtherIncome += tx.amount
                 TransactionType.MONTHLY_SAVING,
@@ -511,6 +542,8 @@ object MasterRegisterCalculator {
             cumMemberOtherInflow22 = totals.cumOtherInflow,
             cumBankLoanTaken = cBankLoanTaken,
             cumBankInterestReceived = cBankIntReceived,
+            cumExternalInvestmentReturned = cExtInvReturned,
+            cumExternalInvestmentInterest = cExtInvInterest,
             cumGroupOtherIncome = cGroupOtherIncome + cUnassignedInflow,
             cumReceivableYene = totals.cumLoanBalance,
             cumMemberSavingRefund16 = totals.cumSavingRefund,
@@ -519,6 +552,7 @@ object MasterRegisterCalculator {
             cumBankAccountBalance = closingBank,
             cumBankInterestPaid = cBankIntPaid,
             cumBankLoanRepaid = cBankLoanRepaid,
+            cumExternalInvestmentDisbursed = cExtInvDisbursed,
             cumCashInHand = closingCash
         )
 

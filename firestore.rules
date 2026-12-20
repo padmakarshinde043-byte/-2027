@@ -223,7 +223,10 @@ service cloud.firestore {
           'BANK_INTEREST_PAID',
           'OTHER_EXPENSE',
           'OTHER_INCOME',
-          'EXTERNAL_BORROWING'
+          'EXTERNAL_BORROWING',
+          'EXTERNAL_INVESTMENT_DISBURSED',
+          'EXTERNAL_INVESTMENT_PRINCIPAL_RETURN',
+          'EXTERNAL_INVESTMENT_INTEREST'
         ]
         && isValidPositiveNumber(data.amount, 100000000)
         && isValidEpochMillis(data.dateMillis)
@@ -343,6 +346,107 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
+    function isValidSharedExternalBorrowing(data, groupId) {
+      return hasOnlyFields(data, [
+          'updatedByUid',
+          'groupId',
+          'sourceType',
+          'lenderName',
+          'principalAmount',
+          'remainingPrincipal',
+          'interestRatePercent',
+          'interestRateBasis',
+          'interestInterval',
+          'customIntervalDays',
+          'startDateMillis',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'updatedByUid',
+          'groupId',
+          'sourceType',
+          'lenderName',
+          'principalAmount',
+          'remainingPrincipal',
+          'interestRatePercent',
+          'interestRateBasis',
+          'interestInterval',
+          'customIntervalDays',
+          'startDateMillis',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.updatedByUid == request.auth.uid
+        && data.groupId == groupId
+        && data.sourceType in ['BANK', 'OTHER_GROUP', 'OTHER']
+        && isValidString(data.lenderName, 1, 120)
+        && isValidPositiveNumber(data.principalAmount, 100000000)
+        && isValidNonNegativeNumber(data.remainingPrincipal, 100000000)
+        && isValidNonNegativeNumber(data.interestRatePercent, 50)
+        && data.interestRateBasis in ['MONTHLY', 'ANNUAL']
+        && data.interestInterval in ['MONTHLY', 'QUARTERLY', 'CUSTOM_DAYS']
+        && data.customIntervalDays is int && data.customIntervalDays >= 1 && data.customIntervalDays <= 3650
+        && isValidEpochMillis(data.startDateMillis)
+        && data.status in ['ACTIVE', 'CLOSED']
+        && isValidString(data.note, 0, 200)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedExternalInvestment(data, groupId) {
+      return hasOnlyFields(data, [
+          'updatedByUid',
+          'groupId',
+          'investmentType',
+          'institutionName',
+          'principalAmount',
+          'remainingPrincipal',
+          'interestRatePercent',
+          'interestRateBasis',
+          'startDateMillis',
+          'maturityDateMillis',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'updatedByUid',
+          'groupId',
+          'investmentType',
+          'institutionName',
+          'principalAmount',
+          'remainingPrincipal',
+          'interestRatePercent',
+          'interestRateBasis',
+          'startDateMillis',
+          'maturityDateMillis',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.updatedByUid == request.auth.uid
+        && data.groupId == groupId
+        && data.investmentType in ['BANK_FD', 'OTHER_GROUP_LOAN']
+        && isValidString(data.institutionName, 1, 120)
+        && isValidPositiveNumber(data.principalAmount, 100000000)
+        && isValidNonNegativeNumber(data.remainingPrincipal, 100000000)
+        && isValidNonNegativeNumber(data.interestRatePercent, 50)
+        && data.interestRateBasis in ['MONTHLY', 'ANNUAL']
+        && isValidEpochMillis(data.startDateMillis)
+        && isValidEpochMillis(data.maturityDateMillis)
+        && data.status in ['ACTIVE', 'CLOSED']
+        && isValidString(data.note, 0, 200)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
     // --- Multi-Group Bachat Gat Rules (/bachatGats/{groupId}) ---
     match /bachatGats/{groupId} {
       allow get: if isSignedIn() && isAppGroup(groupId);
@@ -434,6 +538,38 @@ service cloud.firestore {
           && isUnchanged('groupId')
           && isUnchanged('createdAt');
         allow delete: if isSignedIn() && isAppGroup(groupId) && isValidId(noticeId);
+      }
+
+      match /externalBorrowings/{borrowingId} {
+        allow get: if isSignedIn() && isAppGroup(groupId) && isValidId(borrowingId);
+        allow list: if isSignedIn() && isAppGroup(groupId);
+        allow create: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(borrowingId)
+          && isValidSharedExternalBorrowing(incoming(), groupId);
+        allow update: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(borrowingId)
+          && isValidSharedExternalBorrowing(incoming(), groupId)
+          && isUnchanged('groupId')
+          && isUnchanged('createdAt');
+        allow delete: if isSignedIn() && isAppGroup(groupId) && isValidId(borrowingId);
+      }
+
+      match /externalInvestments/{investmentId} {
+        allow get: if isSignedIn() && isAppGroup(groupId) && isValidId(investmentId);
+        allow list: if isSignedIn() && isAppGroup(groupId);
+        allow create: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(investmentId)
+          && isValidSharedExternalInvestment(incoming(), groupId);
+        allow update: if isSignedIn()
+          && isAppGroup(groupId)
+          && isValidId(investmentId)
+          && isValidSharedExternalInvestment(incoming(), groupId)
+          && isUnchanged('groupId')
+          && isUnchanged('createdAt');
+        allow delete: if isSignedIn() && isAppGroup(groupId) && isValidId(investmentId);
       }
     }
 

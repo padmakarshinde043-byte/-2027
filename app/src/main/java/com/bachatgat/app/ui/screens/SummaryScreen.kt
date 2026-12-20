@@ -119,19 +119,26 @@ fun SummaryScreen(
     val dash = uiState.monthlyDashboard
 
     val inspectedMemberId = uiState.loggedInMemberId ?: uiState.selectedMemberForLoanViewId
-    val selectedMemberLoan = if (inspectedMemberId != null) {
-        val fromLoans = dash.allActiveLoans
-            .filter { it.memberId == inspectedMemberId }
-            .sumOf { it.remainingPrincipal }
-        if (fromLoans > 0.0) {
-            fromLoans
+    val selectedMemberLoan = remember(inspectedMemberId, dash.allActiveLoans, uiState.memberFinancials) {
+        if (inspectedMemberId != null) {
+            val fromLoans = dash.allActiveLoans
+                .filter { it.memberId == inspectedMemberId }
+                .sumOf { it.remainingPrincipal }
+            if (fromLoans > 0.0) {
+                fromLoans
+            } else {
+                uiState.memberFinancials.firstOrNull { it.memberId == inspectedMemberId }?.activeLoanBalance ?: 0.0
+            }
         } else {
-            uiState.memberFinancials.firstOrNull { it.memberId == inspectedMemberId }?.activeLoanBalance ?: 0.0
+            0.0
         }
-    } else {
-        0.0
     }
-    val selectedMemberName = uiState.members.firstOrNull { it.id == inspectedMemberId }?.name
+    val selectedMemberName = remember(inspectedMemberId, uiState.members) {
+        uiState.members.firstOrNull { it.id == inspectedMemberId }?.name
+    }
+    val heroBrush = remember {
+        Brush.linearGradient(colors = listOf(FreshBlueDeepText, FreshBluePrimary))
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -140,7 +147,7 @@ fun SummaryScreen(
     ) {
         // 1. View Info / Enter Data Mode Switcher — ONLY visible after President/Secretary logs in!
         if (uiState.canEdit) {
-            item {
+            item(key = "mode_switcher") {
                 DashboardModeSwitcher(
                     currentMode = dashboardMode,
                     canEdit = uiState.canEdit,
@@ -150,7 +157,7 @@ fun SummaryScreen(
         }
 
         // 2. Saving Month Selector (बचत महिना: महिना वर्ष)
-        item {
+        item(key = "month_selector") {
             SavingMonthSelectorBar(
                 monthYearLabel = dash.marathiMonthYearLabel,
                 onPreviousMonth = onPreviousMonth,
@@ -189,447 +196,403 @@ fun SummaryScreen(
                 )
             }
         } else {
-            // 3. Modern Fintech Hero & Summary Cards (Deep Royal Blue + Saffron-Gold + Pure White Cards)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Hero Total Corpus Card
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = FreshBluePrimary),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            // 3. Modern Fintech Hero & Summary Cards (keyed LazyColumn items for smooth scrolling)
+            item(key = "hero_card") {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = FreshBluePrimary),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("strip_total_corpus")
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("strip_total_corpus")
+                            .background(heroBrush)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(FreshBlueDeepText, FreshBluePrimary)
-                                    )
-                                )
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.groupTotalCorpusStrip,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White.copy(alpha = 0.88f)
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = ReportGenerator.formatRupees(dash.totalGroupCorpus),
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 26.sp
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = WarmGoldAccent.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.65f)),
+                                modifier = Modifier.testTag("strip_per_member_share")
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.End
+                                ) {
                                     Text(
-                                        text = strings.groupTotalCorpusStrip,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White.copy(alpha = 0.88f)
+                                        text = strings.yourShareStrip,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFFFEF3C7),
+                                        maxLines = 1
                                     )
-                                    Spacer(modifier = Modifier.height(3.dp))
                                     Text(
-                                        text = ReportGenerator.formatRupees(dash.totalGroupCorpus),
-                                        style = MaterialTheme.typography.headlineMedium.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 26.sp
-                                        ),
+                                        text = ReportGenerator.formatRupees(dash.perMemberShare),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                         color = Color.White,
                                         maxLines = 1
                                     )
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = WarmGoldAccent.copy(alpha = 0.22f),
-                                    border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.65f)),
-                                    modifier = Modifier.testTag("strip_per_member_share")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalAlignment = Alignment.End
-                                    ) {
-                                        Text(
-                                            text = strings.yourShareStrip,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = Color(0xFFFEF3C7),
-                                            maxLines = 1
+                            }
+                        }
+
+                        // 2-Column Highlight Metrics: Available Balance & Total Loans
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = PureWhiteSurface,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("strip_available_balance")
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.AccountBalanceWallet,
+                                            contentDescription = strings.groupBalanceStrip,
+                                            tint = FreshGreenAccent,
+                                            modifier = Modifier.size(16.dp)
                                         )
+                                        Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = ReportGenerator.formatRupees(dash.perMemberShare),
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = Color.White,
-                                            maxLines = 1
+                                            text = strings.groupBalanceStrip,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = CrispInkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = ReportGenerator.formatRupees(dash.availableBalance),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = FreshGreenDeepText,
+                                        maxLines = 1
+                                    )
                                 }
                             }
 
-                            // 2-Column Highlight Metrics: Available Balance & Total Loans
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Surface(
+                                onClick = { onOpenDetailPage(DashboardDetailPage.ALL_ACTIVE_LOANS) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = PureWhiteSurface,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("strip_total_loans")
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = PureWhiteSurface,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("strip_available_balance")
-                                ) {
-                                    Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.AccountBalanceWallet,
-                                                contentDescription = strings.groupBalanceStrip,
-                                                tint = FreshGreenAccent,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = strings.groupBalanceStrip,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = CrispInkSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(3.dp))
+                                Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.CreditScore,
+                                            contentDescription = strings.groupTotalLoansStrip,
+                                            tint = FreshOrangeSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = ReportGenerator.formatRupees(dash.availableBalance),
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = FreshGreenDeepText,
-                                            maxLines = 1
+                                            text = strings.groupTotalLoansStrip,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = CrispInkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = ReportGenerator.formatRupees(dash.totalActiveLoansAmount),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = FreshOrangeDeepText,
+                                        maxLines = 1
+                                    )
                                 }
+                            }
+                        }
 
-                                val loanCardInteraction = remember { MutableInteractionSource() }
-                                Surface(
-                                    onClick = { onOpenDetailPage(DashboardDetailPage.ALL_ACTIVE_LOANS) },
-                                    interactionSource = loanCardInteraction,
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = PureWhiteSurface,
+                        if (dash.totalExternalInvestmentBalance > 0.0) {
+                            Surface(
+                                onClick = { onOpenDetailPage(DashboardDetailPage.EXTERNAL_INVESTMENTS) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White.copy(alpha = 0.16f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .pressScaleFeedback(loanCardInteraction)
-                                        .testTag("strip_total_loans")
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.CreditScore,
-                                                contentDescription = strings.groupTotalLoansStrip,
-                                                tint = FreshOrangeSecondary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = strings.groupTotalLoansStrip,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = CrispInkSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Text(
-                                            text = ReportGenerator.formatRupees(dash.totalActiveLoansAmount),
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = FreshOrangeDeepText,
-                                            maxLines = 1
-                                        )
-                                    }
+                                    Text(
+                                        text = "बाह्य गुंतवणूक (FD / इतर गट कर्ज)",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White.copy(alpha = 0.92f)
+                                    )
+                                    Text(
+                                        text = ReportGenerator.formatRupees(dash.totalExternalInvestmentBalance),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = Color(0xFFFEF3C7)
+                                    )
                                 }
                             }
                         }
                     }
+                }
+            }
 
-                    // Selected Member Loan Highlight Card
-                    FinancialSummaryStripRow(
-                        icon = Icons.Outlined.MonetizationOn,
-                        label = if (selectedMemberName != null) {
-                            "${strings.yourLoanStrip} ($selectedMemberName)"
-                        } else {
-                            strings.yourLoanStrip
-                        },
-                        value = ReportGenerator.formatRupees(selectedMemberLoan),
-                        accentColor = WarmGoldAccent,
-                        containerColor = PureWhiteSurface,
-                        valueColor = FreshOrangeDeepText,
+            item(key = "member_loan_strip") {
+                FinancialSummaryStripRow(
+                    icon = Icons.Outlined.MonetizationOn,
+                    label = if (selectedMemberName != null) {
+                        "${strings.yourLoanStrip} ($selectedMemberName)"
+                    } else {
+                        strings.yourLoanStrip
+                    },
+                    value = ReportGenerator.formatRupees(selectedMemberLoan),
+                    accentColor = WarmGoldAccent,
+                    containerColor = PureWhiteSurface,
+                    valueColor = FreshOrangeDeepText,
+                    onClick = { onOpenDetailPage(DashboardDetailPage.MEMBER_LOANS) },
+                    testTag = "strip_member_loan"
+                )
+            }
+
+            // Row 1: Your Loan Details | Total Members (X / 24)
+            item(key = "tile_row_1") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    DashboardFeatureTile(
+                        title = strings.tileYourLoan,
+                        primaryValue = ReportGenerator.formatRupees(selectedMemberLoan),
+                        badgeText = null,
+                        icon = Icons.Outlined.CreditScore,
+                        accentColor = FreshBluePrimary,
+                        badgeContainer = FreshBlueLightContainer,
+                        badgeContent = FreshBlueDeepText,
                         onClick = { onOpenDetailPage(DashboardDetailPage.MEMBER_LOANS) },
-                        testTag = "strip_member_loan"
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_member_loans")
+                    )
+                    DashboardFeatureTile(
+                        title = strings.tileTotalMembers,
+                        primaryValue = "${uiState.members.size} / 24 ${strings.membersCountSuffix}",
+                        badgeText = "खाते",
+                        icon = Icons.Outlined.GroupAdd,
+                        accentColor = FreshSkyBlue,
+                        badgeContainer = FreshSkyContainer,
+                        badgeContent = FreshSkyDeepText,
+                        onClick = onOpenMembersTab,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_total_members_banner")
                     )
                 }
             }
 
-            // 4. Two-Column Dashboard Tile Grid (सर्व मुख्य सुविधा एका दृष्टिक्षेपात)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    // Row 1: Your Loan Details | Monthly Loan Disbursement
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        DashboardFeatureTile(
-                            title = strings.tileYourLoan,
-                            primaryValue = ReportGenerator.formatRupees(selectedMemberLoan),
-                            badgeText = null,
-                            icon = Icons.Outlined.CreditScore,
-                            accentColor = FreshBluePrimary,
-                            badgeContainer = FreshBlueLightContainer,
-                            badgeContent = FreshBlueDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.MEMBER_LOANS) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_member_loans")
-                        )
-                        DashboardFeatureTile(
-                            title = strings.tileMonthlyLoanDisbursement,
-                            primaryValue = ReportGenerator.formatRupees(dash.monthlyDisbursedAmount),
-                            badgeText = "(${dash.monthlyDisbursedCount})",
-                            icon = Icons.Outlined.Payments,
-                            accentColor = FreshSkyBlue,
-                            badgeContainer = FreshSkyContainer,
-                            badgeContent = FreshSkyDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_DISBURSEMENTS) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_monthly_disbursed")
-                        )
-                    }
-
-                    // Row 2: Pending Savings (count) | Pending Loan EMI (count)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        DashboardFeatureTile(
-                            title = strings.tilePendingSavings,
-                            primaryValue = "(${dash.pendingSavings.size})",
-                            badgeText = if (dash.pendingSavings.isEmpty()) "पूर्ण" else "बाकी",
-                            icon = Icons.Outlined.Savings,
-                            accentColor = if (dash.pendingSavings.isEmpty()) FreshGreenAccent else FreshOrangeSecondary,
-                            badgeContainer = if (dash.pendingSavings.isEmpty()) FreshGreenContainer else FreshOrangeContainer,
-                            badgeContent = if (dash.pendingSavings.isEmpty()) FreshGreenDeepText else FreshOrangeDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.PENDING_SAVINGS) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_pending_savings")
-                        )
-                        DashboardFeatureTile(
-                            title = strings.tilePendingEmi,
-                            primaryValue = "(${dash.pendingEmis.size})",
-                            badgeText = if (dash.pendingEmis.isEmpty()) "पूर्ण" else "बाकी",
-                            icon = Icons.Outlined.PendingActions,
-                            accentColor = if (dash.pendingEmis.isEmpty()) FreshGreenAccent else FreshOrangeSecondary,
-                            badgeContainer = if (dash.pendingEmis.isEmpty()) FreshGreenContainer else FreshOrangeContainer,
-                            badgeContent = if (dash.pendingEmis.isEmpty()) FreshGreenDeepText else FreshOrangeDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.PENDING_EMI) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_pending_emi")
-                        )
-                    }
-
-                    // Row 3: Monthly Other Expense | Monthly Other Income
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        DashboardFeatureTile(
-                            title = strings.tileMonthlyOtherExpense,
-                            primaryValue = ReportGenerator.formatRupees(dash.monthlyExpenseAmount),
-                            badgeText = "(${dash.monthlyExpenseCount})",
-                            icon = Icons.Outlined.TrendingDown,
-                            accentColor = FreshOrangeSecondary,
-                            badgeContainer = FreshOrangeContainer,
-                            badgeContent = FreshOrangeDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_OTHER_EXPENSES) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_monthly_expense")
-                        )
-                        DashboardFeatureTile(
-                            title = strings.tileMonthlyOtherIncome,
-                            primaryValue = ReportGenerator.formatRupees(dash.monthlyIncomeAmount),
-                            badgeText = "(${dash.monthlyIncomeCount})",
-                            icon = Icons.Outlined.TrendingUp,
-                            accentColor = FreshGreenAccent,
-                            badgeContainer = FreshGreenContainer,
-                            badgeContent = FreshGreenDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_OTHER_INCOME) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_monthly_income")
-                        )
-                    }
-
-                    // Row 4: Loan Request & Risk | All Active Loans
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        DashboardFeatureTile(
-                            title = strings.tileLoanRequestAndRisk,
-                            primaryValue = "(${dash.pendingLoanRequests.size})",
-                            badgeText = "जोखीम तक्ता",
-                            icon = Icons.Outlined.Assessment,
-                            accentColor = FreshOrangeSecondary,
-                            badgeContainer = FreshOrangeContainer,
-                            badgeContent = FreshOrangeDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.LOAN_REQUEST_RISK) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_loan_request_risk")
-                        )
-                        DashboardFeatureTile(
-                            title = strings.tileAllActiveLoans,
-                            primaryValue = ReportGenerator.formatRupees(dash.totalActiveLoansAmount),
-                            badgeText = "(${dash.activeLoansCount})",
-                            icon = Icons.Outlined.ReceiptLong,
-                            accentColor = FreshBluePrimary,
-                            badgeContainer = FreshBlueLightContainer,
-                            badgeContent = FreshBlueDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.ALL_ACTIVE_LOANS) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_all_active_loans")
-                        )
-                    }
-
-                    // Row 5: Group Rules & Notices | Monthly Report Download
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        DashboardFeatureTile(
-                            title = strings.tileGroupRulesNotices,
-                            primaryValue = "${uiState.groupNotices.size} सूचना",
-                            badgeText = "नियम",
-                            icon = Icons.Outlined.Gavel,
-                            accentColor = FreshSkyBlue,
-                            badgeContainer = FreshSkyContainer,
-                            badgeContent = FreshSkyDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.GROUP_RULES_NOTICES) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_rules_notices")
-                        )
-                        DashboardFeatureTile(
-                            title = strings.tileMonthlyReportView,
-                            primaryValue = strings.exportPdfShort,
-                            badgeText = "WhatsApp",
-                            icon = Icons.Outlined.PictureAsPdf,
-                            accentColor = FreshGreenAccent,
-                            badgeContainer = FreshGreenContainer,
-                            badgeContent = FreshGreenDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_REPORT) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_monthly_report")
-                        )
-                    }
-
-                    // Row 6: Govt Schemes | Total Members
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        DashboardFeatureTile(
-                            title = strings.tileGovtSchemes,
-                            primaryValue = "(12 योजना)",
-                            badgeText = "माहिती",
-                            icon = Icons.Outlined.AccountBalance,
-                            accentColor = FreshBluePrimary,
-                            badgeContainer = FreshBlueLightContainer,
-                            badgeContent = FreshBlueDeepText,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.GOVT_SCHEMES) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_govt_schemes")
-                        )
-                        DashboardFeatureTile(
-                            title = strings.tileTotalMembers,
-                            primaryValue = "${uiState.members.size} ${strings.membersCountSuffix}",
-                            badgeText = "खाते",
-                            icon = Icons.Outlined.GroupAdd,
-                            accentColor = FreshSkyBlue,
-                            badgeContainer = FreshSkyContainer,
-                            badgeContent = FreshSkyDeepText,
-                            onClick = onOpenMembersTab,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tile_total_members_banner")
-                        )
-                    }
-
-                    // Bottom Info & Share Strip: आमच्याबद्दल | संपर्क साधा | SHARE
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        SummaryBottomLinkChip(
-                            label = strings.aboutUsTitle,
-                            icon = Icons.Outlined.Info,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.ABOUT_US) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("summary_about_us_button")
-                        )
-                        SummaryBottomLinkChip(
-                            label = strings.contactUsTitle,
-                            icon = Icons.Outlined.ContactSupport,
-                            onClick = { onOpenDetailPage(DashboardDetailPage.CONTACT_US) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("summary_contact_us_button")
-                        )
-                        SummaryBottomLinkChip(
-                            label = strings.shareAppTitle,
-                            icon = Icons.Outlined.Share,
-                            onClick = onShareApp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("summary_share_app_button")
-                        )
-                    }
+            // Row 2: Monthly Loan Disbursement | Pending Savings
+            item(key = "tile_row_2") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    DashboardFeatureTile(
+                        title = strings.tileMonthlyLoanDisbursement,
+                        primaryValue = ReportGenerator.formatRupees(dash.monthlyDisbursedAmount),
+                        badgeText = "(${dash.monthlyDisbursedCount})",
+                        icon = Icons.Outlined.Payments,
+                        accentColor = FreshSkyBlue,
+                        badgeContainer = FreshSkyContainer,
+                        badgeContent = FreshSkyDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_DISBURSEMENTS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_monthly_disbursed")
+                    )
+                    DashboardFeatureTile(
+                        title = strings.tilePendingSavings,
+                        primaryValue = "(${dash.pendingSavings.size})",
+                        badgeText = if (dash.pendingSavings.isEmpty()) "पूर्ण" else "बाकी",
+                        icon = Icons.Outlined.Savings,
+                        accentColor = if (dash.pendingSavings.isEmpty()) FreshGreenAccent else FreshOrangeSecondary,
+                        badgeContainer = if (dash.pendingSavings.isEmpty()) FreshGreenContainer else FreshOrangeContainer,
+                        badgeContent = if (dash.pendingSavings.isEmpty()) FreshGreenDeepText else FreshOrangeDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.PENDING_SAVINGS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_pending_savings")
+                    )
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun SummaryBottomLinkChip(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = PureWhiteSurface,
-        border = BorderStroke(1.dp, SoftGoldBorder),
-        modifier = modifier.height(48.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = FreshBluePrimary,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = FreshBlueDeepText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // Row 3: Pending Loan EMI | Monthly Other Expense
+            item(key = "tile_row_3") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    DashboardFeatureTile(
+                        title = strings.tilePendingEmi,
+                        primaryValue = "(${dash.pendingEmis.size})",
+                        badgeText = if (dash.pendingEmis.isEmpty()) "पूर्ण" else "बाकी",
+                        icon = Icons.Outlined.PendingActions,
+                        accentColor = if (dash.pendingEmis.isEmpty()) FreshGreenAccent else FreshOrangeSecondary,
+                        badgeContainer = if (dash.pendingEmis.isEmpty()) FreshGreenContainer else FreshOrangeContainer,
+                        badgeContent = if (dash.pendingEmis.isEmpty()) FreshGreenDeepText else FreshOrangeDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.PENDING_EMI) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_pending_emi")
+                    )
+                    DashboardFeatureTile(
+                        title = strings.tileMonthlyOtherExpense,
+                        primaryValue = ReportGenerator.formatRupees(dash.monthlyExpenseAmount),
+                        badgeText = "(${dash.monthlyExpenseCount})",
+                        icon = Icons.Outlined.TrendingDown,
+                        accentColor = FreshOrangeSecondary,
+                        badgeContainer = FreshOrangeContainer,
+                        badgeContent = FreshOrangeDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_OTHER_EXPENSES) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_monthly_expense")
+                    )
+                }
+            }
+
+            // Row 4: Monthly Other Income | Loan Request & Risk
+            item(key = "tile_row_4") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    DashboardFeatureTile(
+                        title = strings.tileMonthlyOtherIncome,
+                        primaryValue = ReportGenerator.formatRupees(dash.monthlyIncomeAmount),
+                        badgeText = "(${dash.monthlyIncomeCount})",
+                        icon = Icons.Outlined.TrendingUp,
+                        accentColor = FreshGreenAccent,
+                        badgeContainer = FreshGreenContainer,
+                        badgeContent = FreshGreenDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_OTHER_INCOME) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_monthly_income")
+                    )
+                    DashboardFeatureTile(
+                        title = strings.tileLoanRequestAndRisk,
+                        primaryValue = "(${dash.pendingLoanRequests.size})",
+                        badgeText = "जोखीम तक्ता",
+                        icon = Icons.Outlined.Assessment,
+                        accentColor = FreshOrangeSecondary,
+                        badgeContainer = FreshOrangeContainer,
+                        badgeContent = FreshOrangeDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.LOAN_REQUEST_RISK) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_loan_request_risk")
+                    )
+                }
+            }
+
+            // Row 5: All Active Loans | Monthly Report & Share
+            item(key = "tile_row_5") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    DashboardFeatureTile(
+                        title = strings.tileAllActiveLoans,
+                        primaryValue = ReportGenerator.formatRupees(dash.totalActiveLoansAmount),
+                        badgeText = "(${dash.activeLoansCount})",
+                        icon = Icons.Outlined.ReceiptLong,
+                        accentColor = FreshBluePrimary,
+                        badgeContainer = FreshBlueLightContainer,
+                        badgeContent = FreshBlueDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.ALL_ACTIVE_LOANS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_all_active_loans")
+                    )
+                    DashboardFeatureTile(
+                        title = strings.tileMonthlyReportView,
+                        primaryValue = strings.exportPdfShort,
+                        badgeText = "WhatsApp",
+                        icon = Icons.Outlined.PictureAsPdf,
+                        accentColor = FreshGreenAccent,
+                        badgeContainer = FreshGreenContainer,
+                        badgeContent = FreshGreenDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.MONTHLY_REPORT) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_monthly_report")
+                    )
+                }
+            }
+
+            // Row 6: External Borrowings | External Investments (side-by-side)
+            item(key = "tile_row_6") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    DashboardFeatureTile(
+                        title = strings.tileExternalBorrowings,
+                        primaryValue = ReportGenerator.formatRupees(dash.totalExternalBorrowingBalance),
+                        badgeText = "${dash.activeExternalBorrowingsCount} सक्रिय",
+                        icon = Icons.Outlined.AccountBalance,
+                        accentColor = FreshOrangeSecondary,
+                        badgeContainer = FreshOrangeContainer,
+                        badgeContent = FreshOrangeDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.EXTERNAL_BORROWINGS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_external_borrowings")
+                    )
+                    DashboardFeatureTile(
+                        title = strings.tileExternalInvestments,
+                        primaryValue = ReportGenerator.formatRupees(dash.totalExternalInvestmentBalance),
+                        badgeText = "${dash.activeExternalInvestmentsCount} सक्रिय",
+                        icon = Icons.Outlined.TrendingUp,
+                        accentColor = FreshGreenAccent,
+                        badgeContainer = FreshGreenContainer,
+                        badgeContent = FreshGreenDeepText,
+                        onClick = { onOpenDetailPage(DashboardDetailPage.EXTERNAL_INVESTMENTS) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_external_investments")
+                    )
+                }
+            }
         }
     }
 }

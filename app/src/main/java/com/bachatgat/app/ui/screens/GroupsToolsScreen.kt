@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Restore
@@ -90,6 +91,8 @@ fun GroupsToolsScreen(
     onChangePasswordClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onEditGroupSettingsClick: () -> Unit,
+    noticesCount: Int = 0,
+    onOpenRulesAndNoticesClick: () -> Unit = {},
     onBackupClick: () -> Unit,
     onRestoreClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -507,6 +510,31 @@ fun GroupsToolsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(strings.editGroupSettings)
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = onOpenRulesAndNoticesClick,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, FreshSkyBlue.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("tools_rules_notices_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Gavel,
+                            contentDescription = strings.tileGroupRulesNotices,
+                            tint = FreshSkyDeepText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${strings.tileGroupRulesNotices} ($noticesCount)",
+                            color = FreshSkyDeepText,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

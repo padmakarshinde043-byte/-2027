@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Percent
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -103,26 +104,14 @@ import com.bachatgat.app.ui.theme.WarmWhiteGoldenBg
 import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
 
 /**
- * Lightweight native Android tactile press scale (0.98f) with snappy spring physics.
+ * Zero-overhead tactile hook; native Material ripple provides responsive feedback
+ * without allocating per-card RenderNodes or press-state coroutine collectors.
  */
+@Suppress("UNUSED_PARAMETER")
 fun Modifier.pressScaleFeedback(
     interactionSource: MutableInteractionSource,
     enabled: Boolean = true
-): Modifier = composed {
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.98f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "fintech_press_scale"
-    )
-    this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }
-}
+): Modifier = this
 
 @Composable
 fun fintechTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
@@ -217,6 +206,9 @@ fun transactionIcon(type: TransactionType): ImageVector = when (type) {
     TransactionType.OTHER_EXPENSE -> Icons.Outlined.ReceiptLong
     TransactionType.OTHER_INCOME -> Icons.Outlined.AttachMoney
     TransactionType.EXTERNAL_BORROWING -> Icons.Outlined.AccountBalance
+    TransactionType.EXTERNAL_INVESTMENT_DISBURSED -> Icons.Outlined.TrendingUp
+    TransactionType.EXTERNAL_INVESTMENT_PRINCIPAL_RETURN -> Icons.Outlined.Savings
+    TransactionType.EXTERNAL_INVESTMENT_INTEREST -> Icons.Outlined.Percent
 }
 
 @Composable
@@ -226,7 +218,9 @@ fun transactionBadgeColors(type: TransactionType): Pair<Color, Color> = when (ty
     TransactionType.LOAN_REPAYMENT,
     TransactionType.OTHER_INCOME,
     TransactionType.EXTERNAL_BORROWING,
-    TransactionType.BANK_INTEREST_RECEIVED -> FreshGreenContainer to FreshGreenAccent
+    TransactionType.BANK_INTEREST_RECEIVED,
+    TransactionType.EXTERNAL_INVESTMENT_PRINCIPAL_RETURN,
+    TransactionType.EXTERNAL_INVESTMENT_INTEREST -> FreshGreenContainer to FreshGreenAccent
 
     TransactionType.BANK_DEPOSIT,
     TransactionType.BANK_WITHDRAWAL -> FreshSkyContainer to FreshSkyBlue
@@ -238,7 +232,8 @@ fun transactionBadgeColors(type: TransactionType): Pair<Color, Color> = when (ty
     TransactionType.SAVING_REFUND,
     TransactionType.BANK_LOAN_REPAYMENT,
     TransactionType.BANK_INTEREST_PAID,
-    TransactionType.OTHER_EXPENSE -> FreshOrangeContainer to FreshOrangeSecondary
+    TransactionType.OTHER_EXPENSE,
+    TransactionType.EXTERNAL_INVESTMENT_DISBURSED -> FreshOrangeContainer to FreshOrangeSecondary
 }
 
 @Composable

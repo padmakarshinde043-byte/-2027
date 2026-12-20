@@ -99,17 +99,20 @@ fun MembersScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
+                    val isAtMemberLimit = uiState.memberFinancials.size >= com.bachatgat.app.ui.viewmodel.BachatGatViewModel.MAX_MEMBERS_PER_GROUP
                     Text(
-                        text = "${uiState.memberFinancials.size} ${strings.membersCountSuffix}",
+                        text = "${uiState.memberFinancials.size} / ${com.bachatgat.app.ui.viewmodel.BachatGatViewModel.MAX_MEMBERS_PER_GROUP} ${strings.membersCountSuffix}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 if (canEdit) {
+                    val isAtLimit = uiState.memberFinancials.size >= com.bachatgat.app.ui.viewmodel.BachatGatViewModel.MAX_MEMBERS_PER_GROUP
                     val addMemberInteraction = remember { MutableInteractionSource() }
                     FilledTonalButton(
                         onClick = onAddMemberClick,
+                        enabled = !isAtLimit,
                         interactionSource = addMemberInteraction,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
@@ -118,16 +121,16 @@ fun MembersScreen(
                         ),
                         modifier = Modifier
                             .height(48.dp)
-                            .pressScaleFeedback(addMemberInteraction)
+                            .pressScaleFeedback(addMemberInteraction, enabled = !isAtLimit)
                             .testTag("add_member_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.PersonAdd,
-                            contentDescription = strings.addMember,
+                            contentDescription = if (isAtLimit) strings.maxMembersReachedBadge else strings.addMember,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.addMember)
+                        Text(if (isAtLimit) strings.maxMembersReachedBadge else strings.addMember)
                     }
                 }
             }

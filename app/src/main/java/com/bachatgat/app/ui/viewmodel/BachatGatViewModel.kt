@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.bachatgat.app.R
 import com.bachatgat.app.data.export.MasterRegisterExporter
 import com.bachatgat.app.data.export.ReportGenerator
+import com.bachatgat.app.data.local.ExternalBorrowingEntity
+import com.bachatgat.app.data.local.ExternalInvestmentEntity
 import com.bachatgat.app.data.local.GroupNoticeEntity
 import com.bachatgat.app.data.local.LoanAccountEntity
 import com.bachatgat.app.data.local.LoanRequestEntity
@@ -21,6 +23,7 @@ import com.bachatgat.app.data.model.BatchMemberEntryInput
 import com.bachatgat.app.data.model.ConsolidatedGroupOpeningInput
 import com.bachatgat.app.data.model.ConsolidatedOpeningIds
 import com.bachatgat.app.data.model.ConsolidatedOpeningMapper
+import com.bachatgat.app.data.model.ExternalInterestCalculator
 import com.bachatgat.app.data.model.LoanInterestCalculator
 import com.bachatgat.app.data.model.LoanRiskLevel
 import com.bachatgat.app.data.model.MasterRegisterCalculator
@@ -90,6 +93,8 @@ data class BachatGatUiState(
     val loanAccounts: List<LoanAccountEntity> = emptyList(),
     val loanRequests: List<LoanRequestEntity> = emptyList(),
     val groupNotices: List<GroupNoticeEntity> = emptyList(),
+    val externalBorrowings: List<ExternalBorrowingEntity> = emptyList(),
+    val externalInvestments: List<ExternalInvestmentEntity> = emptyList(),
     val monthlyDashboard: MonthlyDashboardSnapshot = MonthlyDashboardSnapshot(),
     val selectedMemberForLoanViewId: String? = null,
     val loggedInMemberId: String? = null,
@@ -280,6 +285,19 @@ class BachatGatViewModel(
         if (group == null) flowOf(emptyList()) else repository.observeGroupNotices(group.id)
     }
 
+    private val externalBorrowingsFlow = activeGroupFlow.flatMapLatest { group ->
+        if (group == null) flowOf(emptyList()) else repository.observeExternalBorrowings(group.id)
+    }
+
+    private val externalInvestmentsFlow = activeGroupFlow.flatMapLatest { group ->
+        if (group == null) flowOf(emptyList()) else repository.observeExternalInvestments(group.id)
+    }
+
+    private val externalFinanceFlow = combine(
+        externalBorrowingsFlow,
+        externalInvestmentsFlow
+    ) { borrowings, investments -> borrowings to investments }
+
     private val groupLedgerDataFlow = combine(
         activeGroupFlow,
         membersFlow,
@@ -358,8 +376,9 @@ class BachatGatViewModel(
     // Heavy ledger & monthly snapshot calculations decoupled from search/category filters and run off Main
     private val computedLedgerFlow = combine(
         groupLedgerDataFlow,
+        externalFinanceFlow,
         monthSelectionFlow
-    ) { ledger, monthSel ->
+    ) { ledger, (extBorrowings, extInvestments), monthSel ->
         val activeGroup = ledger.group
         val members = ledger.members
         val allTx = ledger.transactions
@@ -413,6 +432,8 @@ class BachatGatViewModel(
                 allTx = allTx,
                 loanAccounts = loanAccounts,
                 loanRequests = loanRequests,
+                externalBorrowings = extBorrowings,
+                externalInvestments = extInvestments,
                 overallSummary = overallSummary,
                 year = monthSel.year,
                 monthIndex = monthSel.monthIndex
@@ -440,6 +461,8 @@ class BachatGatViewModel(
 
         ComputedLedgerSnapshot(
             ledger = ledger,
+            externalBorrowings = extBorrowings,
+            externalInvestments = extInvestments,
             memberMap = memberMap,
             memberFinancials = memberFinancials,
             overallSummary = overallSummary,
@@ -506,6 +529,8 @@ class BachatGatViewModel(
             loanAccounts = ledger.loanAccounts,
             loanRequests = ledger.loanRequests,
             groupNotices = authAndNotices.notices,
+            externalBorrowings = computed.externalBorrowings,
+            externalInvestments = computed.externalInvestments,
             monthlyDashboard = computed.monthlyDashboard,
             selectedMemberForLoanViewId = resolvedSelectedMemberId,
             loggedInMemberId = validLoggedInMemberId,
@@ -598,6 +623,8 @@ class BachatGatViewModel(
                 localSnap.loanAccounts.any { it.groupId == targetGroupId } ||
                 localSnap.loanRequests.any { it.groupId == targetGroupId } ||
                 localSnap.groupNotices.any { it.groupId == targetGroupId } ||
+                localSnap.externalBorrowings.any { it.groupId == targetGroupId } ||
+                localSnap.externalInvestments.any { it.groupId == targetGroupId } ||
                 localPasswords.hasAny()
 
             // Step A: Push any unsynced local changes to Firebase first so local edits are preserved
@@ -612,6 +639,8 @@ class BachatGatViewModel(
                     loanAccounts = localSnap.loanAccounts.filter { it.groupId == targetGroupId },
                     loanRequests = localSnap.loanRequests.filter { it.groupId == targetGroupId },
                     notices = localSnap.groupNotices.filter { it.groupId == targetGroupId },
+                    externalBorrowings = localSnap.externalBorrowings.filter { it.groupId == targetGroupId },
+                    externalInvestments = localSnap.externalInvestments.filter { it.groupId == targetGroupId },
                     nextVersion = nextVer,
                     pruneMissing = true
                 )
@@ -658,6 +687,8 @@ class BachatGatViewModel(
                             loanAccounts = localSnap.loanAccounts.filter { it.groupId == targetGroupId },
                             loanRequests = localSnap.loanRequests.filter { it.groupId == targetGroupId },
                             notices = localSnap.groupNotices.filter { it.groupId == targetGroupId },
+                            externalBorrowings = localSnap.externalBorrowings.filter { it.groupId == targetGroupId },
+                            externalInvestments = localSnap.externalInvestments.filter { it.groupId == targetGroupId },
                             nextVersion = 1L,
                             pruneMissing = false
                         )
@@ -684,13 +715,17 @@ class BachatGatViewModel(
                         val normLoans = outcome.loanAccounts.map { it.copy(groupId = targetGroupId) }
                         val normReqs = outcome.loanRequests.map { it.copy(groupId = targetGroupId) }
                         val normNotices = outcome.notices.map { it.copy(groupId = targetGroupId) }
+                        val normExtBorrow = outcome.externalBorrowings.map { it.copy(groupId = targetGroupId) }
+                        val normExtInvest = outcome.externalInvestments.map { it.copy(groupId = targetGroupId) }
                         repository.replaceAllFromCloud(
                             group = normGroup,
                             members = normMembers,
                             transactions = normTx,
                             loanAccounts = normLoans,
                             loanRequests = normReqs,
-                            notices = normNotices
+                            notices = normNotices,
+                            externalBorrowings = normExtBorrow,
+                            externalInvestments = normExtInvest
                         )
                         val mergedPasswords = CloudOfficerPasswords(
                             presidentPasswordHash = outcome.officerPasswords.presidentPasswordHash ?: localPasswords.presidentPasswordHash,
@@ -708,6 +743,8 @@ class BachatGatViewModel(
                             loanAccounts = normLoans,
                             loanRequests = normReqs,
                             notices = normNotices,
+                            externalBorrowings = normExtBorrow,
+                            externalInvestments = normExtInvest,
                             nextVersion = 1L,
                             pruneMissing = false
                         )
@@ -742,6 +779,8 @@ class BachatGatViewModel(
                                 loanAccounts = localSnap.loanAccounts.filter { it.groupId == targetGroupId },
                                 loanRequests = localSnap.loanRequests.filter { it.groupId == targetGroupId },
                                 notices = localSnap.groupNotices.filter { it.groupId == targetGroupId },
+                                externalBorrowings = localSnap.externalBorrowings.filter { it.groupId == targetGroupId },
+                                externalInvestments = localSnap.externalInvestments.filter { it.groupId == targetGroupId },
                                 nextVersion = (outcome.version + 1L).coerceAtLeast(1L),
                                 pruneMissing = false
                             )
@@ -781,13 +820,17 @@ class BachatGatViewModel(
                         val normLoans = outcome.loanAccounts.map { it.copy(groupId = targetGroupId) }
                         val normReqs = outcome.loanRequests.map { it.copy(groupId = targetGroupId) }
                         val normNotices = outcome.notices.map { it.copy(groupId = targetGroupId) }
+                        val normExtBorrow = outcome.externalBorrowings.map { it.copy(groupId = targetGroupId) }
+                        val normExtInvest = outcome.externalInvestments.map { it.copy(groupId = targetGroupId) }
                         repository.replaceAllFromCloud(
                             group = normGroup,
                             members = normMembers,
                             transactions = normTx,
                             loanAccounts = normLoans,
                             loanRequests = normReqs,
-                            notices = normNotices
+                            notices = normNotices,
+                            externalBorrowings = normExtBorrow,
+                            externalInvestments = normExtInvest
                         )
                         outcome.establishmentDateMillis?.let {
                             preferences.setEstablishmentDateMillis(it)
@@ -1173,7 +1216,9 @@ class BachatGatViewModel(
                     transactions = pullRes.transactions.map { it.copy(groupId = code) },
                     loanAccounts = pullRes.loanAccounts.map { it.copy(groupId = code) },
                     loanRequests = pullRes.loanRequests.map { it.copy(groupId = code) },
-                    notices = pullRes.notices.map { it.copy(groupId = code) }
+                    notices = pullRes.notices.map { it.copy(groupId = code) },
+                    externalBorrowings = pullRes.externalBorrowings.map { it.copy(groupId = code) },
+                    externalInvestments = pullRes.externalInvestments.map { it.copy(groupId = code) }
                 )
                 saveCloudOfficerPasswordsLocally(pullRes.officerPasswords)
                 pullRes.establishmentDateMillis?.let { preferences.setEstablishmentDateMillis(it) }
@@ -2195,6 +2240,12 @@ class BachatGatViewModel(
         val groupId = activeGroup.id
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
+        if (existingId == null && uiState.value.members.size >= MAX_MEMBERS_PER_GROUP) {
+            viewModelScope.launch {
+                _messages.emit(MarathiBankingStrings.maxMembersLimitError)
+            }
+            return
+        }
         viewModelScope.launch {
             val existing = uiState.value.members.firstOrNull { it.id == existingId }
             val resolvedPasswordHash = existing?.passwordHash?.takeIf { it.isNotBlank() }
@@ -2218,6 +2269,309 @@ class BachatGatViewModel(
                 val pwd = MemberPasswordGenerator.defaultPasswordForMember(trimmed)
                 _messages.emit("सभासद जतन झाला (पासवर्ड: $pwd)")
             }
+        }
+    }
+
+    // --- External Borrowings & External Investments (बाह्य कर्ज व बाह्य गुंतवणूक) ---
+
+    fun addExternalBorrowing(
+        sourceType: String,
+        lenderName: String,
+        principalAmount: Double,
+        interestRatePercent: Double,
+        rateBasis: String,
+        intervalType: String,
+        customDays: Int,
+        note: String
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        if (principalAmount <= 0.0 || lenderName.isBlank()) return
+        val now = System.currentTimeMillis()
+        val ym = currentSelectedYearMonthKey()
+        val borrowingId = UUID.randomUUID().toString()
+        val entity = ExternalBorrowingEntity(
+            id = borrowingId,
+            groupId = activeGroup.id,
+            sourceType = sourceType,
+            lenderName = lenderName.trim().take(120),
+            principalAmount = principalAmount,
+            remainingPrincipal = principalAmount,
+            interestRatePercent = interestRatePercent.coerceIn(0.0, 50.0),
+            interestRateBasis = rateBasis,
+            interestInterval = intervalType,
+            customIntervalDays = customDays.coerceIn(1, 3650),
+            startDateMillis = now,
+            status = ExternalBorrowingEntity.STATUS_ACTIVE,
+            note = note.trim().take(200)
+        )
+        val txNote = listOf("बाह्य कर्ज घेतले: ${entity.lenderName}", entity.note).filter { it.isNotBlank() }.joinToString(" • ").take(200)
+        val tx = TransactionEntity(
+            id = UUID.randomUUID().toString(),
+            groupId = activeGroup.id,
+            memberId = null,
+            type = TransactionType.EXTERNAL_BORROWING.name,
+            amount = principalAmount,
+            dateMillis = now,
+            note = txNote,
+            loanId = borrowingId,
+            interestRatePercent = interestRatePercent.coerceIn(0.0, 25.0),
+            billingYearMonth = ym
+        )
+        viewModelScope.launch {
+            repository.saveExternalBorrowing(entity)
+            repository.saveTransaction(tx)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.saveExternalBorrowing(entity, activeGroup)
+            cloudSync.saveTransaction(tx, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("नवीन बाह्य कर्ज नोंदवले गेले.")
+        }
+    }
+
+    fun recordExternalBorrowingInterest(
+        borrowing: ExternalBorrowingEntity,
+        amount: Double,
+        note: String
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        if (amount <= 0.0) return
+        val now = System.currentTimeMillis()
+        val ym = currentSelectedYearMonthKey()
+        val txNote = listOf("बाह्य कर्ज व्याज: ${borrowing.lenderName}", note.trim()).filter { it.isNotBlank() }.joinToString(" • ").take(200)
+        val tx = TransactionEntity(
+            id = UUID.randomUUID().toString(),
+            groupId = activeGroup.id,
+            memberId = null,
+            type = TransactionType.BANK_INTEREST_PAID.name,
+            amount = amount,
+            dateMillis = now,
+            note = txNote,
+            loanId = borrowing.id,
+            interestRatePercent = borrowing.interestRatePercent.coerceIn(0.0, 25.0),
+            billingYearMonth = ym
+        )
+        viewModelScope.launch {
+            repository.saveTransaction(tx)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.saveTransaction(tx, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("बाह्य कर्ज व्याज खर्चामध्ये नोंदवले गेले.")
+        }
+    }
+
+    fun recordExternalBorrowingRepayment(
+        borrowing: ExternalBorrowingEntity,
+        amount: Double,
+        note: String
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        if (amount <= 0.0) return
+        val available = uiState.value.monthlyDashboard.availableBalance
+        if (amount > available + 0.01) {
+            viewModelScope.launch { _messages.emit(MarathiBankingStrings.insufficientBalanceError) }
+            return
+        }
+        val repayAmt = amount.coerceAtMost(borrowing.remainingPrincipal)
+        val newRemaining = (borrowing.remainingPrincipal - repayAmt).coerceAtLeast(0.0)
+        val updated = borrowing.copy(
+            remainingPrincipal = if (newRemaining <= 0.01) 0.0 else newRemaining,
+            status = if (newRemaining <= 0.01) ExternalBorrowingEntity.STATUS_CLOSED else ExternalBorrowingEntity.STATUS_ACTIVE
+        )
+        val now = System.currentTimeMillis()
+        val ym = currentSelectedYearMonthKey()
+        val txNote = listOf("बाह्य कर्ज परतफेड: ${borrowing.lenderName}", note.trim()).filter { it.isNotBlank() }.joinToString(" • ").take(200)
+        val tx = TransactionEntity(
+            id = UUID.randomUUID().toString(),
+            groupId = activeGroup.id,
+            memberId = null,
+            type = TransactionType.BANK_LOAN_REPAYMENT.name,
+            amount = repayAmt,
+            dateMillis = now,
+            note = txNote,
+            loanId = borrowing.id,
+            billingYearMonth = ym
+        )
+        viewModelScope.launch {
+            repository.saveExternalBorrowing(updated)
+            repository.saveTransaction(tx)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.saveExternalBorrowing(updated, activeGroup)
+            cloudSync.saveTransaction(tx, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("बाह्य कर्ज परतफेड नोंदवली गेली.")
+        }
+    }
+
+    fun deleteExternalBorrowing(borrowing: ExternalBorrowingEntity) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        viewModelScope.launch {
+            repository.deleteExternalBorrowing(borrowing.id)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.deleteExternalBorrowing(activeGroup.id, borrowing.id, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("बाह्य कर्ज खाते काढले गेले.")
+        }
+    }
+
+    fun addExternalInvestment(
+        investmentType: String,
+        institutionName: String,
+        principalAmount: Double,
+        interestRatePercent: Double,
+        rateBasis: String,
+        maturityMonths: Int,
+        note: String
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        if (principalAmount <= 0.0 || institutionName.isBlank()) return
+        val available = uiState.value.monthlyDashboard.availableBalance
+        if (principalAmount > available + 0.01) {
+            viewModelScope.launch { _messages.emit(MarathiBankingStrings.insufficientBalanceError) }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val maturityMillis = if (maturityMonths > 0) {
+            Calendar.getInstance().apply {
+                timeInMillis = now
+                add(Calendar.MONTH, maturityMonths.coerceIn(1, 180))
+            }.timeInMillis
+        } else {
+            0L
+        }
+        val ym = currentSelectedYearMonthKey()
+        val invId = UUID.randomUUID().toString()
+        val entity = ExternalInvestmentEntity(
+            id = invId,
+            groupId = activeGroup.id,
+            investmentType = investmentType,
+            institutionName = institutionName.trim().take(120),
+            principalAmount = principalAmount,
+            remainingPrincipal = principalAmount,
+            interestRatePercent = interestRatePercent.coerceIn(0.0, 50.0),
+            interestRateBasis = rateBasis,
+            startDateMillis = now,
+            maturityDateMillis = maturityMillis,
+            status = ExternalInvestmentEntity.STATUS_ACTIVE,
+            note = note.trim().take(200)
+        )
+        val label = if (investmentType == ExternalInvestmentEntity.TYPE_OTHER_GROUP_LOAN) "इतर गट कर्ज" else "बँक FD"
+        val txNote = listOf("बाह्य गुंतवणूक ($label): ${entity.institutionName}", entity.note).filter { it.isNotBlank() }.joinToString(" • ").take(200)
+        val tx = TransactionEntity(
+            id = UUID.randomUUID().toString(),
+            groupId = activeGroup.id,
+            memberId = null,
+            type = TransactionType.EXTERNAL_INVESTMENT_DISBURSED.name,
+            amount = principalAmount,
+            dateMillis = now,
+            note = txNote,
+            loanId = invId,
+            interestRatePercent = interestRatePercent.coerceIn(0.0, 25.0),
+            billingYearMonth = ym
+        )
+        viewModelScope.launch {
+            repository.saveExternalInvestment(entity)
+            repository.saveTransaction(tx)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.saveExternalInvestment(entity, activeGroup)
+            cloudSync.saveTransaction(tx, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("नवीन बाह्य गुंतवणूक नोंदवली गेली.")
+        }
+    }
+
+    fun recordExternalInvestmentInterest(
+        investment: ExternalInvestmentEntity,
+        amount: Double,
+        note: String
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        if (amount <= 0.0) return
+        val now = System.currentTimeMillis()
+        val ym = currentSelectedYearMonthKey()
+        val txNote = listOf("गुंतवणूक व्याज: ${investment.institutionName}", note.trim()).filter { it.isNotBlank() }.joinToString(" • ").take(200)
+        val tx = TransactionEntity(
+            id = UUID.randomUUID().toString(),
+            groupId = activeGroup.id,
+            memberId = null,
+            type = TransactionType.EXTERNAL_INVESTMENT_INTEREST.name,
+            amount = amount,
+            dateMillis = now,
+            note = txNote,
+            loanId = investment.id,
+            interestRatePercent = investment.interestRatePercent.coerceIn(0.0, 25.0),
+            billingYearMonth = ym
+        )
+        viewModelScope.launch {
+            repository.saveTransaction(tx)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.saveTransaction(tx, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("गुंतवणूक व्याज उत्पन्नामध्ये जमा झाले.")
+        }
+    }
+
+    fun recordExternalInvestmentReturn(
+        investment: ExternalInvestmentEntity,
+        amount: Double,
+        note: String
+    ) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        if (amount <= 0.0) return
+        val returnAmt = amount.coerceAtMost(investment.remainingPrincipal)
+        val newRemaining = (investment.remainingPrincipal - returnAmt).coerceAtLeast(0.0)
+        val updated = investment.copy(
+            remainingPrincipal = if (newRemaining <= 0.01) 0.0 else newRemaining,
+            status = if (newRemaining <= 0.01) ExternalInvestmentEntity.STATUS_CLOSED else ExternalInvestmentEntity.STATUS_ACTIVE
+        )
+        val now = System.currentTimeMillis()
+        val ym = currentSelectedYearMonthKey()
+        val txNote = listOf("गुंतवणूक मुद्दल परत: ${investment.institutionName}", note.trim()).filter { it.isNotBlank() }.joinToString(" • ").take(200)
+        val tx = TransactionEntity(
+            id = UUID.randomUUID().toString(),
+            groupId = activeGroup.id,
+            memberId = null,
+            type = TransactionType.EXTERNAL_INVESTMENT_PRINCIPAL_RETURN.name,
+            amount = returnAmt,
+            dateMillis = now,
+            note = txNote,
+            loanId = investment.id,
+            billingYearMonth = ym
+        )
+        viewModelScope.launch {
+            repository.saveExternalInvestment(updated)
+            repository.saveTransaction(tx)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.saveExternalInvestment(updated, activeGroup)
+            cloudSync.saveTransaction(tx, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("बाह्य गुंतवणूक मुद्दल परत जमा झाली.")
+        }
+    }
+
+    fun deleteExternalInvestment(investment: ExternalInvestmentEntity) {
+        if (!requireOfficerAuthorized()) return
+        val activeGroup = uiState.value.activeGroup ?: return
+        viewModelScope.launch {
+            repository.deleteExternalInvestment(investment.id)
+            preferences.setHasPendingLocalSync(true)
+            cloudSync.deleteExternalInvestment(activeGroup.id, investment.id, activeGroup)
+                .onSuccess { markLocalCloudWriteSuccess() }
+                .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("बाह्य गुंतवणूक खाते काढले गेले.")
         }
     }
 
@@ -3156,6 +3510,12 @@ class BachatGatViewModel(
                 val normNotices = payload.groupNotices
                     .filter { rawGroupId == null || it.groupId == rawGroupId }
                     .map { it.copy(groupId = targetGroupId) }
+                val normExtBorrow = payload.externalBorrowings
+                    .filter { rawGroupId == null || it.groupId == rawGroupId }
+                    .map { it.copy(groupId = targetGroupId) }
+                val normExtInvest = payload.externalInvestments
+                    .filter { rawGroupId == null || it.groupId == rawGroupId }
+                    .map { it.copy(groupId = targetGroupId) }
 
                 repository.replaceAllFromCloud(
                     group = targetGroup,
@@ -3163,7 +3523,9 @@ class BachatGatViewModel(
                     transactions = normTx,
                     loanAccounts = normLoans,
                     loanRequests = normReqs,
-                    notices = normNotices
+                    notices = normNotices,
+                    externalBorrowings = normExtBorrow,
+                    externalInvestments = normExtInvest
                 )
                 preferences.setSelectedGroupId(targetGroupId)
                 preferences.setHasPendingLocalSync(true)
@@ -3176,6 +3538,8 @@ class BachatGatViewModel(
                     loanAccounts = normLoans,
                     loanRequests = normReqs,
                     notices = normNotices,
+                    externalBorrowings = normExtBorrow,
+                    externalInvestments = normExtInvest,
                     nextVersion = nextVer,
                     pruneMissing = true
                 ).onSuccess { ver ->
@@ -3199,6 +3563,8 @@ class BachatGatViewModel(
         allTx: List<TransactionEntity>,
         loanAccounts: List<LoanAccountEntity>,
         loanRequests: List<LoanRequestEntity>,
+        externalBorrowings: List<ExternalBorrowingEntity>,
+        externalInvestments: List<ExternalInvestmentEntity>,
         overallSummary: PeriodSummary,
         year: Int,
         monthIndex: Int
@@ -3208,30 +3574,64 @@ class BachatGatViewModel(
         val memberMap = members.associateBy { it.id }
         val finMap = memberFinancials.associateBy { it.memberId }
 
-        val monthTx = allTx.filter { tx ->
-            (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) == ymKey
+        // Single-pass Calendar reuse to compute yearMonthKey once per transaction
+        val reusableCal = Calendar.getInstance()
+        val monthTx = ArrayList<TransactionEntity>()
+        val priorTx = ArrayList<TransactionEntity>()
+        val repaidByLoanUpToYm = HashMap<String, Double>()
+        val txTypeById = HashMap<String, TransactionType>(allTx.size)
+
+        allTx.forEach { tx ->
+            val type = parseTransactionType(tx.type)
+            txTypeById[tx.id] = type
+            val txYm = tx.billingYearMonth ?: run {
+                reusableCal.timeInMillis = tx.dateMillis
+                formatYearMonthKey(reusableCal.get(Calendar.YEAR), reusableCal.get(Calendar.MONTH))
+            }
+            if (txYm == ymKey) {
+                monthTx.add(tx)
+            } else if (txYm < ymKey) {
+                priorTx.add(tx)
+            }
+            if (txYm <= ymKey && type == TransactionType.LOAN_REPAYMENT && !tx.loanId.isNullOrBlank()) {
+                repaidByLoanUpToYm[tx.loanId] = (repaidByLoanUpToYm[tx.loanId] ?: 0.0) + tx.amount
+            }
         }
+
+        val monthTxByMember = monthTx.groupBy { it.memberId }
+        val monthTxByLoan = monthTx.filter { !it.loanId.isNullOrBlank() }.groupBy { it.loanId!! }
 
         val daysLate = computeDaysLateForMonth(year, monthIndex, group.dueDayOfMonth)
         val autoFine = (daysLate * group.dailyFineAmount).coerceAtLeast(0.0)
         val dueDateLabel = formatDueDateForMonth(year, monthIndex, group.dueDayOfMonth)
 
-        // Monthly Saving: Pending vs Paid
+        // Monthly Saving: Pending vs Paid (O(M + T_m))
         val pendingSavings = mutableListOf<PendingSavingRow>()
         val paidSavings = mutableListOf<PaidSavingRow>()
         members.forEach { member ->
-            val mMonthTx = monthTx.filter { it.memberId == member.id }
-            val savingTx = mMonthTx.filter { parseTransactionType(it.type) == TransactionType.MONTHLY_SAVING }
-            val savingFineTx = mMonthTx.filter {
-                parseTransactionType(it.type) == TransactionType.LATE_FEE && it.loanId == null
+            val mMonthTx = monthTxByMember[member.id].orEmpty()
+            var savingSum = 0.0
+            var savingCount = 0
+            var savingFineSum = 0.0
+            var maxDate = 0L
+            mMonthTx.forEach { tx ->
+                when (txTypeById[tx.id]) {
+                    TransactionType.MONTHLY_SAVING -> {
+                        savingSum += tx.amount
+                        savingCount++
+                        if (tx.dateMillis > maxDate) maxDate = tx.dateMillis
+                    }
+                    TransactionType.LATE_FEE -> if (tx.loanId == null) savingFineSum += tx.amount
+                    else -> Unit
+                }
             }
-            if (savingTx.isNotEmpty()) {
+            if (savingCount > 0) {
                 paidSavings += PaidSavingRow(
                     memberId = member.id,
                     memberName = member.name,
-                    amountPaid = savingTx.sumOf { it.amount },
-                    finePaid = savingFineTx.sumOf { it.amount },
-                    dateMillis = savingTx.maxOf { it.dateMillis }
+                    amountPaid = savingSum,
+                    finePaid = savingFineSum,
+                    dateMillis = maxDate
                 )
             } else {
                 pendingSavings += PendingSavingRow(
@@ -3270,32 +3670,42 @@ class BachatGatViewModel(
                 isHalfMonthInterestApplied = isHalfMonth
             )
         }.sortedWith(compareBy({ it.memberName }, { it.interestRatePercent }))
+        val activeLoanSumByMember = activeLoanItems.groupBy { it.memberId }
+            .mapValues { (_, list) -> list.sumOf { it.remainingPrincipal } }
 
-        // Monthly Loan EMI: Pending vs Paid
+        // Monthly Loan EMI: Pending vs Paid (O(L + T_m))
         val monthEndMillis = endOfMonthMillis(year, monthIndex)
         val pendingEmis = mutableListOf<PendingEmiRow>()
         val paidEmis = mutableListOf<PaidEmiRow>()
 
         val emiEligibleLoans = loanAccounts.filter { loan ->
-            loan.disbursedAtMillis <= monthEndMillis &&
-                (loan.status == LoanAccountEntity.STATUS_ACTIVE && loan.remainingPrincipal > 0.01 ||
-                    monthTx.any { it.loanId == loan.id && (parseTransactionType(it.type) == TransactionType.LOAN_REPAYMENT || parseTransactionType(it.type) == TransactionType.LOAN_INTEREST) })
+            if (loan.disbursedAtMillis > monthEndMillis) return@filter false
+            if (loan.status == LoanAccountEntity.STATUS_ACTIVE && loan.remainingPrincipal > 0.01) return@filter true
+            val lMonth = monthTxByLoan[loan.id].orEmpty()
+            lMonth.any { tx ->
+                val t = txTypeById[tx.id]
+                t == TransactionType.LOAN_REPAYMENT || t == TransactionType.LOAN_INTEREST
+            }
         }.sortedWith(compareBy({ memberMap[it.memberId]?.name.orEmpty() }, { it.interestRatePercent }))
 
         emiEligibleLoans.forEach { loan ->
             val mName = memberMap[loan.memberId]?.name ?: return@forEach
-            val lMonthTx = monthTx.filter { it.loanId == loan.id }
-            val repaySum = lMonthTx.filter { parseTransactionType(it.type) == TransactionType.LOAN_REPAYMENT }.sumOf { it.amount }
-            val intSum = lMonthTx.filter { parseTransactionType(it.type) == TransactionType.LOAN_INTEREST }.sumOf { it.amount }
-            val fineSum = lMonthTx.filter { parseTransactionType(it.type) == TransactionType.LATE_FEE }.sumOf { it.amount }
+            val lMonthTx = monthTxByLoan[loan.id].orEmpty()
+            var repaySum = 0.0
+            var intSum = 0.0
+            var fineSum = 0.0
+            var maxDate = 0L
+            lMonthTx.forEach { tx ->
+                when (txTypeById[tx.id]) {
+                    TransactionType.LOAN_REPAYMENT -> repaySum += tx.amount
+                    TransactionType.LOAN_INTEREST -> intSum += tx.amount
+                    TransactionType.LATE_FEE -> fineSum += tx.amount
+                    else -> Unit
+                }
+                if (tx.dateMillis > maxDate) maxDate = tx.dateMillis
+            }
             if (repaySum > 0.0 || intSum > 0.0) {
-                val repaidUpToYm = allTx
-                    .filter { tx ->
-                        tx.loanId == loan.id &&
-                            parseTransactionType(tx.type) == TransactionType.LOAN_REPAYMENT &&
-                            (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) <= ymKey
-                    }
-                    .sumOf { it.amount }
+                val repaidUpToYm = repaidByLoanUpToYm[loan.id] ?: 0.0
                 val remainingAfter = (loan.principalAmount - repaidUpToYm).coerceAtLeast(0.0)
                 paidEmis += PaidEmiRow(
                     loanId = loan.id,
@@ -3305,7 +3715,7 @@ class BachatGatViewModel(
                     interestPaid = intSum,
                     finePaid = fineSum,
                     interestRatePercent = loan.interestRatePercent,
-                    dateMillis = lMonthTx.maxOf { it.dateMillis },
+                    dateMillis = maxDate,
                     remainingLoanAfterPayment = if (remainingAfter <= 0.01) 0.0 else remainingAfter
                 )
             } else if (loan.remainingPrincipal > 0.01) {
@@ -3330,15 +3740,23 @@ class BachatGatViewModel(
             }
         }
 
-        // Monthly summary tiles & dedicated lists
+        // Monthly summary tiles & dedicated lists (includes external interest in expense/income!)
         val monthlyDisbursedTx = monthTx
-            .filter { parseTransactionType(it.type) == TransactionType.LOAN_DISBURSED }
+            .filter { txTypeById[it.id] == TransactionType.LOAN_DISBURSED }
             .sortedBy { it.dateMillis }
         val monthlyExpenseTx = monthTx
-            .filter { parseTransactionType(it.type) == TransactionType.OTHER_EXPENSE }
+            .filter {
+                val t = txTypeById[it.id]
+                t == TransactionType.OTHER_EXPENSE || t == TransactionType.BANK_INTEREST_PAID
+            }
             .sortedBy { it.dateMillis }
         val monthlyIncomeTx = monthTx
-            .filter { parseTransactionType(it.type) == TransactionType.OTHER_INCOME }
+            .filter {
+                val t = txTypeById[it.id]
+                t == TransactionType.OTHER_INCOME ||
+                    t == TransactionType.BANK_INTEREST_RECEIVED ||
+                    t == TransactionType.EXTERNAL_INVESTMENT_INTEREST
+            }
             .sortedBy { it.dateMillis }
 
         val loanById = loanAccounts.associateBy { it.id }
@@ -3358,26 +3776,25 @@ class BachatGatViewModel(
             )
         }
         val monthlyExpenseItems = monthlyExpenseTx.map { tx ->
+            val t = txTypeById[tx.id] ?: TransactionType.OTHER_EXPENSE
             MonthlyLedgerItemRow(
                 id = tx.id,
-                title = tx.note.ifBlank { MarathiBankingStrings.otherExpenses },
+                title = tx.note.ifBlank { MarathiBankingStrings.transactionTypeLabel(t) },
                 amount = tx.amount,
                 dateMillis = tx.dateMillis
             )
         }
         val monthlyIncomeItems = monthlyIncomeTx.map { tx ->
+            val t = txTypeById[tx.id] ?: TransactionType.OTHER_INCOME
             MonthlyLedgerItemRow(
                 id = tx.id,
-                title = tx.note.ifBlank { MarathiBankingStrings.otherIncome },
+                title = tx.note.ifBlank { MarathiBankingStrings.transactionTypeLabel(t) },
                 amount = tx.amount,
                 dateMillis = tx.dateMillis
             )
         }
 
         // Monthly Fund Flow Statement (exact reconciliation with totalLiquidFunds)
-        val priorTx = allTx.filter { tx ->
-            (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) < ymKey
-        }
         val openingLiquidBalance = computeSummary(priorTx).totalLiquidFunds
         val monthSummary = computeSummary(monthTx)
         val monthlySavingsInflow = monthSummary.totalSavings + monthSummary.totalExtraSavings
@@ -3386,25 +3803,42 @@ class BachatGatViewModel(
         val monthlyFineInflow = monthSummary.totalLateFees
         val monthlyOtherInflow = monthSummary.totalOtherIncome +
             monthSummary.totalBankInterestReceived +
-            monthSummary.totalExternalBorrowing
+            monthSummary.totalExternalBorrowing +
+            monthSummary.totalExternalInvestmentReturned +
+            monthSummary.totalExternalInvestmentInterest
         val monthlyTotalInflow = monthSummary.totalInflow
         val totalAvailableFunds = openingLiquidBalance + monthlyTotalInflow
         val monthlyDisbursedSum = monthSummary.totalLoansDisbursed
         val monthlyOtherOutflow = monthSummary.totalOtherExpenses +
             monthSummary.totalSavingRefunds +
             monthSummary.totalBankLoanRepayments +
-            monthSummary.totalBankInterestPaid
+            monthSummary.totalBankInterestPaid +
+            monthSummary.totalExternalInvestmentDisbursed
         val monthlyTotalOutflow = monthSummary.totalOutflow
         val closingLiquidBalance = totalAvailableFunds - monthlyTotalOutflow
 
-        // Group corpus & per-member share
+        // External Borrowings & Investments
+        val activeExtBorrowings = externalBorrowings.filter {
+            it.status == ExternalBorrowingEntity.STATUS_ACTIVE && it.remainingPrincipal > 0.01
+        }
+        val activeExtInvestments = externalInvestments.filter {
+            it.status == ExternalInvestmentEntity.STATUS_ACTIVE && it.remainingPrincipal > 0.01
+        }
+        val totalExtBorrowBalance = activeExtBorrowings.sumOf { it.remainingPrincipal }
+        val totalExtInvestBalance = if (activeExtInvestments.isNotEmpty()) {
+            activeExtInvestments.sumOf { it.remainingPrincipal }
+        } else {
+            overallSummary.outstandingExternalInvestments
+        }
+
+        // Group corpus (includes External Investments per confirmed decision Q3) & per-member share
         val totalActiveLoansAmt = if (activeLoanItems.isNotEmpty()) {
             activeLoanItems.sumOf { it.remainingPrincipal }
         } else {
             overallSummary.outstandingLoans
         }
         val availableBalance = overallSummary.totalLiquidFunds
-        val totalCorpus = availableBalance + totalActiveLoansAmt
+        val totalCorpus = availableBalance + totalActiveLoansAmt + totalExtInvestBalance
         val perMemberShare = if (members.isNotEmpty()) totalCorpus / members.size else 0.0
 
         // Pending Loan Requests
@@ -3425,9 +3859,7 @@ class BachatGatViewModel(
 
         // Loan Risk Meter per Member (vs Per-Member Share)
         val riskRows = members.map { member ->
-            val fromAccounts = activeLoanItems
-                .filter { it.memberId == member.id }
-                .sumOf { it.remainingPrincipal }
+            val fromAccounts = activeLoanSumByMember[member.id] ?: 0.0
             val memberLoan = if (fromAccounts > 0.0) {
                 fromAccounts
             } else {
@@ -3490,7 +3922,13 @@ class BachatGatViewModel(
             paidEmis = paidEmis,
             allActiveLoans = activeLoanItems,
             pendingLoanRequests = pendingRequests,
-            riskRows = riskRows
+            riskRows = riskRows,
+            totalExternalBorrowingBalance = totalExtBorrowBalance,
+            activeExternalBorrowingsCount = activeExtBorrowings.size,
+            totalExternalInvestmentBalance = totalExtInvestBalance,
+            activeExternalInvestmentsCount = activeExtInvestments.size,
+            monthlyExternalInvestmentInterestInflow = monthSummary.totalExternalInvestmentInterest,
+            monthlyExternalBorrowingInterestOutflow = monthSummary.totalBankInterestPaid
         )
     }
 
@@ -3630,6 +4068,9 @@ class BachatGatViewModel(
         var otherExpenses = 0.0
         var otherIncome = 0.0
         var externalBorrowing = 0.0
+        var externalInvestmentDisbursed = 0.0
+        var externalInvestmentReturned = 0.0
+        var externalInvestmentInterest = 0.0
 
         transactions.forEach { tx ->
             when (parseTransactionType(tx.type)) {
@@ -3648,6 +4089,9 @@ class BachatGatViewModel(
                 TransactionType.OTHER_EXPENSE -> otherExpenses += tx.amount
                 TransactionType.OTHER_INCOME -> otherIncome += tx.amount
                 TransactionType.EXTERNAL_BORROWING -> externalBorrowing += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_DISBURSED -> externalInvestmentDisbursed += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_PRINCIPAL_RETURN -> externalInvestmentReturned += tx.amount
+                TransactionType.EXTERNAL_INVESTMENT_INTEREST -> externalInvestmentInterest += tx.amount
             }
         }
         return PeriodSummary(
@@ -3666,6 +4110,9 @@ class BachatGatViewModel(
             totalOtherExpenses = otherExpenses,
             totalOtherIncome = otherIncome,
             totalExternalBorrowing = externalBorrowing,
+            totalExternalInvestmentDisbursed = externalInvestmentDisbursed,
+            totalExternalInvestmentReturned = externalInvestmentReturned,
+            totalExternalInvestmentInterest = externalInvestmentInterest,
             transactionCount = transactions.size
         )
     }
@@ -3715,6 +4162,8 @@ class BachatGatViewModel(
 
     private data class ComputedLedgerSnapshot(
         val ledger: GroupLedgerData,
+        val externalBorrowings: List<ExternalBorrowingEntity>,
+        val externalInvestments: List<ExternalInvestmentEntity>,
         val memberMap: Map<String, MemberEntity>,
         val memberFinancials: List<MemberFinancials>,
         val overallSummary: PeriodSummary,
@@ -3757,8 +4206,14 @@ class BachatGatViewModel(
         val admin: AdminStateSnapshot
     )
 
+    private fun currentSelectedYearMonthKey(): String {
+        val (year, monthIndex) = _selectedYearMonth.value
+        return formatYearMonthKey(year, monthIndex)
+    }
+
     companion object {
         const val SUPER_ADMIN_EMAIL = "padmakarshinde043@gmail.com"
+        const val MAX_MEMBERS_PER_GROUP = 24
         private const val MIN_PASSWORD_LENGTH = 4
         private const val MAX_FAILED_ATTEMPTS = 5
         private const val LOCKOUT_DURATION_MS = 30_000L

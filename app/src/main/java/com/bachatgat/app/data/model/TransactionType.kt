@@ -24,7 +24,10 @@ enum class TransactionType(
     BANK_INTEREST_PAID(isCashInflow = false, requiresMember = false),
     OTHER_EXPENSE(isCashInflow = false, requiresMember = false),
     OTHER_INCOME(isCashInflow = true, requiresMember = false),
-    EXTERNAL_BORROWING(isCashInflow = true, requiresMember = false)
+    EXTERNAL_BORROWING(isCashInflow = true, requiresMember = false),
+    EXTERNAL_INVESTMENT_DISBURSED(isCashInflow = false, requiresMember = false),
+    EXTERNAL_INVESTMENT_PRINCIPAL_RETURN(isCashInflow = true, requiresMember = false),
+    EXTERNAL_INVESTMENT_INTEREST(isCashInflow = true, requiresMember = false)
 }
 
 enum class PeriodFilter {
@@ -68,6 +71,8 @@ enum class DashboardDetailPage {
     MEMBER_LOANS,
     LOAN_REQUEST_RISK,
     GROUP_RULES_NOTICES,
+    EXTERNAL_BORROWINGS,
+    EXTERNAL_INVESTMENTS,
     MASTER_REGISTER,
     CONSOLIDATED_OPENING,
     MONTHLY_REPORT,
@@ -101,13 +106,17 @@ data class PeriodSummary(
     val totalOtherExpenses: Double = 0.0,
     val totalOtherIncome: Double = 0.0,
     val totalExternalBorrowing: Double = 0.0,
+    val totalExternalInvestmentDisbursed: Double = 0.0,
+    val totalExternalInvestmentReturned: Double = 0.0,
+    val totalExternalInvestmentInterest: Double = 0.0,
     val transactionCount: Int = 0
 ) {
     val cashInHand: Double
         get() = (totalSavings + totalExtraSavings + totalLoanRepayments + totalInterestEarned + totalLateFees +
-            totalBankWithdrawals + totalOtherIncome + totalExternalBorrowing + totalBankInterestReceived) -
+            totalBankWithdrawals + totalOtherIncome + totalExternalBorrowing + totalBankInterestReceived +
+            totalExternalInvestmentReturned + totalExternalInvestmentInterest) -
             (totalLoansDisbursed + totalSavingRefunds + totalBankDeposits + totalOtherExpenses +
-                totalBankLoanRepayments + totalBankInterestPaid)
+                totalBankLoanRepayments + totalBankInterestPaid + totalExternalInvestmentDisbursed)
 
     val netBankBalance: Double
         get() = totalBankDeposits - totalBankWithdrawals
@@ -118,16 +127,20 @@ data class PeriodSummary(
     val outstandingLoans: Double
         get() = (totalLoansDisbursed - totalLoanRepayments).coerceAtLeast(0.0)
 
+    val outstandingExternalInvestments: Double
+        get() = (totalExternalInvestmentDisbursed - totalExternalInvestmentReturned).coerceAtLeast(0.0)
+
     val totalGroupCorpus: Double
-        get() = totalLiquidFunds + outstandingLoans
+        get() = totalLiquidFunds + outstandingLoans + outstandingExternalInvestments
 
     val totalInflow: Double
         get() = totalSavings + totalExtraSavings + totalLoanRepayments + totalInterestEarned +
-            totalLateFees + totalOtherIncome + totalExternalBorrowing + totalBankInterestReceived
+            totalLateFees + totalOtherIncome + totalExternalBorrowing + totalBankInterestReceived +
+            totalExternalInvestmentReturned + totalExternalInvestmentInterest
 
     val totalOutflow: Double
         get() = totalLoansDisbursed + totalSavingRefunds + totalOtherExpenses +
-            totalBankLoanRepayments + totalBankInterestPaid
+            totalBankLoanRepayments + totalBankInterestPaid + totalExternalInvestmentDisbursed
 }
 
 data class MemberFinancials(
@@ -307,7 +320,13 @@ data class MonthlyDashboardSnapshot(
     val paidEmis: List<PaidEmiRow> = emptyList(),
     val allActiveLoans: List<ActiveLoanItem> = emptyList(),
     val pendingLoanRequests: List<PendingLoanRequestItem> = emptyList(),
-    val riskRows: List<MemberLoanRiskRow> = emptyList()
+    val riskRows: List<MemberLoanRiskRow> = emptyList(),
+    val totalExternalBorrowingBalance: Double = 0.0,
+    val activeExternalBorrowingsCount: Int = 0,
+    val totalExternalInvestmentBalance: Double = 0.0,
+    val activeExternalInvestmentsCount: Int = 0,
+    val monthlyExternalInvestmentInterestInflow: Double = 0.0,
+    val monthlyExternalBorrowingInterestOutflow: Double = 0.0
 )
 
 object LoanInterestCalculator {
@@ -357,5 +376,35 @@ object LoanInterestCalculator {
             fullMonthlyInterest
         }
         return raw.roundToInt().toDouble()
+    }
+}
+
+object ExternalInterestCalculator {
+    const val BASIS_MONTHLY = "MONTHLY"
+    const val BASIS_ANNUAL = "ANNUAL"
+
+    const val INTERVAL_MONTHLY = "MONTHLY"
+    const val INTERVAL_QUARTERLY = "QUARTERLY"
+    const val INTERVAL_CUSTOM_DAYS = "CUSTOM_DAYS"
+
+    fun calculateSuggestedInterest(
+        remainingPrincipal: Double,
+        interestRatePercent: Double,
+        rateBasis: String = BASIS_MONTHLY,
+        intervalType: String = INTERVAL_MONTHLY,
+        customDays: Int = 30
+    ): Double {
+        if (remainingPrincipal <= 0.0 || interestRatePercent <= 0.0) return 0.0
+        val monthlyRate = if (rateBasis.equals(BASIS_ANNUAL, ignoreCase = true)) {
+            interestRatePercent / 12.0
+        } else {
+            interestRatePercent
+        }
+        val monthsFactor = when (intervalType.uppercase(Locale.US)) {
+            INTERVAL_QUARTERLY -> 3.0
+            INTERVAL_CUSTOM_DAYS -> (customDays.coerceAtLeast(1) / 30.0)
+            else -> 1.0
+        }
+        return ((remainingPrincipal * monthlyRate * monthsFactor) / 100.0).roundToInt().toDouble()
     }
 }

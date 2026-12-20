@@ -127,6 +127,8 @@ import com.bachatgat.app.ui.screens.ConfirmDeleteDialog
 import com.bachatgat.app.ui.screens.ConsolidatedOpeningScreen
 import com.bachatgat.app.ui.screens.ContactUsScreen
 import com.bachatgat.app.ui.screens.DisburseLoanDialog
+import com.bachatgat.app.ui.screens.ExternalBorrowingsScreen
+import com.bachatgat.app.ui.screens.ExternalInvestmentsScreen
 import com.bachatgat.app.ui.screens.GovtSchemesScreen
 import com.bachatgat.app.ui.screens.GroupFormDialog
 import com.bachatgat.app.ui.screens.GroupLoginScreen
@@ -615,6 +617,26 @@ fun BachatGatApp(
                                             onBack = { activeDetailPage = null }
                                         )
 
+                                        activeDetailPage == DashboardDetailPage.GROUP_RULES_NOTICES -> GroupRulesNoticesScreen(
+                                            uiState = uiState,
+                                            onEditGroupSettings = {
+                                                if (uiState.canEdit) {
+                                                    showGroupSettingsDialog = true
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
+                                            },
+                                            onAddNoticeClick = {
+                                                if (uiState.canEdit) {
+                                                    showAddNoticeDialog = true
+                                                } else {
+                                                    openOfficerAuth(OfficerRole.PRESIDENT)
+                                                }
+                                            },
+                                            onDeleteNotice = viewModel::deleteGroupNotice,
+                                            onBack = { activeDetailPage = null }
+                                        )
+
                                         activeDetailPage == DashboardDetailPage.CONSOLIDATED_OPENING -> {
                                             val initialOpening = remember(activeGroup.id, uiState.allGroupTransactions.size, uiState.loanAccounts.size) {
                                                 viewModel.loadConsolidatedOpeningInput()
@@ -767,6 +789,26 @@ fun BachatGatApp(
                                                     onPreviousMonth = viewModel::selectPreviousMonth,
                                                     onNextMonth = viewModel::selectNextMonth,
                                                     onBack = { activeDetailPage = null }
+                                                )
+
+                                                DashboardDetailPage.EXTERNAL_BORROWINGS -> ExternalBorrowingsScreen(
+                                                    uiState = uiState,
+                                                    onBack = { activeDetailPage = null },
+                                                    onAddBorrowing = viewModel::addExternalBorrowing,
+                                                    onRecordInterest = viewModel::recordExternalBorrowingInterest,
+                                                    onRecordRepayment = viewModel::recordExternalBorrowingRepayment,
+                                                    onDeleteBorrowing = viewModel::deleteExternalBorrowing,
+                                                    onRequestOfficerLogin = { openOfficerAuth(OfficerRole.PRESIDENT) }
+                                                )
+
+                                                DashboardDetailPage.EXTERNAL_INVESTMENTS -> ExternalInvestmentsScreen(
+                                                    uiState = uiState,
+                                                    onBack = { activeDetailPage = null },
+                                                    onAddInvestment = viewModel::addExternalInvestment,
+                                                    onRecordInterest = viewModel::recordExternalInvestmentInterest,
+                                                    onRecordReturn = viewModel::recordExternalInvestmentReturn,
+                                                    onDeleteInvestment = viewModel::deleteExternalInvestment,
+                                                    onRequestOfficerLogin = { openOfficerAuth(OfficerRole.PRESIDENT) }
                                                 )
 
                                                 DashboardDetailPage.GOVT_SCHEMES -> GovtSchemesScreen(
@@ -946,6 +988,10 @@ fun BachatGatApp(
                                                 } else {
                                                     openOfficerAuth(OfficerRole.PRESIDENT)
                                                 }
+                                            },
+                                            noticesCount = uiState.groupNotices.size,
+                                            onOpenRulesAndNoticesClick = {
+                                                activeDetailPage = DashboardDetailPage.GROUP_RULES_NOTICES
                                             },
                                             onBackupClick = {
                                                 val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())

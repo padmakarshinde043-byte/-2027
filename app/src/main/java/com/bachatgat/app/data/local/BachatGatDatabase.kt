@@ -14,9 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TransactionEntity::class,
         LoanAccountEntity::class,
         LoanRequestEntity::class,
-        GroupNoticeEntity::class
+        GroupNoticeEntity::class,
+        ExternalBorrowingEntity::class,
+        ExternalInvestmentEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class BachatGatDatabase : RoomDatabase() {
@@ -113,6 +115,53 @@ abstract class BachatGatDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS external_borrowings (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        groupId TEXT NOT NULL,
+                        sourceType TEXT NOT NULL,
+                        lenderName TEXT NOT NULL,
+                        principalAmount REAL NOT NULL,
+                        remainingPrincipal REAL NOT NULL,
+                        interestRatePercent REAL NOT NULL,
+                        interestRateBasis TEXT NOT NULL,
+                        interestInterval TEXT NOT NULL,
+                        customIntervalDays INTEGER NOT NULL,
+                        startDateMillis INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        note TEXT NOT NULL,
+                        FOREIGN KEY(groupId) REFERENCES saving_groups(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_external_borrowings_groupId ON external_borrowings(groupId)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS external_investments (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        groupId TEXT NOT NULL,
+                        investmentType TEXT NOT NULL,
+                        institutionName TEXT NOT NULL,
+                        principalAmount REAL NOT NULL,
+                        remainingPrincipal REAL NOT NULL,
+                        interestRatePercent REAL NOT NULL,
+                        interestRateBasis TEXT NOT NULL,
+                        startDateMillis INTEGER NOT NULL,
+                        maturityDateMillis INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        note TEXT NOT NULL,
+                        FOREIGN KEY(groupId) REFERENCES saving_groups(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_external_investments_groupId ON external_investments(groupId)")
+            }
+        }
+
         fun getInstance(context: Context): BachatGatDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -120,7 +169,7 @@ abstract class BachatGatDatabase : RoomDatabase() {
                     BachatGatDatabase::class.java,
                     "bachat_gat_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

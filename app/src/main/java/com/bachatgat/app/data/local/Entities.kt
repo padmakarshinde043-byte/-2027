@@ -172,3 +172,75 @@ data class GroupNoticeEntity(
     val createdAtMillis: Long = System.currentTimeMillis(),
     val createdByRole: String = ""
 )
+
+@Serializable
+@Entity(
+    tableName = "external_borrowings",
+    foreignKeys = [
+        ForeignKey(
+            entity = SavingGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["groupId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["groupId"])]
+)
+data class ExternalBorrowingEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val groupId: String,
+    val sourceType: String = SOURCE_BANK,
+    val lenderName: String,
+    val principalAmount: Double,
+    val remainingPrincipal: Double,
+    val interestRatePercent: Double = 1.0,
+    val interestRateBasis: String = "MONTHLY",
+    val interestInterval: String = "MONTHLY",
+    val customIntervalDays: Int = 30,
+    val startDateMillis: Long = System.currentTimeMillis(),
+    val status: String = STATUS_ACTIVE,
+    val note: String = ""
+) {
+    companion object {
+        const val SOURCE_BANK = "BANK"
+        const val SOURCE_OTHER_GROUP = "OTHER_GROUP"
+        const val SOURCE_OTHER = "OTHER"
+        const val STATUS_ACTIVE = "ACTIVE"
+        const val STATUS_CLOSED = "CLOSED"
+    }
+}
+
+@Serializable
+@Entity(
+    tableName = "external_investments",
+    foreignKeys = [
+        ForeignKey(
+            entity = SavingGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["groupId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["groupId"])]
+)
+data class ExternalInvestmentEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val groupId: String,
+    val investmentType: String = TYPE_BANK_FD,
+    val institutionName: String,
+    val principalAmount: Double,
+    val remainingPrincipal: Double,
+    val interestRatePercent: Double = 7.0,
+    val interestRateBasis: String = "ANNUAL",
+    val startDateMillis: Long = System.currentTimeMillis(),
+    val maturityDateMillis: Long = 0L,
+    val status: String = STATUS_ACTIVE,
+    val note: String = ""
+) {
+    companion object {
+        const val TYPE_BANK_FD = "BANK_FD"
+        const val TYPE_OTHER_GROUP_LOAN = "OTHER_GROUP_LOAN"
+        const val STATUS_ACTIVE = "ACTIVE"
+        const val STATUS_CLOSED = "CLOSED"
+    }
+}

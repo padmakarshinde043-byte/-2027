@@ -95,7 +95,45 @@ interface BachatGatDao {
     @Query("DELETE FROM group_notices WHERE id = :noticeId")
     suspend fun deleteGroupNoticeById(noticeId: String)
 
+    // External Borrowings (Loans taken from bank / other SHGs)
+    @Query("SELECT * FROM external_borrowings WHERE groupId = :groupId ORDER BY startDateMillis DESC")
+    fun observeExternalBorrowings(groupId: String): Flow<List<ExternalBorrowingEntity>>
+
+    @Query("SELECT * FROM external_borrowings ORDER BY startDateMillis DESC")
+    suspend fun getAllExternalBorrowingsSnapshot(): List<ExternalBorrowingEntity>
+
+    @Query("SELECT * FROM external_borrowings WHERE id = :id LIMIT 1")
+    suspend fun getExternalBorrowingById(id: String): ExternalBorrowingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertExternalBorrowing(borrowing: ExternalBorrowingEntity)
+
+    @Query("DELETE FROM external_borrowings WHERE id = :id")
+    suspend fun deleteExternalBorrowingById(id: String)
+
+    // External Investments (Bank FDs / Loans given to other SHGs)
+    @Query("SELECT * FROM external_investments WHERE groupId = :groupId ORDER BY startDateMillis DESC")
+    fun observeExternalInvestments(groupId: String): Flow<List<ExternalInvestmentEntity>>
+
+    @Query("SELECT * FROM external_investments ORDER BY startDateMillis DESC")
+    suspend fun getAllExternalInvestmentsSnapshot(): List<ExternalInvestmentEntity>
+
+    @Query("SELECT * FROM external_investments WHERE id = :id LIMIT 1")
+    suspend fun getExternalInvestmentById(id: String): ExternalInvestmentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertExternalInvestment(investment: ExternalInvestmentEntity)
+
+    @Query("DELETE FROM external_investments WHERE id = :id")
+    suspend fun deleteExternalInvestmentById(id: String)
+
     // Atomic Backup Restore
+    @Query("DELETE FROM external_investments")
+    suspend fun clearAllExternalInvestments()
+
+    @Query("DELETE FROM external_borrowings")
+    suspend fun clearAllExternalBorrowings()
+
     @Query("DELETE FROM group_notices")
     suspend fun clearAllGroupNotices()
 
@@ -132,6 +170,12 @@ interface BachatGatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGroupNotices(notices: List<GroupNoticeEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExternalBorrowings(borrowings: List<ExternalBorrowingEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExternalInvestments(investments: List<ExternalInvestmentEntity>)
+
     @Transaction
     suspend fun restoreFullBackup(
         groups: List<SavingGroupEntity>,
@@ -139,8 +183,12 @@ interface BachatGatDao {
         transactions: List<TransactionEntity>,
         loanAccounts: List<LoanAccountEntity>,
         loanRequests: List<LoanRequestEntity>,
-        groupNotices: List<GroupNoticeEntity>
+        groupNotices: List<GroupNoticeEntity>,
+        externalBorrowings: List<ExternalBorrowingEntity> = emptyList(),
+        externalInvestments: List<ExternalInvestmentEntity> = emptyList()
     ) {
+        clearAllExternalInvestments()
+        clearAllExternalBorrowings()
         clearAllGroupNotices()
         clearAllLoanRequests()
         clearAllLoanAccounts()
@@ -153,5 +201,7 @@ interface BachatGatDao {
         insertLoanAccounts(loanAccounts)
         insertLoanRequests(loanRequests)
         insertGroupNotices(groupNotices)
+        insertExternalBorrowings(externalBorrowings)
+        insertExternalInvestments(externalInvestments)
     }
 }

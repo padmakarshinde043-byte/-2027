@@ -60,6 +60,9 @@ open class AppStrings {
     open val otherExpenses: String = "मासिक इतर खर्च"
     open val otherIncome: String = "मासिक इतर उत्पन्न"
     open val externalBorrowing: String = "उसने निधी (बाह्य कर्ज)"
+    open val externalInvestmentDisbursed: String = "बाह्य गुंतवणूक (FD / इतर गट कर्ज)"
+    open val externalInvestmentReturn: String = "बाह्य गुंतवणूक मुद्दल परत"
+    open val externalInvestmentInterest: String = "बाह्य गुंतवणूक व्याज मिळाले"
     open val cashFlowBreakdown: String = "कालावधीतील जमा-नावे तपशील"
     open val inflow: String = "एकूण जमा"
     open val outflow: String = "एकूण नावे"
@@ -254,8 +257,12 @@ open class AppStrings {
     open val tileLoanRequestAndRisk: String = "कर्ज मागणी व जोखीम"
     open val tileAllActiveLoans: String = "सर्व कर्जवाटप"
     open val tileGroupRulesNotices: String = "बचत गट नियम व सूचना"
+    open val tileExternalBorrowings: String = "बाह्य कर्ज"
+    open val tileExternalInvestments: String = "बाह्य गुंतवणूक"
     open val tileMonthlyReportDownload: String = "मासिक अहवाल डाउनलोड"
     open val tileTotalMembers: String = "एकूण सभासद खाते"
+    open val maxMembersLimitError: String = "प्रत्येक बचतगटात जास्तीत जास्त 24 सभासद जोडता येतात."
+    open val maxMembersReachedBadge: String = "मर्यादा पूर्ण (24/24)"
     open val enterDataPanelTitle: String = "पदाधिकारी नोंदणी फलक"
     open val enterDataPanelSubtitle: String = "निवडलेल्या महिन्यासाठी बचत जमा, नवीन कर्जवाटप, कर्जहप्ता वसुली व गट नोंदी येथे करा."
     open val quickCollectSaving: String = "मासिक बचत जमा नोंद"
@@ -500,6 +507,9 @@ open class AppStrings {
         TransactionType.OTHER_EXPENSE -> otherExpenses
         TransactionType.OTHER_INCOME -> otherIncome
         TransactionType.EXTERNAL_BORROWING -> externalBorrowing
+        TransactionType.EXTERNAL_INVESTMENT_DISBURSED -> externalInvestmentDisbursed
+        TransactionType.EXTERNAL_INVESTMENT_PRINCIPAL_RETURN -> externalInvestmentReturn
+        TransactionType.EXTERNAL_INVESTMENT_INTEREST -> externalInvestmentInterest
     }
 
     fun periodLabel(period: PeriodFilter): String = when (period) {
