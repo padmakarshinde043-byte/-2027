@@ -1,0 +1,122 @@
+name: Build Play Store AAB & Release Kit
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build SmartBachat Plus (AAB + APK + Play Store Files)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Gradle wrapper is executable
+        run: chmod +x ./gradlew
+
+      - name: Restore build keystore if missing
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+          fi
+
+      - name: Build Release AAB and APK
+        run: ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Package Play Store files & optionally sign with Upload Keystore
+        id: package
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          rm -rf dist-play-store
+          mkdir -p dist-play-store
+
+          AAB_SRC="app/build/outputs/bundle/release/app-release.aab"
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$UPLOAD_STORE_PASSWORD" ] && [ -n "$UPLOAD_KEY_ALIAS" ] && [ -n "$UPLOAD_KEY_PASSWORD" ]; then
+            echo "Upload keystore secrets detected — signing AAB and APK for Google Play Store..."
+            echo "$UPLOAD_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > /tmp/upload-keystore.jks
+
+            # Re-sign AAB cleanly with Play Store Upload Keystore
+            cp "$AAB_SRC" dist-play-store/SmartBachatPlus-release.aab
+            zip -q -d dist-play-store/SmartBachatPlus-release.aab "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" || true
+            jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+              -keystore /tmp/upload-keystore.jks \
+              -storepass "$UPLOAD_STORE_PASSWORD" \
+              -keypass "$UPLOAD_KEY_PASSWORD" \
+              dist-play-store/SmartBachatPlus-release.aab \
+              "$UPLOAD_KEY_ALIAS"
+            jarsigner -verify dist-play-store/SmartBachatPlus-release.aab
+
+            # Re-sign APK cleanly with zipalign + apksigner
+            BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+            cp "$APK_SRC" /tmp/unsigned-app.apk
+            zip -q -d /tmp/unsigned-app.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" || true
+            "$BUILD_TOOLS/zipalign" -f -p 4 /tmp/unsigned-app.apk /tmp/aligned-app.apk
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks /tmp/upload-keystore.jks \
+              --ks-key-alias "$UPLOAD_KEY_ALIAS" \
+              --ks-pass "env:UPLOAD_STORE_PASSWORD" \
+              --key-pass "env:UPLOAD_KEY_PASSWORD" \
+              --out dist-play-store/SmartBachatPlus-release.apk \
+              /tmp/aligned-app.apk
+            "$BUILD_TOOLS/apksigner" verify dist-play-store/SmartBachatPlus-release.apk
+
+            echo "signed_for_play=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Upload keystore secrets not configured. Exporting development-signed AAB/APK for testing only. Google Play requires signing with your private Upload Keystore."
+            cp "$AAB_SRC" dist-play-store/SmartBachatPlus-debug-signed.aab
+            cp "$APK_SRC" dist-play-store/SmartBachatPlus-debug-signed.apk
+            echo "signed_for_play=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Copy all Play Store assets and policy/listing documents
+          if [ -d play-store ]; then
+            cp -f play-store/*.png dist-play-store/ 2>/dev/null || true
+            cp -f play-store/*.html dist-play-store/ 2>/dev/null || true
+            cp -f play-store/*.md dist-play-store/ 2>/dev/null || true
+          fi
+
+          ls -lh dist-play-store/
+
+      - name: Cleanup temporary signing files
+        if: always()
+        run: rm -f /tmp/upload-keystore.jks /tmp/unsigned-app.apk /tmp/aligned-app.apk
+
+      - name: Upload Play Store Package Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartBachatPlus-PlayStore-Package
+          path: dist-play-store/
+          retention-days: 90
+
+      - name: Create GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-play-store/*
+          generate_release_notes: true
