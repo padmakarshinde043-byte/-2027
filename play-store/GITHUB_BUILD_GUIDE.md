@@ -6,8 +6,14 @@
 
 ## पायरी 1: AI Studio मधून GitHub वर Push करा
 1. AI Studio मधील **Settings / Export** मेनूमधून **Push to GitHub** निवडा.
-2. नवीन (किंवा तुमचे सध्याचे) **GitHub Repository** निवडून कोड Push करा.
-3. Push होताच **GitHub → Actions** टॅबमध्ये **`Build Play Store AAB & Release Kit`** हे आपोआप सुरू होईल.
+2. नवीन (किंवा तुमचे सध्याचे) **Private GitHub Repository** निवडून कोड Push करा.
+3. Push केल्यानंतर **`app/google-services.json`** जोडा *(AI Studio सुरक्षेसाठी ही फाईल GitHub वर पाठवत नाही)*:
+   - AI Studio फाईल एक्सप्लोररमधून `app/google-services.json` मधील पूर्ण मजकूर कॉपी करा.
+   - GitHub Repo → **Settings → Secrets and variables → Actions → New repository secret**:
+     - **Name:** `GOOGLE_SERVICES_JSON`
+     - **Secret:** कॉपी केलेला संपूर्ण JSON मजकूर पेस्ट करा व **Add secret** दाबा.
+   - *(किंवा Repo **Private** असल्यास थेट GitHub वरील `app/` फोल्डरमध्ये `google-services.json` अपलोड करू शकता.)*
+4. आता **GitHub → Actions → Build Play Store AAB & Release Kit → Run workflow** दाबा.
 
 ## पायरी 2: AAB, APK व Play Store फाईल्स डाउनलोड करा
 1. GitHub वरील तुमच्या repo मध्ये **Actions** टॅब उघडा.
