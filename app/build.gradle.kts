@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.google.services)
+    // alias(libs.plugins.google.services)
 }
 
 android {
@@ -14,8 +14,8 @@ android {
         applicationId = "com.padmakarshinde.smartbachatplus"
         minSdk = 24
         targetSdk = 36
-        versionCode = 21
-        versionName = "2.1.1"
+        versionCode = 22
+        versionName = "2.2.0"
     }
 
     signingConfigs {
@@ -70,11 +70,11 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.coroutines.play.services)
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.firestore)
-    implementation(libs.firebase.auth)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.googleid)
+    // implementation(libs.kotlinx.coroutines.play.services)
+    // implementation(platform(libs.firebase.bom))
+    // implementation(libs.firebase.firestore)
+    // implementation(libs.firebase.auth)
+    // implementation(libs.androidx.credentials)
+    // implementation(libs.androidx.credentials.play.services.auth)
+    // implementation(libs.googleid)
 }

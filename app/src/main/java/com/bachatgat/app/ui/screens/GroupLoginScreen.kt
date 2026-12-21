@@ -126,7 +126,8 @@ fun GroupLoginScreen(
     snackbarHostState: SnackbarHostState,
     onSearchGroup: (String, () -> Unit) -> Unit,
     onLoginMember: suspend (groupCode: String, memberId: String, password: String) -> OfficerAuthResult,
-    onUnlockSuperAdminPin: suspend (pin: String, confirmPin: String?) -> OfficerAuthResult,
+    onOpenSuperAdminDialog: () -> Unit = {},
+    onUnlockSuperAdminPin: suspend (pin: String, confirmPin: String?, setupKey: String?) -> OfficerAuthResult,
     onShareApp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -288,9 +289,8 @@ fun GroupLoginScreen(
                                     lastSecretTapMillis = now
                                     if (secretTapCount >= 5) {
                                         secretTapCount = 0
-                                        if (uiState.isSuperAdminEmail) {
-                                            showSuperAdminPinDialog = true
-                                        }
+                                        onOpenSuperAdminDialog()
+                                        showSuperAdminPinDialog = true
                                     }
                                 }
                             )
@@ -700,11 +700,11 @@ fun GroupLoginScreen(
         )
     }
 
-    if (showSuperAdminPinDialog && uiState.isSuperAdminEmail) {
+    if (showSuperAdminPinDialog) {
         SuperAdminPinDialog(
             hasPinConfigured = uiState.hasSuperAdminPinConfigured,
-            onVerifyOrCreatePin = { pin, confirm ->
-                val res = onUnlockSuperAdminPin(pin, confirm)
+            onVerifyOrCreatePin = { pin, confirm, setupKey ->
+                val res = onUnlockSuperAdminPin(pin, confirm, setupKey)
                 if (res is OfficerAuthResult.Success) {
                     showSuperAdminPinDialog = false
                 }
@@ -807,13 +807,14 @@ private fun LoginBottomBarButton(
 @Composable
 private fun SuperAdminPinDialog(
     hasPinConfigured: Boolean,
-    onVerifyOrCreatePin: suspend (pin: String, confirmPin: String?) -> OfficerAuthResult,
+    onVerifyOrCreatePin: suspend (pin: String, confirmPin: String?, setupKey: String?) -> OfficerAuthResult,
     onDismiss: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
+    var setupKey by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -855,6 +856,18 @@ private fun SuperAdminPinDialog(
                         colors = fintechTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedTextField(
+                        value = setupKey,
+                        onValueChange = {
+                            setupKey = it
+                            errorMsg = null
+                        },
+                        label = { Text("Setup Key") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = fintechTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 if (!errorMsg.isNullOrBlank()) {
                     Text(
@@ -870,14 +883,19 @@ private fun SuperAdminPinDialog(
                 onClick = {
                     scope.launch {
                         busy = true
-                        when (val res = onVerifyOrCreatePin(pin, if (hasPinConfigured) null else confirmPin)) {
+                        val res = onVerifyOrCreatePin(
+                            pin,
+                            if (hasPinConfigured) null else confirmPin,
+                            if (hasPinConfigured) null else setupKey
+                        )
+                        when (res) {
                             is OfficerAuthResult.Success -> Unit
                             is OfficerAuthResult.Error -> errorMsg = res.message
                         }
                         busy = false
                     }
                 },
-                enabled = !busy && pin.length >= 4
+                enabled = !busy && pin.length >= 4 && (hasPinConfigured || (confirmPin.length >= 4 && setupKey.isNotBlank()))
             ) {
                 Text(strings.unlockAction)
             }

@@ -1,9 +1,9 @@
 # SmartBachat Plus — Google Play Store Listing & Compliance Kit
 
 > **Package Name (`applicationId`):** `com.padmakarshinde.smartbachatplus`
-> **Version:** `2.1.0` (`versionCode: 20`)
+> **Version:** `2.2.0` (`versionCode: 22`)
 > **Target SDK:** `36` | **Min SDK:** `24` (Android 7.0+)
-> **Release Bundle:** `play-store/SmartBachatPlus-v2.1.0.aab` (also at `app/build/outputs/bundle/release/app-release.aab`)
+> **Release Bundle (from GitHub Actions):** `SmartBachatPlus-release.aab` (also at `app/build/outputs/bundle/release/app-release.aab`)
 > **Play Store Icon:** `play-store/play-store-icon-512x512.png` (`512x512`, 24-bit opaque PNG, no alpha)
 > **Feature Graphic:** `play-store/feature-graphic-1024x500.png` (`1024x500`, 24-bit opaque PNG, no alpha)
 > **Privacy Policy HTML:** `play-store/privacy-policy.html`
@@ -14,20 +14,14 @@
 ## ⚠️ IMPORTANT BEFORE UPLOADING TO GOOGLE PLAY CONSOLE
 
 1. **Upload Keystore Signing (CRITICAL):**
-   The pre-built `.aab` in this project is signed with the workspace's development key (`debug.keystore`) so it can be tested immediately. **Google Play Console will reject an AAB signed with a debug certificate.**
-   Before uploading to Play Console:
-   - Open this project in **Android Studio**.
-   - Go to **Build → Generate Signed App Bundle / APK → Android App Bundle (`.aab`)**.
-   - Click **Create new...** to generate your own private **Upload Keystore (`.jks`)** and store the `.jks` file and passwords safely offline (never share or commit it to GitHub).
-   - Select **release** build variant and export the signed `app-release.aab`.
-   - Enable **Play App Signing** when uploading to Play Console.
-   - Add the Play App Signing **SHA-1 and SHA-256** fingerprints from **Play Console → Setup → App integrity** into your Firebase project settings so **Google Sign-In** continues to work on Play Store installs!
+   Use the **`SmartBachatPlus-release.aab`** artifact built and signed with your **Upload Keystore** via GitHub Actions (`.github/workflows/build-play-store-release.yml`). **Google Play Console rejects debug-signed AABs.**
+   - **No Firebase / No Google Sign-In:** Starting with `v2.2.0`, SmartBachat Plus uses direct **Group Code + Member/Officer Password** login with HTTPS sync to `https://bachatgat.savezpschools.in`, so no SHA-1 fingerprints or `google-services.json` are needed!
 
 2. **Host Privacy Policy & Account Deletion Pages:**
-   Upload `play-store/privacy-policy.html` and `play-store/delete-account.html` to a free HTTPS host (e.g., GitHub Pages, Google Sites, Netlify, or Firebase Hosting) and paste those public HTTPS URLs into **Play Console → App content**.
+   Use your HTTPS URLs on `https://bachatgat.savezpschools.in/privacy-policy.html` and `https://bachatgat.savezpschools.in/delete-account.html` (or GitHub Pages) in **Play Console → App content**.
 
 3. **Create a Reviewer Demo Group (App Access):**
-   Because the app uses Google Sign-In + Group Code login, create one non-personal demo group (e.g., `DEMO01`) with a test member before submitting so Google reviewers can test all features.
+   Create one non-personal demo group (e.g., `DEMO01`) with a test member via Super Admin before submitting so Google Play reviewers can test all features without needing personal data.
 
 ---
 
@@ -57,14 +51,14 @@ KEY FEATURES:
 • External Borrowings & Investments Ledger: Log loans taken by the group from banks or other SHGs alongside external investments (such as bank FDs or funds lent to other groups) with suggested interest calculation so officers can record actual paid/received interest into monthly expenses or income.
 • Automatic Monthly Summary & 23-Column Master Register: Track total group corpus, pending savings, pending EMIs, bank balance, cash on hand, monthly income, and monthly expenses in one place.
 • PDF, Excel & WhatsApp Summaries: Generate clean monthly PDF reports, Excel spreadsheets, and formatted WhatsApp-ready text summaries using Android's standard share sheet and Storage Access Framework (no broad storage permission required).
-• Local Backup & Cloud Sync: Create local JSON backups and synchronize group data securely via Firebase Cloud Firestore after Google Sign-In.
+• Local Backup & Cloud Sync: Create local JSON backups and synchronize group records securely over HTTPS with your group cloud ledger.
 • Officer-Protected Editing: Only authorized President and Secretary accounts can add or update financial records, while regular members have read-only access to group transparency screens.
 
 PRIVACY & SECURITY:
 • Uses only minimal permissions (Internet and Network State).
 • Zero ads, zero third-party ad tracking, and zero data selling.
 • Passwords are stored using salted cryptographic hashing.
-• Cloud records are protected by HTTPS encryption and authenticated Firebase rules.
+• All cloud synchronization runs over encrypted HTTPS connections with token-authenticated access.
 
 Support & Group Registration Inquiries:
 Email: padmakarshinde043@gmail.com
@@ -98,7 +92,7 @@ SmartBachat Plus हे केवळ बचत गटांच्या अं�
 • बाह्य कर्ज व बाह्य गुंतवणूक: बँक किंवा इतर बचत गटाकडून घेतलेले कर्ज आणि बँक FD किंवा इतर गटाला दिलेले कर्ज यांची स्वतंत्र नोंद ठेवा. सुचवलेल्या व्याजासह अधिकारी प्रत्यक्ष दिलेले/मिळालेले व्याज खर्च किंवा उत्पन्नात नोंदवू शकतात.
 • एकूण संचित निधी व मास्टर रजिस्टर: मासिक जमा-खर्च, थकबाकी, बँक शिल्लक, रोख शिल्लक आणि 23-स्तंभी मास्टर रजिस्टर एका क्लिकवर उपलब्ध.
 • PDF, Excel आणि WhatsApp अहवाल: मासिक अहवाल PDF व Excel मध्ये सेव्ह करा किंवा थेट WhatsApp वर शेअर करा (कोणत्याही अतिरिक्त स्टोरेज परवानगीशिवाय).
-• लोकल बॅकअप आणि Firebase सिंक: गटाचा डेटा फोनवर JSON बॅकअपमध्ये सुरक्षित ठेवता येतो आणि Google Sign-In द्वारे Firebase वर सिंक करता येतो.
+• लोकल बॅकअप आणि क्लाउड सिंक: गटाचा डेटा फोनवर JSON बॅकअपमध्ये सुरक्षित ठेवता येतो आणि HTTPS द्वारे सुरक्षित क्लाउड सर्व्हरवर सिंक करता येतो.
 • पदाधिकारी नियंत्रित संपादन: आर्थिक नोंदींमध्ये बदल करण्याचे अधिकार फक्त अध्यक्ष व सचिवांना असून सदस्य सर्व हिशोब पारदर्शकपणे पाहू शकतात.
 
 गोपनीयता व सुरक्षा:
@@ -112,26 +106,22 @@ SmartBachat Plus हे केवळ बचत गटांच्या अं�
 
 ---
 
-## 3. Release Notes — Version 2.1.0 (20)
+## 3. Release Notes — Version 2.2.0 (22)
 
 ### English (en-US)
 ```text
-SmartBachat Plus v2.1.0:
-• Added External Borrowings (बाह्य कर्ज) and External Investments (बाह्य गुंतवणूक) ledgers with suggested interest recording into monthly expense and income.
-• Included External Investments in Total Group Corpus and updated Master Register & monthly reports.
-• Moved Total Member Accounts to the top row with a 24-member limit per group.
-• Moved Group Rules & Notices into Tools and removed footer links.
-• Improved scrolling speed and overall app responsiveness.
+SmartBachat Plus v2.2.0:
+• Direct Group Code + Member/Officer Password login on launch (no external Google Sign-In required).
+• Upgraded cloud synchronization over dedicated HTTPS server for faster, reliable multi-device updates.
+• Includes External Borrowings and External Investments ledgers, 24-member limit per group, and improved performance.
 ```
 
 ### Marathi (mr-IN)
 ```text
-SmartBachat Plus आवृत्ती 2.1.0:
-• मुख्य पानावर 'बाह्य कर्ज' आणि 'बाह्य गुंतवणूक' हे दोन नवीन विभाग सुचवलेल्या व्याज नोंदीसह जोडले.
-• बाह्य गुंतवणूक 'एकूण संचित निधी', मास्टर रजिस्टर आणि मासिक अहवालात समाविष्ट केली.
-• 'एकूण सभासद खाते' वरच्या ओळीत हलवून प्रति गट 24 सदस्यांची मर्यादा लागू केली.
-• 'बचत गट नियम व सूचना' साधने विभागात हलवले व तळाची अनावश्यक पट्टी काढली.
-• अ‍ॅपचा वेग आणि स्क्रोलिंग कार्यक्षमता सुधारली.
+SmartBachat Plus आवृत्ती 2.2.0:
+• आता थेट गट कोड, सभासद नाव आणि पासवर्डद्वारे त्वरित लॉगिन (Google Sign-In ची आवश्यकता नाही).
+• अधिक वेगवान आणि विश्वासार्ह क्लाउड सिंकसाठी समर्पित HTTPS सर्व्हर जोडला आहे.
+• बाह्य कर्ज, बाह्य गुंतवणूक, 24-सदस्य मर्यादा आणि संपूर्ण मासिक अहवाल सुधारणांसह.
 ```
 
 ---
@@ -140,8 +130,7 @@ SmartBachat Plus आवृत्ती 2.1.0:
 
 ### Category & Tags
 - **App or Game:** App
-- **Category:** **Finance** *(or **Productivity** / **Business** — **Finance** is accurate if you declare NO personal lending in Financial Features)*
-- **Recommended Safe Category:** **Finance** (with Financial Features declaration checked ONLY as *"My app doesn't provide any financial features"* OR check exact bookkeeping/expense-tracking option — **DO NOT** check Personal Loans / Banking / Crypto / Payments!).
+- **Category:** **Finance** (with Financial Features declaration checked ONLY as *"My app doesn't provide any financial features"* — **DO NOT** check Personal Loans / Banking / Crypto / Payments!).
 - **Tags:** `Finance`, `Budgeting`, `Personal finance`, `Bookkeeping`
 - **Contact Email:** `padmakarshinde043@gmail.com`
 
@@ -150,53 +139,49 @@ SmartBachat Plus आवृत्ती 2.1.0:
 
 ### Content Rating (IARC Questionnaire)
 - Violence / Sexual content / Profanity / Drugs / Gambling: **No** to all.
-- Users interact / share info publicly with strangers? **No** (private group-code circles only, no public chat or user discovery).
+- Users interact / share info publicly with strangers? **No** (private group-code circles only).
 - Digital purchases / in-app billing? **No**.
 - Expected Rating: **Everyone / PEGI 3 / Rated for 3+**
 
 ### Target Audience
-- Target age group: **18 and over** (recommended so no Families Policy review triggers).
+- Target age group: **18 and over**
 
-### News / Government / COVID / Health Apps
+### News / Government / Financial Apps
 - Is your app a news app? **No**
 - Is your app affiliated with a government entity? **No**
-- Financial Features Declaration: Select **"My app doesn't provide any financial features"** (because it is an offline/cloud bookkeeping calculator & register — NOT a bank, lender, payment processor, or investment broker).
+- Financial Features Declaration: Select **"My app doesn't provide any financial features"**
 
-### Data Safety Form Answers (Exact Match to Codebase)
-- Does your app collect or share any required user data types? **Yes** (collected via Firebase Auth & Firestore; **NOT shared** with third parties/advertisers)
-- Is all user data encrypted in transit? **Yes** (HTTPS / TLS via Firebase)
-- Do you provide a way for users to request data deletion? **Yes** → Paste your hosted URL for `delete-account.html`
-- Data types collected (**Collected only, NOT shared, NOT ephemeral, Required for core cloud functionality**):
-  - **Personal info → Name** (App functionality / Account management)
-  - **Personal info → Email address** (Google Sign-In authentication & account management)
+### Data Safety Form Answers (Exact Match to v2.2.0 Codebase)
+- Does your app collect or share any required user data types? **Yes** (collected for group ledger sync; **NOT shared** with third parties/advertisers)
+- Is all user data encrypted in transit? **Yes** (HTTPS / TLS)
+- Do you provide a way for users to request data deletion? **Yes** → `https://bachatgat.savezpschools.in/delete-account.html` (or your GitHub Pages URL)
+- Data types collected (**Collected only, NOT shared, Required for core group sync**):
+  - **Personal info → Name** (App functionality / Group member identification)
   - **Personal info → Phone number** (Optional member contact record inside group ledger)
-  - **Personal info → User IDs** (Firebase Auth UID)
   - **Financial info → Other financial info** (Manually entered SHG savings/loan/expense bookkeeping entries)
-- Location, Contacts, SMS, Call Logs, Photos/Videos, Audio, Device IDs for Ads: **Not collected**
+- Email address, Location, Contacts, SMS, Call Logs, Photos/Videos, Audio, Device IDs for Ads: **Not collected**
 
 ### Permissions Check (`AndroidManifest.xml`)
 - `android.permission.INTERNET` (Normal)
 - `android.permission.ACCESS_NETWORK_STATE` (Normal)
-- Zero dangerous/restricted permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_*`, `CAMERA`, `LOCATION`, `SMS`, `CONTACTS`, `REQUEST_INSTALL_PACKAGES` are NOT used).
+- Zero dangerous/restricted permissions.
 
 ### App Access Instructions (Paste into Play Console → App content → App access)
 ```text
-SmartBachat Plus requires Google Sign-In on first launch to authenticate cloud sync via Firebase, followed by entering a Self Help Group (SHG) code.
+SmartBachat Plus uses Group Code + Member Name + Password login to access isolated Self Help Group (SHG) ledgers.
 
 To review the app:
-1. Tap "प्रवेश करा" (Enter) on the start screen and sign in using any Google account.
-2. On the Group Code screen, enter the demo group code: [INSERT_DEMO_GROUP_CODE]
-3. Select the demo member name: [INSERT_DEMO_MEMBER_NAME]
-4. Enter the test password: [INSERT_DEMO_PASSWORD]
+1. On the Group Login screen, enter the demo Group Code: [INSERT_DEMO_GROUP_CODE]
+2. Tap "पुढे जा / लॉगिन" or select the demo member name: [INSERT_DEMO_MEMBER_NAME]
+3. Enter the test password: [INSERT_DEMO_PASSWORD]
 
-Note: Before submitting, please create a demo group in the Super Admin dashboard with sample non-personal entries and replace the bracketed placeholders above with real working credentials.
+Note: Before submitting, create a demo group in the Super Admin dashboard with sample non-personal entries and replace the bracketed placeholders above with real working credentials.
 ```
 
 ### Screenshot Checklist (Upload manually to Play Console)
-Capture **4 to 8 portrait phone screenshots** (`1080 × 1920` or `1080 × 2400`, PNG/JPG, 16:9 or 9:19.5 ratio) from your device/emulator:
-1. Start / Entry screen (`SmartBachat Plus` branding)
-2. Group Code login screen (use a sample group name, not real personal phones)
-3. Main Home Dashboard showing `एकूण संचित निधी`, `एकूण सभासद खाते (X / 24)`, `बाह्य कर्ज`, `बाह्य गुंतवणूक`
-4. External Borrowings (`बाह्य कर्ज`) or External Investments (`बाह्य गुंतवणूक`) screen
-5. 23-column Master Register / Monthly Report screen
-6. Tools screen showing `Firebase सिंक`, `लोकल बॅकअप`, `बचत गट नियम व सूचना`
+Capture **4 to 8 portrait phone screenshots** (`1080 × 1920` or `1080 × 2400`, PNG/JPG):
+1. Group Code login screen (`SmartBachat Plus` branding)
+2. Main Home Dashboard showing `एकूण संचित निधी`, `एकूण सभासद खाते (X / 24)`, `बाह्य कर्ज`, `बाह्य गुंतवणूक`
+3. External Borrowings (`बाह्य कर्ज`) or External Investments (`बाह्य गुंतवणूक`) screen
+4. 23-column Master Register / Monthly Report screen
+5. Tools screen showing `क्लाउड सिंक`, `लोकल बॅकअप`, `बचत गट नियम व सूचना`

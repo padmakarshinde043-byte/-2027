@@ -53,23 +53,9 @@ jobs:
             echo "Generated temporary debug.keystore for Gradle packaging."
           fi
 
-      - name: Restore app/google-services.json from GitHub Secret
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      - name: Check optional google-services.json (not required for HostKarle sync)
         run: |
-          if [ -f app/google-services.json ]; then
-            echo "app/google-services.json already exists in repository."
-          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
-          elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 -d > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
-          else
-            echo "::error::Missing app/google-services.json! Add GitHub Secret 'GOOGLE_SERVICES_JSON' (paste full contents of app/google-services.json) OR upload app/google-services.json to your PRIVATE GitHub repo under app/google-services.json."
-            exit 1
-          fi
+          echo "Firebase/Google Sign-In removed; app uses HostKarle REST sync directly."
 
       - name: Build Release AAB and APK
         run: ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
@@ -96,7 +82,7 @@ jobs:
             # Re-sign AAB cleanly with Play Store Upload Keystore
             cp "$AAB_SRC" dist-play-store/SmartBachatPlus-release.aab
             zip -q -d dist-play-store/SmartBachatPlus-release.aab "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" || true
-            jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+            jarsigner -digestalg SHA-256 \
               -keystore /tmp/upload-keystore.jks \
               -storepass "$UPLOAD_STORE_PASSWORD" \
               -keypass "$UPLOAD_KEY_PASSWORD" \
@@ -105,7 +91,8 @@ jobs:
             jarsigner -verify dist-play-store/SmartBachatPlus-release.aab
 
             # Re-sign APK cleanly with zipalign + apksigner
-            BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+            SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            BUILD_TOOLS="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
             cp "$APK_SRC" /tmp/unsigned-app.apk
             zip -q -d /tmp/unsigned-app.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" || true
             "$BUILD_TOOLS/zipalign" -f -p 4 /tmp/unsigned-app.apk /tmp/aligned-app.apk

@@ -40,7 +40,7 @@
     <h1>Privacy Policy — SmartBachat Plus</h1>
     <p class="meta">
       <strong>Package:</strong> com.padmakarshinde.smartbachatplus &nbsp;|&nbsp;
-      <strong>Effective Date:</strong> December 20, 2026 &nbsp;|&nbsp;
+      <strong>Effective Date:</strong> December 21, 2026 &nbsp;|&nbsp;
       <strong>Contact:</strong> <a href="mailto:padmakarshinde043@gmail.com">padmakarshinde043@gmail.com</a>
     </p>
 
@@ -50,16 +50,16 @@
 
     <h2>1. Information We Collect</h2>
     <ul>
-      <li><strong>Account Authentication Data:</strong> When you sign in with Google Sign-In via Firebase Authentication, we process your Google email address, display name, and unique Firebase User ID (UID) to authenticate access and protect group records.</li>
-      <li><strong>Group &amp; Member Records:</strong> Group officers enter group names, unique group codes, member names, optional phone numbers, roles (President, Secretary, Member), and group rules/notices.</li>
+      <li><strong>Group Access Credentials:</strong> Group Code, selected member or officer role (President, Secretary, Member), and salted password hashes used solely to authenticate access to your group's records.</li>
+      <li><strong>Group &amp; Member Records:</strong> Group officers enter group names, unique group codes, member names, optional phone numbers, roles, and group rules/notices.</li>
       <li><strong>Bookkeeping Entries:</strong> Savings entries, internal loan records, repayments, interest calculations, late fees, external borrowings, external investments, and monthly income/expense entries created by group officers.</li>
-      <li><strong>Passwords:</strong> Group/member passwords are stored strictly as salted cryptographic hashes — plain-text passwords are not stored in the cloud database.</li>
+      <li><strong>Passwords:</strong> Group, member, and officer passwords are stored strictly as salted cryptographic hashes — plain-text passwords are not stored in the cloud database.</li>
     </ul>
 
     <h2>2. How We Use Information</h2>
     <ul>
       <li>To display accurate group ledgers, member passbooks, monthly reports, and 23-column master registers.</li>
-      <li>To synchronize authorized group data across devices via Google Firebase Cloud Firestore.</li>
+      <li>To synchronize authorized group data across devices over encrypted HTTPS with our dedicated cloud database (`bachatgat.savezpschools.in`).</li>
       <li>To enforce role-based access (read-only access for members, authorized editing for officers, group management for the administrator).</li>
       <li>To enable user-initiated local JSON backups and PDF/Excel/WhatsApp report exports using Android's standard share sheet and Storage Access Framework.</li>
     </ul>
@@ -68,13 +68,13 @@
     <p>SmartBachat Plus requests only <code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code>. It does <strong>not</strong> request access to contacts, SMS, call logs, location, camera, microphone, or broad external storage permissions.</p>
 
     <h2>4. Data Sharing &amp; Advertising</h2>
-    <p>We do <strong>not</strong> display advertisements, do <strong>not</strong> sell or rent personal data, and do <strong>not</strong> share data with third-party marketers or analytics brokers. Cloud storage is hosted on Google Firebase infrastructure solely to operate app functionality.</p>
+    <p>We do <strong>not</strong> display advertisements, do <strong>not</strong> sell or rent personal data, and do <strong>not</strong> share data with third-party marketers or analytics brokers. Cloud records are stored solely to operate group synchronization.</p>
 
     <h2>5. Data Security &amp; Retention</h2>
-    <p>All data transmitted between the app and Firebase is encrypted in transit over HTTPS/TLS. Group data is retained only as long as the group remains active or until deletion is requested by the group administrator or account holder.</p>
+    <p>All data transmitted between the app and the cloud API is encrypted in transit over HTTPS/TLS. Group data is retained only as long as the group remains active or until deletion is requested by the group administrator or officer.</p>
 
     <h2>6. Account &amp; Data Deletion</h2>
-    <p>Users and group administrators may request deletion of their account profile or group data at any time by emailing <a href="mailto:padmakarshinde043@gmail.com">padmakarshinde043@gmail.com</a> from their registered Google email address (subject: <em>SmartBachat Plus Data Deletion Request</em>). Verified deletion requests are completed within 7 business days.</p>
+    <p>Users and group administrators may request deletion of their member profile or group data at any time by emailing <a href="mailto:padmakarshinde043@gmail.com">padmakarshinde043@gmail.com</a> (subject: <em>SmartBachat Plus Data Deletion Request</em>) with their Group Code and Member Name. Verified deletion requests are completed within 7 business days.</p>
 
     <h2>7. Children's Privacy</h2>
     <p>SmartBachat Plus is intended for adults (18 years and older) managing Self Help Group records and does not knowingly collect personal information from children.</p>
@@ -90,11 +90,11 @@
     <h1>गोपनीयता धोरण (Privacy Policy) — SmartBachat Plus</h1>
     <p>SmartBachat Plus हे बचत गटांच्या अंतर्गत हिशोब नोंदीसाठी (Bookkeeping व Ledger) बनवलेले अ‍ॅप आहे. हे अ‍ॅप कोणतेही वैयक्तिक कर्ज देत नाही, पैसे वितरित करत नाही किंवा कोणत्याही बँक अथवा शासकीय संस्थेशी संलग्न नाही.</p>
     <ul>
-      <li><strong>संकलित माहिती:</strong> Google Sign-In द्वारे तुमचा ईमेल, नाव व User ID; तसेच गटाच्या पदाधिकाऱ्यांनी स्वतः नोंदवलेले गटाचे नाव, गट कोड, सभासदांची नावे, ऐच्छिक मोबाईल क्रमांक आणि जमा-खर्चाच्या नोंदी.</li>
-      <li><strong>वापर:</strong> गटाचा हिशोब, पासबुक, मासिक अहवाल, PDF/Excel निर्यात आणि Firebase क्लाउड सिंकसाठीच ही माहिती वापरली जाते.</li>
+      <li><strong>संकलित माहिती:</strong> गटाच्या पदाधिकाऱ्यांनी स्वतः नोंदवलेले गटाचे नाव, गट कोड, सभासदांची नावे, ऐच्छिक मोबाईल क्रमांक, सुरक्षित हॅश केलेले पासवर्ड आणि जमा-खर्चाच्या नोंदी.</li>
+      <li><strong>वापर:</strong> गटाचा हिशोब, पासबुक, मासिक अहवाल, PDF/Excel निर्यात आणि सुरक्षित HTTPS क्लाउड सिंकसाठीच ही माहिती वापरली जाते.</li>
       <li><strong>जाहिराती व शेअरिंग:</strong> अ‍ॅपमध्ये कोणत्याही जाहिराती नाहीत आणि तुमचा डेटा कोणालाही विकला किंवा शेअर केला जात नाही.</li>
       <li><strong>परवानग्या:</strong> फक्त इंटरनेट (<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>) परवानग्या वापरल्या जातात.</li>
-      <li><strong>डेटा हटवण्याची विनंती:</strong> खाते किंवा गटाचा डेटा कायमचा हटवण्यासाठी नोंदणीकृत ईमेलवरून <a href="mailto:padmakarshinde043@gmail.com">padmakarshinde043@gmail.com</a> वर ईमेल पाठवा.</li>
+      <li><strong>डेटा हटवण्याची विनंती:</strong> खाते किंवा गटाचा डेटा कायमचा हटवण्यासाठी गट कोड व नावासह <a href="mailto:padmakarshinde043@gmail.com">padmakarshinde043@gmail.com</a> वर ईमेल पाठवा.</li>
     </ul>
   </div>
 </body>

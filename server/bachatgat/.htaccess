@@ -1,0 +1,31 @@
+# SmartBachat Plus isolated subdomain configuration for https://bachatgat.savezpschools.in/
+# Does NOT affect savezpschools.in, mahasangh.in, or omr.savezpschools.in
+
+Options -Indexes
+DirectoryIndex api.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Pass Authorization: Bearer <token> header to PHP on Apache / LiteSpeed cPanel hosts
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+# Block direct web access to secrets, SQL schema, and documentation files
+<FilesMatch "^(config\.php|config\.sample\.php|.*\.(sql|md|log|bak|env))$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+AddDefaultCharset UTF-8

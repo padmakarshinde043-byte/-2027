@@ -18,6 +18,15 @@ private val Context.userPreferencesDataStore: DataStore<Preferences> by preferen
     name = "bachat_gat_prefs"
 )
 
+data class StoredHostKarleSession(
+    val token: String,
+    val role: String,
+    val groupId: String?,
+    val officerRole: String?,
+    val elevated: Boolean,
+    val expiresAtMillis: Long
+)
+
 class UserPreferencesRepository(private val context: Context) {
 
     private object Keys {
@@ -27,12 +36,21 @@ class UserPreferencesRepository(private val context: Context) {
         val PRESIDENT_PWD_HASH = stringPreferencesKey("president_pwd_hash")
         val SECRETARY_PWD_HASH = stringPreferencesKey("secretary_pwd_hash")
         val ELEVATED_PWD_HASH = stringPreferencesKey("elevated_pwd_hash")
+        val HAS_SERVER_PRESIDENT_PWD = booleanPreferencesKey("has_server_president_pwd")
+        val HAS_SERVER_SECRETARY_PWD = booleanPreferencesKey("has_server_secretary_pwd")
         val SUPER_ADMIN_PIN_HASH = stringPreferencesKey("super_admin_pin_hash")
         val CLOUD_SYNC_GROUP_ID = stringPreferencesKey("cloud_sync_group_id")
         val CLOUD_SYNC_VERSION = longPreferencesKey("cloud_sync_version")
         val CLOUD_LAST_SYNCED_MILLIS = longPreferencesKey("cloud_last_synced_millis")
         val HAS_PENDING_LOCAL_SYNC = booleanPreferencesKey("has_pending_local_sync")
         val ESTABLISHMENT_DATE_MILLIS = longPreferencesKey("establishment_date_millis")
+
+        val HK_SESSION_TOKEN = stringPreferencesKey("hk_session_token")
+        val HK_SESSION_ROLE = stringPreferencesKey("hk_session_role")
+        val HK_SESSION_GROUP_ID = stringPreferencesKey("hk_session_group_id")
+        val HK_SESSION_OFFICER_ROLE = stringPreferencesKey("hk_session_officer_role")
+        val HK_SESSION_ELEVATED = booleanPreferencesKey("hk_session_elevated")
+        val HK_SESSION_EXPIRES_MILLIS = longPreferencesKey("hk_session_expires_millis")
     }
 
     val selectedGroupId: Flow<String?> = context.userPreferencesDataStore.data.map { prefs ->
@@ -48,11 +66,11 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val hasPresidentPassword: Flow<Boolean> = context.userPreferencesDataStore.data.map { prefs ->
-        !prefs[Keys.PRESIDENT_PWD_HASH].isNullOrBlank()
+        !prefs[Keys.PRESIDENT_PWD_HASH].isNullOrBlank() || (prefs[Keys.HAS_SERVER_PRESIDENT_PWD] ?: false)
     }
 
     val hasSecretaryPassword: Flow<Boolean> = context.userPreferencesDataStore.data.map { prefs ->
-        !prefs[Keys.SECRETARY_PWD_HASH].isNullOrBlank()
+        !prefs[Keys.SECRETARY_PWD_HASH].isNullOrBlank() || (prefs[Keys.HAS_SERVER_SECRETARY_PWD] ?: false)
     }
 
     val hasSuperAdminPin: Flow<Boolean> = context.userPreferencesDataStore.data.map { prefs ->
@@ -83,6 +101,60 @@ class UserPreferencesRepository(private val context: Context) {
 
     val establishmentDateMillis: Flow<Long?> = context.userPreferencesDataStore.data.map { prefs ->
         prefs[Keys.ESTABLISHMENT_DATE_MILLIS]
+    }
+
+    suspend fun getHostKarleSession(): StoredHostKarleSession? {
+        val prefs = context.userPreferencesDataStore.data.first()
+        val token = prefs[Keys.HK_SESSION_TOKEN]?.takeIf { it.isNotBlank() } ?: return null
+        val expires = prefs[Keys.HK_SESSION_EXPIRES_MILLIS] ?: 0L
+        if (expires > 0L && expires < System.currentTimeMillis()) {
+            clearHostKarleSession()
+            return null
+        }
+        return StoredHostKarleSession(
+            token = token,
+            role = prefs[Keys.HK_SESSION_ROLE].orEmpty(),
+            groupId = prefs[Keys.HK_SESSION_GROUP_ID],
+            officerRole = prefs[Keys.HK_SESSION_OFFICER_ROLE],
+            elevated = prefs[Keys.HK_SESSION_ELEVATED] ?: false,
+            expiresAtMillis = expires
+        )
+    }
+
+    suspend fun setHostKarleSession(
+        token: String,
+        role: String,
+        groupId: String?,
+        officerRole: String?,
+        elevated: Boolean,
+        expiresAtMillis: Long
+    ) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.HK_SESSION_TOKEN] = token
+            prefs[Keys.HK_SESSION_ROLE] = role
+            if (groupId.isNullOrBlank()) prefs.remove(Keys.HK_SESSION_GROUP_ID) else prefs[Keys.HK_SESSION_GROUP_ID] = groupId
+            if (officerRole.isNullOrBlank()) prefs.remove(Keys.HK_SESSION_OFFICER_ROLE) else prefs[Keys.HK_SESSION_OFFICER_ROLE] = officerRole
+            prefs[Keys.HK_SESSION_ELEVATED] = elevated
+            prefs[Keys.HK_SESSION_EXPIRES_MILLIS] = expiresAtMillis
+        }
+    }
+
+    suspend fun clearHostKarleSession() {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs.remove(Keys.HK_SESSION_TOKEN)
+            prefs.remove(Keys.HK_SESSION_ROLE)
+            prefs.remove(Keys.HK_SESSION_GROUP_ID)
+            prefs.remove(Keys.HK_SESSION_OFFICER_ROLE)
+            prefs.remove(Keys.HK_SESSION_ELEVATED)
+            prefs.remove(Keys.HK_SESSION_EXPIRES_MILLIS)
+        }
+    }
+
+    suspend fun setServerOfficerPasswordFlags(hasPresident: Boolean, hasSecretary: Boolean) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.HAS_SERVER_PRESIDENT_PWD] = hasPresident
+            prefs[Keys.HAS_SERVER_SECRETARY_PWD] = hasSecretary
+        }
     }
 
     suspend fun getEstablishmentDateMillis(): Long? {
@@ -158,18 +230,28 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun clearGroupSessionState() {
+    suspend fun clearGroupSessionState(preserveSuperAdminToken: Boolean = false) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs.remove(Keys.SELECTED_GROUP_ID)
             prefs.remove(Keys.LOGGED_IN_MEMBER_ID)
             prefs.remove(Keys.PRESIDENT_PWD_HASH)
             prefs.remove(Keys.SECRETARY_PWD_HASH)
             prefs.remove(Keys.ELEVATED_PWD_HASH)
+            prefs.remove(Keys.HAS_SERVER_PRESIDENT_PWD)
+            prefs.remove(Keys.HAS_SERVER_SECRETARY_PWD)
             prefs.remove(Keys.CLOUD_SYNC_GROUP_ID)
             prefs.remove(Keys.CLOUD_SYNC_VERSION)
             prefs.remove(Keys.CLOUD_LAST_SYNCED_MILLIS)
             prefs[Keys.HAS_PENDING_LOCAL_SYNC] = false
             prefs.remove(Keys.ESTABLISHMENT_DATE_MILLIS)
+            if (!preserveSuperAdminToken || prefs[Keys.HK_SESSION_ROLE] != "SUPER_ADMIN") {
+                prefs.remove(Keys.HK_SESSION_TOKEN)
+                prefs.remove(Keys.HK_SESSION_ROLE)
+                prefs.remove(Keys.HK_SESSION_GROUP_ID)
+                prefs.remove(Keys.HK_SESSION_OFFICER_ROLE)
+                prefs.remove(Keys.HK_SESSION_ELEVATED)
+                prefs.remove(Keys.HK_SESSION_EXPIRES_MILLIS)
+            }
         }
     }
 

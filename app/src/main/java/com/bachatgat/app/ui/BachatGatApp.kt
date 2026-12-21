@@ -184,8 +184,7 @@ private enum class MainTab(
 
 @Composable
 fun BachatGatApp(
-    viewModel: BachatGatViewModel,
-    @Suppress("UNUSED_PARAMETER") onGoogleSignOutClick: () -> Unit
+    viewModel: BachatGatViewModel
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val strings = MarathiBankingStrings
@@ -373,7 +372,7 @@ fun BachatGatApp(
                     }
                 }
 
-                uiState.isSuperAdminEmail && uiState.isSuperAdminUnlocked -> {
+                uiState.isSuperAdminUnlocked -> {
                     BackHandler { viewModel.lockSuperAdminPanel() }
                     SuperAdminScreen(
                         uiState = uiState,
@@ -411,6 +410,7 @@ fun BachatGatApp(
                             viewModel.searchGroupByCode(rawCode) { _ -> onFound() }
                         },
                         onLoginMember = viewModel::loginAsMember,
+                        onOpenSuperAdminDialog = viewModel::refreshAdminStatus,
                         onUnlockSuperAdminPin = viewModel::unlockOrCreateSuperAdminPin,
                         onShareApp = ::shareSmartBachatApp
                     )
