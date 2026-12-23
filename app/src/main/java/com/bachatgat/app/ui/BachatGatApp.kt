@@ -120,6 +120,7 @@ import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.data.model.PendingEmiRow
 import com.bachatgat.app.data.model.PendingSavingRow
 import com.bachatgat.app.ui.components.BrandTopHeader
+import com.bachatgat.app.ui.components.GoldenGlowLogoBadge
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
 import com.bachatgat.app.ui.screens.AboutUsScreen
@@ -1453,44 +1454,17 @@ internal fun AppLaunchSplashOverlay(
                 .widthIn(max = 380.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val splashMotion = rememberInfiniteTransition(label = "splash_logo_motion")
-            val logoRotate by splashMotion.animateFloat(
-                initialValue = -12f,
-                targetValue = 12f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1200, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "splash_logo_rotate"
-            )
-
-            Surface(
-                shape = CircleShape,
-                color = FreshBluePrimary,
-                border = BorderStroke(3.dp, WarmGoldAccent.copy(alpha = 0.7f)),
-                shadowElevation = 10.dp,
+            GoldenGlowLogoBadge(
+                contentDescription = strings.appDisplayName,
+                size = 156.dp,
+                cornerRadius = 32.dp,
+                borderWidth = 3.2.dp,
+                glowPadding = 22.dp,
+                isIntense = true,
                 modifier = Modifier
-                    .size(144.dp)
                     .scale(logoScale.value)
                     .alpha(logoAlpha.value)
-                    .graphicsLayer { rotationZ = logoRotate }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.smart_bachat_logo),
-                        contentDescription = strings.appDisplayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                    )
-                }
-            }
+            )
 
             Spacer(modifier = Modifier.height(28.dp))
 

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.bachatgat.app.R
+import com.bachatgat.app.ui.components.GoldenGlowLogoBadge
 import com.bachatgat.app.ui.components.fintechTextFieldColors
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.CrispInkPrimary
@@ -295,13 +296,13 @@ fun AboutUsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.smart_bachat_logo),
+                GoldenGlowLogoBadge(
                     contentDescription = strings.appDisplayName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                    size = 86.dp,
+                    cornerRadius = 20.dp,
+                    borderWidth = 2.4.dp,
+                    glowPadding = 12.dp,
+                    isIntense = true
                 )
                 Text(
                     text = strings.appDisplayName,

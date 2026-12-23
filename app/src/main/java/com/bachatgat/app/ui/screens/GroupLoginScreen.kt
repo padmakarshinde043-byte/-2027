@@ -96,6 +96,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bachatgat.app.R
+import com.bachatgat.app.ui.components.GoldenGlowLogoBadge
 import com.bachatgat.app.ui.components.fintechTextFieldColors
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.CrispInkPrimary
@@ -711,47 +712,21 @@ private fun AnimatedBusyLogo(
     contentDescription: String,
     onTap: () -> Unit
 ) {
-    val rotation = if (isBusy) {
-        val transition = rememberInfiniteTransition(label = "login_logo_busy")
-        val angle by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "login_logo_spin"
-        )
-        angle
-    } else {
-        0f
-    }
-
-    Surface(
-        shape = CircleShape,
-        color = PureWhiteSurface,
-        border = BorderStroke(2.5.dp, WarmGoldAccent),
-        shadowElevation = 6.dp,
+    GoldenGlowLogoBadge(
+        contentDescription = contentDescription,
+        size = 86.dp,
+        cornerRadius = 20.dp,
+        borderWidth = if (isBusy) 3.dp else 2.2.dp,
+        glowPadding = if (isBusy) 14.dp else 10.dp,
+        isIntense = isBusy,
         modifier = Modifier
-            .size(76.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onTap
             )
             .testTag("login_brand_logo")
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.smart_bachat_logo),
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(4.dp)
-                .clip(CircleShape)
-                .graphicsLayer { rotationZ = rotation }
-        )
-    }
+    )
 }
 
 @Composable

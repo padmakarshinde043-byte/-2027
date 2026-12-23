@@ -58,6 +58,7 @@ import com.bachatgat.app.R
 import com.bachatgat.app.data.export.ReportGenerator
 import com.bachatgat.app.data.local.SavingGroupEntity
 import com.bachatgat.app.data.model.OfficerRole
+import com.bachatgat.app.ui.components.GoldenGlowLogoBadge
 import com.bachatgat.app.ui.components.pressScaleFeedback
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.theme.FreshBlueDeepText
@@ -480,13 +481,12 @@ fun GroupsToolsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.smart_bachat_logo),
+                        GoldenGlowLogoBadge(
                             contentDescription = activeGroup.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                            size = 54.dp,
+                            cornerRadius = 13.dp,
+                            borderWidth = 1.8.dp,
+                            glowPadding = 6.dp
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
