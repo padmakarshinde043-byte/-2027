@@ -69,7 +69,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Switch
 import com.bachatgat.app.data.local.SavingGroupEntity
+import com.bachatgat.app.data.remote.RemoteAppConfig
 import com.bachatgat.app.data.security.MemberPasswordGenerator
 import com.bachatgat.app.ui.components.fintechTextFieldColors
 import com.bachatgat.app.ui.i18n.LocalAppStrings
@@ -126,6 +128,8 @@ fun SuperAdminScreen(
     onOpenGroup: (SavingGroupEntity) -> Unit,
     onDeleteGroup: (String) -> Unit,
     onBackAndLock: () -> Unit,
+    remoteAppConfig: RemoteAppConfig = RemoteAppConfig(),
+    onSaveRemoteAppConfig: (RemoteAppConfig) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -151,6 +155,18 @@ fun SuperAdminScreen(
 
     var createdSuccessPair by remember { mutableStateOf<Pair<SavingGroupEntity, String>?>(null) }
     var deletingGroup by remember { mutableStateOf<SavingGroupEntity?>(null) }
+
+    var showRemoteConfigCard by remember { mutableStateOf(false) }
+    var rcAnnEnabled by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.announcementEnabled) }
+    var rcAnnTitle by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.announcementTitle) }
+    var rcAnnMsg by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.announcementMessage) }
+    var rcLatestVer by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.latestVersionCode.toString()) }
+    var rcMinVer by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.minSupportedVersionCode.toString()) }
+    var rcUpdateMsg by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.updateMessage) }
+    var rcDefSaving by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.defaultMonthlySaving.toInt().toString()) }
+    var rcDefLateFee by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.defaultLateFee.toInt().toString()) }
+    var rcDefDueDay by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.defaultDueDay.toString()) }
+    var rcDefDailyFine by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.defaultDailyFine.toInt().toString()) }
 
     fun shareGroupCodeText(group: SavingGroupEntity, presPwdHint: String) {
         val text = buildString {
@@ -557,6 +573,182 @@ fun SuperAdminScreen(
                 }
 
                 // Registered Groups Header
+                // Server-Controlled App Config (Update without Play Store release)
+                item(key = "admin_remote_config_card") {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                        border = BorderStroke(1.dp, SoftGoldBorder),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "सर्व्हर सेटिंग्ज व सूचना",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = FreshBlueDeepText
+                                    )
+                                    Text(
+                                        text = "Play Store अपडेटशिवाय सूचना व नियम बदला",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CrispInkSecondary
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { showRemoteConfigCard = !showRemoteConfigCard },
+                                    modifier = Modifier.testTag("admin_toggle_remote_config")
+                                ) {
+                                    Text(if (showRemoteConfigCard) "बंद करा" else "उघडा")
+                                }
+                            }
+
+                            if (showRemoteConfigCard) {
+                                HorizontalDivider(color = SoftGoldBorder.copy(alpha = 0.6f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "सर्व युजर्सना सूचना दाखवा",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = CrispInkPrimary
+                                    )
+                                    Switch(
+                                        checked = rcAnnEnabled,
+                                        onCheckedChange = { rcAnnEnabled = it },
+                                        modifier = Modifier.testTag("admin_announcement_switch")
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = rcAnnTitle,
+                                    onValueChange = { rcAnnTitle = it },
+                                    label = { Text("सूचनेचे शीर्षक") },
+                                    singleLine = true,
+                                    colors = fintechTextFieldColors(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = rcAnnMsg,
+                                    onValueChange = { rcAnnMsg = it },
+                                    label = { Text("सूचना मजकूर") },
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    colors = fintechTextFieldColors(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = rcDefSaving,
+                                        onValueChange = { rcDefSaving = it },
+                                        label = { Text("बचत (₹)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = fintechTextFieldColors(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = rcDefDueDay,
+                                        onValueChange = { rcDefDueDay = it },
+                                        label = { Text("अंतिम तारीख") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = fintechTextFieldColors(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = rcDefLateFee,
+                                        onValueChange = { rcDefLateFee = it },
+                                        label = { Text("लेट फी (₹)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = fintechTextFieldColors(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = rcDefDailyFine,
+                                        onValueChange = { rcDefDailyFine = it },
+                                        label = { Text("दैनंदिन दंड (₹)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = fintechTextFieldColors(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = rcLatestVer,
+                                        onValueChange = { rcLatestVer = it },
+                                        label = { Text("नवीन व्हर्जन कोड") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = fintechTextFieldColors(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = rcMinVer,
+                                        onValueChange = { rcMinVer = it },
+                                        label = { Text("किमान व्हर्जन कोड") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = fintechTextFieldColors(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = rcUpdateMsg,
+                                    onValueChange = { rcUpdateMsg = it },
+                                    label = { Text("अपडेट संदेश (ऐच्छिक)") },
+                                    singleLine = true,
+                                    colors = fintechTextFieldColors(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        onSaveRemoteAppConfig(
+                                            remoteAppConfig.copy(
+                                                announcementEnabled = rcAnnEnabled,
+                                                announcementTitle = rcAnnTitle.trim(),
+                                                announcementMessage = rcAnnMsg.trim(),
+                                                latestVersionCode = rcLatestVer.toIntOrNull() ?: remoteAppConfig.latestVersionCode,
+                                                minSupportedVersionCode = rcMinVer.toIntOrNull() ?: remoteAppConfig.minSupportedVersionCode,
+                                                updateMessage = rcUpdateMsg.trim(),
+                                                defaultMonthlySaving = rcDefSaving.toDoubleOrNull() ?: remoteAppConfig.defaultMonthlySaving,
+                                                defaultLateFee = rcDefLateFee.toDoubleOrNull() ?: remoteAppConfig.defaultLateFee,
+                                                defaultDueDay = rcDefDueDay.toIntOrNull() ?: remoteAppConfig.defaultDueDay,
+                                                defaultDailyFine = rcDefDailyFine.toDoubleOrNull() ?: remoteAppConfig.defaultDailyFine
+                                            )
+                                        )
+                                    },
+                                    enabled = !uiState.isAdminBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = FreshBluePrimary,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("admin_save_remote_config_button")
+                                ) {
+                                    Text("सर्व्हरवर जतन करा")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item {
                     Text(
                         text = "नोंदणीकृत बचत गट (${uiState.adminRegisteredGroups.size})",

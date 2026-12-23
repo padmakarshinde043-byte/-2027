@@ -51,6 +51,7 @@ import com.bachatgat.app.data.remote.CloudSyncPullResult
 import com.bachatgat.app.data.remote.GroupSearchPreview
 import com.bachatgat.app.data.remote.HostKarleApiException
 import com.bachatgat.app.data.remote.HostKarleCloudSyncRepository
+import com.bachatgat.app.data.remote.RemoteAppConfig
 import com.bachatgat.app.data.repository.BachatGatRepository
 import com.bachatgat.app.data.security.MemberPasswordGenerator
 import com.bachatgat.app.data.security.PasswordHasher
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -177,6 +179,10 @@ class BachatGatViewModel(
     private val _isSuperAdminUnlocked = MutableStateFlow(false)
     private val _adminRegisteredGroups = MutableStateFlow<List<SavingGroupEntity>>(emptyList())
     private val _isAdminBusy = MutableStateFlow(false)
+    private val _remoteAppConfig = MutableStateFlow(RemoteAppConfig())
+    val remoteAppConfig: StateFlow<RemoteAppConfig> = _remoteAppConfig.asStateFlow()
+    private val _dismissedAnnouncementTs = MutableStateFlow(0L)
+    val dismissedAnnouncementTs: StateFlow<Long> = _dismissedAnnouncementTs.asStateFlow()
 
     private var lastManualSyncAttemptMillis = 0L
     private var lastAppOpenSyncMillis = 0L
@@ -228,6 +234,11 @@ class BachatGatViewModel(
             launch {
                 refreshAdminStatus()
             }
+            launch {
+                _remoteAppConfig.value = preferences.getCachedRemoteAppConfig()
+                _dismissedAnnouncementTs.value = preferences.getDismissedAnnouncementTimestamp()
+                refreshRemoteAppConfig()
+            }
 
             if (!resolvedGroupId.isNullOrBlank() && cloudSync.hasActiveToken()) {
                 lastAppOpenSyncMillis = System.currentTimeMillis()
@@ -265,7 +276,11 @@ class BachatGatViewModel(
     }
 
     private val membersFlow = activeGroupFlow.flatMapLatest { group ->
-        if (group == null) flowOf(emptyList()) else repository.observeMembers(group.id)
+        if (group == null) {
+            flowOf(emptyList())
+        } else {
+            repository.observeMembers(group.id).map { sortMembersCanonically(it) }
+        }
     }
 
     private val transactionsFlow = activeGroupFlow.flatMapLatest { group ->
@@ -925,20 +940,7 @@ class BachatGatViewModel(
                 )
             )
         }
-        val sorted = combined.sortedWith(
-            compareBy<MemberEntity>(
-                {
-                    when (parseMemberRole(it.role)) {
-                        MemberRole.PRESIDENT -> 0
-                        MemberRole.SECRETARY -> 1
-                        MemberRole.TREASURER -> 2
-                        MemberRole.MEMBER -> 3
-                    }
-                },
-                { it.name.lowercase() }
-            )
-        )
-        return preview.copy(members = sorted)
+        return preview.copy(members = sortMembersCanonically(combined))
     }
 
     private suspend fun findLocalGroupPreviewFallback(code: String): GroupSearchPreview? {
@@ -1137,6 +1139,46 @@ class BachatGatViewModel(
         }
     }
 
+    fun refreshRemoteAppConfig() {
+        viewModelScope.launch {
+            cloudSync.fetchAppConfig()
+                .onSuccess { cfg ->
+                    _remoteAppConfig.value = cfg
+                    preferences.setCachedRemoteAppConfig(cfg)
+                }
+        }
+    }
+
+    fun dismissCurrentAnnouncement() {
+        val ts = _remoteAppConfig.value.updatedAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+        _dismissedAnnouncementTs.value = ts
+        viewModelScope.launch {
+            preferences.setDismissedAnnouncementTimestamp(ts)
+        }
+    }
+
+    fun saveRemoteAppConfig(config: RemoteAppConfig, onDone: (Boolean) -> Unit = {}) {
+        if (!_isSuperAdminUnlocked.value) {
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            _isAdminBusy.value = true
+            cloudSync.updateAppConfigForSuperAdmin(config)
+                .onSuccess { saved ->
+                    _remoteAppConfig.value = saved
+                    preferences.setCachedRemoteAppConfig(saved)
+                    _messages.emit("अ‍ॅप सेटिंग्ज व सूचना HostKarle सर्व्हरवर जतन झाल्या!")
+                    onDone(true)
+                }
+                .onFailure { err ->
+                    _messages.emit(HostKarleCloudSyncRepository.formatSyncError(err))
+                    onDone(false)
+                }
+            _isAdminBusy.value = false
+        }
+    }
+
     suspend fun unlockOrCreateSuperAdminPin(
         pin: String,
         confirmPin: String? = null,
@@ -1262,12 +1304,16 @@ class BachatGatViewModel(
                 }
             }
 
+            val rc = _remoteAppConfig.value
             val newGroup = SavingGroupEntity(
                 id = cleanCode,
                 name = cleanName,
                 monthlySavingAmount = monthlySaving.coerceAtLeast(100.0),
                 interestRatePercent = regularRate.coerceIn(0.0, 25.0),
                 secondaryInterestRatePercent = extraRate.coerceIn(0.0, 25.0),
+                lateFeeAmount = rc.defaultLateFee.coerceAtLeast(0.0),
+                dueDayOfMonth = rc.defaultDueDay.coerceIn(1, 28),
+                dailyFineAmount = rc.defaultDailyFine.coerceAtLeast(0.0),
                 presidentName = presTrim,
                 presidentPhone = presidentPhone.trim(),
                 secretaryName = secTrim,
@@ -1276,6 +1322,7 @@ class BachatGatViewModel(
                 startYear = startYear.coerceIn(2000, 2100)
             )
 
+            val baseNow = System.currentTimeMillis()
             val initialMembers = buildList {
                 if (presTrim.isNotBlank()) {
                     add(
@@ -1285,6 +1332,7 @@ class BachatGatViewModel(
                             name = presTrim,
                             phone = presidentPhone.trim(),
                             role = MemberRole.PRESIDENT.name,
+                            joinedAt = baseNow,
                             passwordHash = presHash.orEmpty()
                         )
                     )
@@ -1297,6 +1345,7 @@ class BachatGatViewModel(
                             name = secTrim,
                             phone = secretaryPhone.trim(),
                             role = MemberRole.SECRETARY.name,
+                            joinedAt = baseNow + 1L,
                             passwordHash = secHash.orEmpty()
                         )
                     )
@@ -2176,6 +2225,8 @@ class BachatGatViewModel(
             val existing = uiState.value.members.firstOrNull { it.id == existingId }
             val resolvedPasswordHash = existing?.passwordHash?.takeIf { it.isNotBlank() }
                 ?: MemberPasswordGenerator.hashMemberDefaultPassword(trimmed)
+            val maxJoinedAt = uiState.value.members.maxOfOrNull { it.joinedAt } ?: 0L
+            val resolvedJoinedAt = existing?.joinedAt ?: maxOf(System.currentTimeMillis(), maxJoinedAt + 1L)
             val entity = MemberEntity(
                 id = existingId ?: UUID.randomUUID().toString(),
                 groupId = groupId,
@@ -2183,7 +2234,7 @@ class BachatGatViewModel(
                 phone = phone.trim(),
                 email = email.trim().take(160),
                 role = role.name,
-                joinedAt = existing?.joinedAt ?: System.currentTimeMillis(),
+                joinedAt = resolvedJoinedAt,
                 passwordHash = resolvedPasswordHash
             )
             repository.saveMember(entity)
@@ -3498,6 +3549,7 @@ class BachatGatViewModel(
         val ymKey = formatYearMonthKey(year, monthIndex)
         val monthLabel = formatMarathiMonthYear(year, monthIndex)
         val memberMap = members.associateBy { it.id }
+        val memberOrderIndex = members.mapIndexed { idx, m -> m.id to idx }.toMap()
         val finMap = memberFinancials.associateBy { it.memberId }
 
         // Single-pass Calendar reuse to compute yearMonthKey once per transaction
@@ -3595,7 +3647,7 @@ class BachatGatViewModel(
                 dueDateLabel = dueDateLabel,
                 isHalfMonthInterestApplied = isHalfMonth
             )
-        }.sortedWith(compareBy({ it.memberName }, { it.interestRatePercent }))
+        }.sortedWith(compareBy({ memberOrderIndex[it.memberId] ?: Int.MAX_VALUE }, { it.interestRatePercent }))
         val activeLoanSumByMember = activeLoanItems.groupBy { it.memberId }
             .mapValues { (_, list) -> list.sumOf { it.remainingPrincipal } }
 
@@ -3612,7 +3664,7 @@ class BachatGatViewModel(
                 val t = txTypeById[tx.id]
                 t == TransactionType.LOAN_REPAYMENT || t == TransactionType.LOAN_INTEREST
             }
-        }.sortedWith(compareBy({ memberMap[it.memberId]?.name.orEmpty() }, { it.interestRatePercent }))
+        }.sortedWith(compareBy({ memberOrderIndex[it.memberId] ?: Int.MAX_VALUE }, { it.interestRatePercent }))
 
         emiEligibleLoans.forEach { loan ->
             val mName = memberMap[loan.memberId]?.name ?: return@forEach
@@ -4186,6 +4238,22 @@ class BachatGatViewModel(
 
         fun parseMemberRole(raw: String): MemberRole =
             runCatching { MemberRole.valueOf(raw) }.getOrDefault(MemberRole.MEMBER)
+
+        fun memberRolePriority(rawRole: String): Int = when (parseMemberRole(rawRole)) {
+            MemberRole.PRESIDENT -> 0
+            MemberRole.SECRETARY -> 1
+            MemberRole.TREASURER -> 2
+            MemberRole.MEMBER -> 3
+        }
+
+        fun sortMembersCanonically(members: List<MemberEntity>): List<MemberEntity> =
+            members.sortedWith(
+                compareBy<MemberEntity>(
+                    { memberRolePriority(it.role) },
+                    { it.joinedAt },
+                    { it.id }
+                )
+            )
 
         fun factory(
             repository: BachatGatRepository,

@@ -1,7 +1,7 @@
 # SmartBachat Plus — Google Play Store Listing & Compliance Kit
 
 > **Package Name (`applicationId`):** `com.padmakarshinde.smartbachatplus`
-> **Version:** `2.2.0` (`versionCode: 22`)
+> **Version:** `2.2.2` (`versionCode: 24`)
 > **Target SDK:** `36` | **Min SDK:** `24` (Android 7.0+)
 > **Release Bundle (from GitHub Actions):** `SmartBachatPlus-release.aab` (also at `app/build/outputs/bundle/release/app-release.aab`)
 > **Play Store Icon:** `play-store/play-store-icon-512x512.png` (`512x512`, 24-bit opaque PNG, no alpha)

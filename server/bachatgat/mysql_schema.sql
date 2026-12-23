@@ -192,4 +192,23 @@ CREATE TABLE IF NOT EXISTS `bg_rate_limits` (
     PRIMARY KEY (`ip_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `bg_app_config` (
+    `id` INT NOT NULL,
+    `announcement_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+    `announcement_title` VARCHAR(160) NOT NULL DEFAULT '',
+    `announcement_message` VARCHAR(600) NOT NULL DEFAULT '',
+    `latest_version_code` INT NOT NULL DEFAULT 24,
+    `min_supported_version_code` INT NOT NULL DEFAULT 1,
+    `update_message` VARCHAR(240) NOT NULL DEFAULT '',
+    `default_monthly_saving` DOUBLE NOT NULL DEFAULT 1000,
+    `default_regular_rate` DOUBLE NOT NULL DEFAULT 1,
+    `default_extra_rate` DOUBLE NOT NULL DEFAULT 2,
+    `default_late_fee` DOUBLE NOT NULL DEFAULT 50,
+    `default_due_day` INT NOT NULL DEFAULT 3,
+    `default_daily_fine` DOUBLE NOT NULL DEFAULT 5,
+    `support_email` VARCHAR(160) NOT NULL DEFAULT 'padmakarshinde043@gmail.com',
+    `updated_at_millis` BIGINT NOT NULL,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

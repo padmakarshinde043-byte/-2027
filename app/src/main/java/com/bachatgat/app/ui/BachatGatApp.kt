@@ -66,8 +66,10 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,6 +79,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +106,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bachatgat.app.BuildConfig
 import com.bachatgat.app.R
+import com.bachatgat.app.update.PlayUpdateUiState
+import kotlinx.coroutines.launch
 import com.bachatgat.app.data.local.TransactionEntity
 import com.bachatgat.app.data.model.DashboardDetailPage
 import com.bachatgat.app.data.model.DashboardMode
@@ -184,12 +190,19 @@ private enum class MainTab(
 
 @Composable
 fun BachatGatApp(
-    viewModel: BachatGatViewModel
+    viewModel: BachatGatViewModel,
+    playUpdateState: PlayUpdateUiState = PlayUpdateUiState(),
+    onTriggerInAppUpdate: () -> Unit = {},
+    onCheckForUpdateClick: ((String) -> Unit) -> Unit = {},
+    onCompleteFlexibleUpdate: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val remoteAppConfig by viewModel.remoteAppConfig.collectAsStateWithLifecycle()
+    val dismissedAnnouncementTs by viewModel.dismissedAnnouncementTs.collectAsStateWithLifecycle()
     val strings = MarathiBankingStrings
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val appScope = rememberCoroutineScope()
 
     var currentTab by remember { mutableStateOf(MainTab.SUMMARY) }
     var dashboardMode by remember { mutableStateOf(DashboardMode.VIEW_INFO) }
@@ -287,6 +300,19 @@ fun BachatGatApp(
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(playUpdateState.isUpdateDownloaded) {
+        if (playUpdateState.isUpdateDownloaded) {
+            val result = snackbarHostState.showSnackbar(
+                message = "नवीन अपडेट डाउनलोड झाले आहे.",
+                actionLabel = "रीस्टार्ट करा",
+                duration = SnackbarDuration.Indefinite
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onCompleteFlexibleUpdate()
+            }
         }
     }
 
@@ -398,7 +424,9 @@ fun BachatGatApp(
                         },
                         onOpenGroup = viewModel::openGroupFromSuperAdmin,
                         onDeleteGroup = viewModel::deleteGroupFromSuperAdmin,
-                        onBackAndLock = viewModel::lockSuperAdminPanel
+                        onBackAndLock = viewModel::lockSuperAdminPanel,
+                        remoteAppConfig = remoteAppConfig,
+                        onSaveRemoteAppConfig = { cfg -> viewModel.saveRemoteAppConfig(cfg) }
                     )
                 }
 
@@ -829,10 +857,31 @@ fun BachatGatApp(
                                             }
                                         }
 
-                                        currentTab == MainTab.SUMMARY -> SummaryScreen(
-                                            uiState = uiState,
-                                            dashboardMode = dashboardMode,
-                                            onSelectDashboardMode = { targetMode ->
+                                        currentTab == MainTab.SUMMARY -> {
+                                            val showAnnouncement = remoteAppConfig.announcementEnabled &&
+                                                remoteAppConfig.announcementMessage.isNotBlank() &&
+                                                (remoteAppConfig.updatedAtMillis == 0L || remoteAppConfig.updatedAtMillis > dismissedAnnouncementTs)
+                                            val serverHasNewer = remoteAppConfig.latestVersionCode > BuildConfig.VERSION_CODE
+                                            val showUpdateBanner = playUpdateState.isUpdateDownloaded ||
+                                                playUpdateState.isPlayUpdateAvailable ||
+                                                serverHasNewer
+                                            SummaryScreen(
+                                                uiState = uiState,
+                                                dashboardMode = dashboardMode,
+                                                announcementTitle = if (showAnnouncement) remoteAppConfig.announcementTitle else "",
+                                                announcementMessage = if (showAnnouncement) remoteAppConfig.announcementMessage else "",
+                                                onDismissAnnouncement = viewModel::dismissCurrentAnnouncement,
+                                                showUpdateBanner = showUpdateBanner,
+                                                updateBannerText = remoteAppConfig.updateMessage,
+                                                updateActionLabel = if (playUpdateState.isUpdateDownloaded) "रीस्टार्ट करा" else "अपडेट करा",
+                                                onUpdateActionClick = {
+                                                    if (playUpdateState.isUpdateDownloaded) {
+                                                        onCompleteFlexibleUpdate()
+                                                    } else {
+                                                        onTriggerInAppUpdate()
+                                                    }
+                                                },
+                                                onSelectDashboardMode = { targetMode ->
                                                 if (targetMode == DashboardMode.ENTER_DATA && !uiState.canEdit) {
                                                     openOfficerAuth(OfficerRole.PRESIDENT, switchToEnterMode = true)
                                                 } else {
@@ -881,6 +930,7 @@ fun BachatGatApp(
                                             onQuickAddNotice = { showAddNoticeDialog = true },
                                             onShareApp = ::shareSmartBachatApp
                                         )
+                                        }
 
                                         currentTab == MainTab.TRANSACTIONS -> TransactionsScreen(
                                             uiState = uiState,
@@ -1003,7 +1053,20 @@ fun BachatGatApp(
                                                 } else {
                                                     openOfficerAuth(OfficerRole.PRESIDENT)
                                                 }
-                                            }
+                                            },
+                                            appVersionName = BuildConfig.VERSION_NAME,
+                                            isUpdateAvailable = playUpdateState.isPlayUpdateAvailable ||
+                                                remoteAppConfig.latestVersionCode > BuildConfig.VERSION_CODE,
+                                            isUpdateDownloaded = playUpdateState.isUpdateDownloaded,
+                                            isCheckingUpdate = playUpdateState.isChecking,
+                                            onCheckForUpdateClick = {
+                                                viewModel.refreshRemoteAppConfig()
+                                                onCheckForUpdateClick { msg ->
+                                                    appScope.launch { snackbarHostState.showSnackbar(msg) }
+                                                }
+                                            },
+                                            onStartUpdateClick = onTriggerInAppUpdate,
+                                            onCompleteUpdateClick = onCompleteFlexibleUpdate
                                         )
                                     }
                                 }

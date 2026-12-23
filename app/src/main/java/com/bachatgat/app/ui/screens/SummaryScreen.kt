@@ -113,6 +113,13 @@ fun SummaryScreen(
     onQuickAddMember: () -> Unit,
     onQuickAddNotice: () -> Unit,
     onShareApp: () -> Unit = {},
+    announcementTitle: String = "",
+    announcementMessage: String = "",
+    onDismissAnnouncement: () -> Unit = {},
+    showUpdateBanner: Boolean = false,
+    updateBannerText: String = "",
+    updateActionLabel: String = "अपडेट करा",
+    onUpdateActionClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -145,6 +152,91 @@ fun SummaryScreen(
         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // 0. Server-controlled Update or Announcement Banner (updates without Play Store release)
+        if (showUpdateBanner) {
+            item(key = "remote_update_banner") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = FreshBlueLightContainer,
+                    border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "नवीन अपडेट उपलब्ध आहे",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = FreshBlueDeepText
+                            )
+                            Text(
+                                text = updateBannerText.ifBlank { "सुरक्षिततेसाठी व नवीन सुधारणांसाठी अ‍ॅप अपडेट करा." },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = FreshBlueDeepText.copy(alpha = 0.9f)
+                            )
+                        }
+                        androidx.compose.material3.Button(
+                            onClick = onUpdateActionClick,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = FreshBluePrimary,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("summary_update_button")
+                        ) {
+                            Text(updateActionLabel, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (announcementMessage.isNotBlank()) {
+            item(key = "remote_announcement_banner") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = SoftGoldChampagne,
+                    border = BorderStroke(1.dp, SoftGoldBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (announcementTitle.isNotBlank()) {
+                                Text(
+                                    text = announcementTitle,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = FreshBlueDeepText
+                                )
+                            }
+                            Text(
+                                text = announcementMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        androidx.compose.material3.TextButton(
+                            onClick = onDismissAnnouncement,
+                            modifier = Modifier.testTag("dismiss_announcement_button")
+                        ) {
+                            Text("बंद", color = FreshBlueDeepText)
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. View Info / Enter Data Mode Switcher — ONLY visible after President/Secretary logs in!
         if (uiState.canEdit) {
             item(key = "mode_switcher") {

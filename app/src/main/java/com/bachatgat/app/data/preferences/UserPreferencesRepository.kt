@@ -10,9 +10,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.bachatgat.app.data.model.AppLanguage
 import com.bachatgat.app.data.model.OfficerRole
+import com.bachatgat.app.data.remote.RemoteAppConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 private val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "bachat_gat_prefs"
@@ -51,6 +54,8 @@ class UserPreferencesRepository(private val context: Context) {
         val HK_SESSION_OFFICER_ROLE = stringPreferencesKey("hk_session_officer_role")
         val HK_SESSION_ELEVATED = booleanPreferencesKey("hk_session_elevated")
         val HK_SESSION_EXPIRES_MILLIS = longPreferencesKey("hk_session_expires_millis")
+        val REMOTE_APP_CONFIG_JSON = stringPreferencesKey("remote_app_config_json")
+        val DISMISSED_ANNOUNCEMENT_TS = longPreferencesKey("dismissed_announcement_ts")
     }
 
     val selectedGroupId: Flow<String?> = context.userPreferencesDataStore.data.map { prefs ->
@@ -313,7 +318,30 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun getCachedRemoteAppConfig(): RemoteAppConfig {
+        val raw = context.userPreferencesDataStore.data.first()[Keys.REMOTE_APP_CONFIG_JSON]
+        if (raw.isNullOrBlank()) return RemoteAppConfig()
+        return runCatching { configJson.decodeFromString<RemoteAppConfig>(raw) }.getOrDefault(RemoteAppConfig())
+    }
+
+    suspend fun setCachedRemoteAppConfig(config: RemoteAppConfig) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.REMOTE_APP_CONFIG_JSON] = configJson.encodeToString(config)
+        }
+    }
+
+    suspend fun getDismissedAnnouncementTimestamp(): Long {
+        return context.userPreferencesDataStore.data.first()[Keys.DISMISSED_ANNOUNCEMENT_TS] ?: 0L
+    }
+
+    suspend fun setDismissedAnnouncementTimestamp(ts: Long) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.DISMISSED_ANNOUNCEMENT_TS] = ts
+        }
+    }
+
     companion object {
+        private val configJson = Json { ignoreUnknownKeys = true }
         // Salted PBKDF2WithHmacSHA256 hash (120,000 iterations) — no plaintext stored
         private const val DEFAULT_ELEVATED_PWD_HASH =
             "aIOikM5u+SMcgn+Adxk+3A==:9+XjmeCm4bZ/9YQ9HXk6TnduI6JzvTha0pt5/mxrq7Y="

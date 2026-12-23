@@ -155,18 +155,8 @@ fun GroupLoginScreen(
 
     val preview = uiState.searchedGroupPreview
     val membersInPreview = remember(preview?.group?.id, preview?.members) {
-        preview?.members.orEmpty().sortedWith(
-            compareBy(
-                { member ->
-                    when (member.role) {
-                        "PRESIDENT" -> 0
-                        "SECRETARY" -> 1
-                        "TREASURER" -> 2
-                        else -> 3
-                    }
-                },
-                { it.name }
-            )
+        com.bachatgat.app.ui.viewmodel.BachatGatViewModel.sortMembersCanonically(
+            preview?.members.orEmpty()
         )
     }
 

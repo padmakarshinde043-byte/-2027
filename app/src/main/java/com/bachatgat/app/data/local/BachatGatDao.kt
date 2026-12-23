@@ -28,10 +28,34 @@ interface BachatGatDao {
     suspend fun deleteGroupById(groupId: String)
 
     // Members
-    @Query("SELECT * FROM members WHERE groupId = :groupId ORDER BY name ASC")
+    @Query(
+        """
+        SELECT * FROM members WHERE groupId = :groupId
+        ORDER BY CASE role
+            WHEN 'PRESIDENT' THEN 0
+            WHEN 'SECRETARY' THEN 1
+            WHEN 'TREASURER' THEN 2
+            ELSE 3
+        END ASC,
+        joinedAt ASC,
+        id ASC
+        """
+    )
     fun observeMembersForGroup(groupId: String): Flow<List<MemberEntity>>
 
-    @Query("SELECT * FROM members ORDER BY joinedAt ASC")
+    @Query(
+        """
+        SELECT * FROM members
+        ORDER BY CASE role
+            WHEN 'PRESIDENT' THEN 0
+            WHEN 'SECRETARY' THEN 1
+            WHEN 'TREASURER' THEN 2
+            ELSE 3
+        END ASC,
+        joinedAt ASC,
+        id ASC
+        """
+    )
     suspend fun getAllMembersSnapshot(): List<MemberEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

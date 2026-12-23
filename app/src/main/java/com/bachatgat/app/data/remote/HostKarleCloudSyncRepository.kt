@@ -96,6 +96,24 @@ data class HostKarleHealth(
     val groupsCount: Int
 )
 
+@Serializable
+data class RemoteAppConfig(
+    val announcementEnabled: Boolean = false,
+    val announcementTitle: String = "",
+    val announcementMessage: String = "",
+    val latestVersionCode: Int = 24,
+    val minSupportedVersionCode: Int = 1,
+    val updateMessage: String = "",
+    val defaultMonthlySaving: Double = 1000.0,
+    val defaultRegularRate: Double = 1.0,
+    val defaultExtraRate: Double = 2.0,
+    val defaultLateFee: Double = 50.0,
+    val defaultDueDay: Int = 3,
+    val defaultDailyFine: Double = 5.0,
+    val supportEmail: String = "padmakarshinde043@gmail.com",
+    val updatedAtMillis: Long = 0L
+)
+
 class HostKarleApiException(
     val httpCode: Int,
     val errorCode: String,
@@ -223,6 +241,48 @@ class HostKarleCloudSyncRepository(
     suspend fun getAdminStatus(): Result<Boolean> = requestGet("admin_status") { obj ->
         obj.bool("configured") ?: false
     }
+
+    suspend fun fetchAppConfig(): Result<RemoteAppConfig> = requestGet("app_config") { obj ->
+        parseRemoteAppConfig(obj)
+    }
+
+    suspend fun updateAppConfigForSuperAdmin(config: RemoteAppConfig): Result<RemoteAppConfig> {
+        val body = buildJsonObject {
+            put("announcementEnabled", config.announcementEnabled)
+            put("announcementTitle", config.announcementTitle.trim())
+            put("announcementMessage", config.announcementMessage.trim())
+            put("latestVersionCode", config.latestVersionCode.coerceIn(1, 99999))
+            put("minSupportedVersionCode", config.minSupportedVersionCode.coerceIn(1, 99999))
+            put("updateMessage", config.updateMessage.trim())
+            put("defaultMonthlySaving", config.defaultMonthlySaving.coerceIn(0.0, 1_000_000.0))
+            put("defaultRegularRate", config.defaultRegularRate.coerceIn(0.0, 25.0))
+            put("defaultExtraRate", config.defaultExtraRate.coerceIn(0.0, 25.0))
+            put("defaultLateFee", config.defaultLateFee.coerceIn(0.0, 100_000.0))
+            put("defaultDueDay", config.defaultDueDay.coerceIn(1, 28))
+            put("defaultDailyFine", config.defaultDailyFine.coerceIn(0.0, 10_000.0))
+            put("supportEmail", config.supportEmail.trim().ifBlank { "padmakarshinde043@gmail.com" })
+        }
+        return requestPost("admin_update_app_config", body, authRequired = true) { obj ->
+            parseRemoteAppConfig(obj)
+        }
+    }
+
+    private fun parseRemoteAppConfig(o: JsonObject): RemoteAppConfig = RemoteAppConfig(
+        announcementEnabled = o.bool("announcementEnabled") ?: false,
+        announcementTitle = o.str("announcementTitle").orEmpty(),
+        announcementMessage = o.str("announcementMessage").orEmpty(),
+        latestVersionCode = o.int("latestVersionCode") ?: 24,
+        minSupportedVersionCode = o.int("minSupportedVersionCode") ?: 1,
+        updateMessage = o.str("updateMessage").orEmpty(),
+        defaultMonthlySaving = o.double("defaultMonthlySaving") ?: 1000.0,
+        defaultRegularRate = o.double("defaultRegularRate") ?: 1.0,
+        defaultExtraRate = o.double("defaultExtraRate") ?: 2.0,
+        defaultLateFee = o.double("defaultLateFee") ?: 50.0,
+        defaultDueDay = o.int("defaultDueDay") ?: 3,
+        defaultDailyFine = o.double("defaultDailyFine") ?: 5.0,
+        supportEmail = o.str("supportEmail")?.takeIf { it.isNotBlank() } ?: "padmakarshinde043@gmail.com",
+        updatedAtMillis = o.long("updatedAtMillis") ?: 0L
+    )
 
     suspend fun adminLoginOrSetup(pin: String, setupKey: String? = null): Result<HostKarleSession> {
         val body = buildJsonObject {

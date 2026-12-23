@@ -95,6 +95,13 @@ fun GroupsToolsScreen(
     onOpenRulesAndNoticesClick: () -> Unit = {},
     onBackupClick: () -> Unit,
     onRestoreClick: () -> Unit,
+    appVersionName: String = "",
+    isUpdateAvailable: Boolean = false,
+    isUpdateDownloaded: Boolean = false,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdateClick: () -> Unit = {},
+    onStartUpdateClick: () -> Unit = {},
+    onCompleteUpdateClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -222,6 +229,92 @@ fun GroupsToolsScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+        }
+
+        // Section 0.5: Official Google Play In-App Update
+        item(key = "tools_app_update") {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+                border = BorderStroke(1.dp, SoftGoldBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "अ‍ॅप आवृत्ती व अपडेट",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = when {
+                                    isUpdateDownloaded -> "नवीन अपडेट डाउनलोड झाले आहे — रीस्टार्ट करा."
+                                    isUpdateAvailable -> "Play Store वर नवीन आवृत्ती उपलब्ध आहे."
+                                    else -> "सध्याची आवृत्ती: v$appVersionName"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isUpdateDownloaded || isUpdateAvailable) FreshGreenDeepText else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val btnInteraction = remember { MutableInteractionSource() }
+                        when {
+                            isUpdateDownloaded -> Button(
+                                onClick = onCompleteUpdateClick,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FreshGreenAccent,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("tools_restart_update_button")
+                            ) {
+                                Text("रीस्टार्ट करा")
+                            }
+                            isUpdateAvailable -> Button(
+                                onClick = onStartUpdateClick,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FreshBluePrimary,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("tools_start_update_button")
+                            ) {
+                                Text("अपडेट करा")
+                            }
+                            else -> OutlinedButton(
+                                onClick = onCheckForUpdateClick,
+                                enabled = !isCheckingUpdate,
+                                interactionSource = btnInteraction,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, FreshBluePrimary.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .pressScaleFeedback(btnInteraction, enabled = !isCheckingUpdate)
+                                    .testTag("tools_check_update_button")
+                            ) {
+                                if (isCheckingUpdate) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        color = FreshBluePrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Text("अपडेट तपासा", color = FreshBluePrimary)
+                                }
+                            }
+                        }
                     }
                 }
             }

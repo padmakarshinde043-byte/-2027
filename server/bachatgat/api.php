@@ -775,7 +775,15 @@ function fetchFullSnapshot(PDO $pdo, string $groupCode, bool $includeHashes): ar
         respondError(404, 'Group not found.', 'GROUP_NOT_FOUND');
     }
 
-    $members = $pdo->prepare('SELECT * FROM ' . t('members') . ' WHERE group_id = ? ORDER BY joined_at_millis ASC');
+    $members = $pdo->prepare(
+        'SELECT * FROM ' . t('members') . ' WHERE group_id = ?
+         ORDER BY CASE role
+             WHEN \'PRESIDENT\' THEN 0
+             WHEN \'SECRETARY\' THEN 1
+             WHEN \'TREASURER\' THEN 2
+             ELSE 3
+         END ASC, joined_at_millis ASC, id ASC'
+    );
     $members->execute([$groupCode]);
     $txs = $pdo->prepare('SELECT * FROM ' . t('transactions') . ' WHERE group_id = ? ORDER BY date_millis DESC LIMIT 2000');
     $txs->execute([$groupCode]);
@@ -803,6 +811,127 @@ function fetchFullSnapshot(PDO $pdo, string $groupCode, bool $includeHashes): ar
     ];
 }
 
+function ensureAppConfigTable(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS ' . t('app_config') . ' (
+            id INT NOT NULL,
+            announcement_enabled TINYINT(1) NOT NULL DEFAULT 0,
+            announcement_title VARCHAR(160) NOT NULL DEFAULT \'\',
+            announcement_message VARCHAR(600) NOT NULL DEFAULT \'\',
+            latest_version_code INT NOT NULL DEFAULT 24,
+            min_supported_version_code INT NOT NULL DEFAULT 1,
+            update_message VARCHAR(240) NOT NULL DEFAULT \'\',
+            default_monthly_saving DOUBLE NOT NULL DEFAULT 1000,
+            default_regular_rate DOUBLE NOT NULL DEFAULT 1,
+            default_extra_rate DOUBLE NOT NULL DEFAULT 2,
+            default_late_fee DOUBLE NOT NULL DEFAULT 50,
+            default_due_day INT NOT NULL DEFAULT 3,
+            default_daily_fine DOUBLE NOT NULL DEFAULT 5,
+            support_email VARCHAR(160) NOT NULL DEFAULT \'padmakarshinde043@gmail.com\',
+            updated_at_millis BIGINT NOT NULL,
+            PRIMARY KEY (id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function defaultAppConfig(): array
+{
+    return [
+        'announcementEnabled' => false,
+        'announcementTitle' => '',
+        'announcementMessage' => '',
+        'latestVersionCode' => 24,
+        'minSupportedVersionCode' => 1,
+        'updateMessage' => '',
+        'defaultMonthlySaving' => 1000.0,
+        'defaultRegularRate' => 1.0,
+        'defaultExtraRate' => 2.0,
+        'defaultLateFee' => 50.0,
+        'defaultDueDay' => 3,
+        'defaultDailyFine' => 5.0,
+        'supportEmail' => 'padmakarshinde043@gmail.com',
+        'updatedAtMillis' => 0,
+    ];
+}
+
+function fetchAppConfig(PDO $pdo): array
+{
+    $stmt = $pdo->query('SELECT * FROM ' . t('app_config') . ' WHERE id = 1 LIMIT 1');
+    $r = $stmt ? $stmt->fetch() : false;
+    if (!$r) {
+        return defaultAppConfig();
+    }
+    return [
+        'announcementEnabled' => (int)$r['announcement_enabled'] === 1,
+        'announcementTitle' => (string)$r['announcement_title'],
+        'announcementMessage' => (string)$r['announcement_message'],
+        'latestVersionCode' => (int)$r['latest_version_code'],
+        'minSupportedVersionCode' => (int)$r['min_supported_version_code'],
+        'updateMessage' => (string)$r['update_message'],
+        'defaultMonthlySaving' => (float)$r['default_monthly_saving'],
+        'defaultRegularRate' => (float)$r['default_regular_rate'],
+        'defaultExtraRate' => (float)$r['default_extra_rate'],
+        'defaultLateFee' => (float)$r['default_late_fee'],
+        'defaultDueDay' => (int)$r['default_due_day'],
+        'defaultDailyFine' => (float)$r['default_daily_fine'],
+        'supportEmail' => (string)$r['support_email'],
+        'updatedAtMillis' => (int)$r['updated_at_millis'],
+    ];
+}
+
+function saveAppConfig(PDO $pdo, array $body): array
+{
+    $enabled = !empty($body['announcementEnabled']) ? 1 : 0;
+    $title = sanitizeStr($body['announcementTitle'] ?? '', 160);
+    $message = sanitizeStr($body['announcementMessage'] ?? '', 600);
+    $latestVer = sanitizeInt($body['latestVersionCode'] ?? 24, 1, 99999, 24);
+    $minVer = sanitizeInt($body['minSupportedVersionCode'] ?? 1, 1, 99999, 1);
+    if ($minVer > $latestVer) {
+        $minVer = $latestVer;
+    }
+    $updateMsg = sanitizeStr($body['updateMessage'] ?? '', 240);
+    $monthly = sanitizeNum($body['defaultMonthlySaving'] ?? 1000, 0, 1000000, 1000);
+    $regRate = sanitizeNum($body['defaultRegularRate'] ?? 1, 0, 25, 1);
+    $extRate = sanitizeNum($body['defaultExtraRate'] ?? 2, 0, 25, 2);
+    $lateFee = sanitizeNum($body['defaultLateFee'] ?? 50, 0, 100000, 50);
+    $dueDay = sanitizeInt($body['defaultDueDay'] ?? 3, 1, 28, 3);
+    $dailyFine = sanitizeNum($body['defaultDailyFine'] ?? 5, 0, 10000, 5);
+    $email = sanitizeStr($body['supportEmail'] ?? 'padmakarshinde043@gmail.com', 160);
+    $now = nowMillis();
+
+    $pdo->prepare(
+        'INSERT INTO ' . t('app_config') . '
+         (id, announcement_enabled, announcement_title, announcement_message,
+          latest_version_code, min_supported_version_code, update_message,
+          default_monthly_saving, default_regular_rate, default_extra_rate,
+          default_late_fee, default_due_day, default_daily_fine,
+          support_email, updated_at_millis)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+            announcement_enabled = VALUES(announcement_enabled),
+            announcement_title = VALUES(announcement_title),
+            announcement_message = VALUES(announcement_message),
+            latest_version_code = VALUES(latest_version_code),
+            min_supported_version_code = VALUES(min_supported_version_code),
+            update_message = VALUES(update_message),
+            default_monthly_saving = VALUES(default_monthly_saving),
+            default_regular_rate = VALUES(default_regular_rate),
+            default_extra_rate = VALUES(default_extra_rate),
+            default_late_fee = VALUES(default_late_fee),
+            default_due_day = VALUES(default_due_day),
+            default_daily_fine = VALUES(default_daily_fine),
+            support_email = VALUES(support_email),
+            updated_at_millis = VALUES(updated_at_millis)'
+    )->execute([
+        $enabled, $title, $message, $latestVer, $minVer, $updateMsg,
+        $monthly, $regRate, $extRate, $lateFee, $dueDay, $dailyFine,
+        $email, $now,
+    ]);
+
+    return fetchAppConfig($pdo);
+}
+
 // ---------- Router ----------
 
 $action = strtolower(trim((string)($_GET['action'] ?? 'health')));
@@ -822,6 +951,19 @@ try {
                 'serverTimeMillis' => nowMillis(),
             ]);
 
+        case 'app_config':
+            ensureAppConfigTable($pdo);
+            respondJson(200, array_merge(['ok' => true], fetchAppConfig($pdo)));
+
+        case 'admin_update_app_config':
+            if ($method !== 'POST') respondError(405, 'Use POST.');
+            $session = requireSession($pdo);
+            requireSuperAdmin($session);
+            ensureAppConfigTable($pdo);
+            $body = readJsonBody();
+            $saved = saveAppConfig($pdo, $body);
+            respondJson(200, array_merge(['ok' => true], $saved));
+
         case 'search_group':
             $code = normalizeGroupCode($_GET['group_code'] ?? '');
             if ($code === null) {
@@ -833,7 +975,15 @@ try {
             if (!$gRow) {
                 respondJson(200, ['ok' => true, 'found' => false]);
             }
-            $mStmt = $pdo->prepare('SELECT * FROM ' . t('members') . ' WHERE group_id = ? ORDER BY joined_at_millis ASC LIMIT 100');
+            $mStmt = $pdo->prepare(
+                'SELECT * FROM ' . t('members') . ' WHERE group_id = ?
+                 ORDER BY CASE role
+                     WHEN \'PRESIDENT\' THEN 0
+                     WHEN \'SECRETARY\' THEN 1
+                     WHEN \'TREASURER\' THEN 2
+                     ELSE 3
+                 END ASC, joined_at_millis ASC, id ASC LIMIT 100'
+            );
             $mStmt->execute([$code]);
             respondJson(200, [
                 'ok' => true,

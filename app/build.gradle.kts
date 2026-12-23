@@ -14,8 +14,8 @@ android {
         applicationId = "com.padmakarshinde.smartbachatplus"
         minSdk = 24
         targetSdk = 36
-        versionCode = 22
-        versionName = "2.2.0"
+        versionCode = 24
+        versionName = "2.2.2"
     }
 
     signingConfigs {
@@ -70,6 +70,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.play.app.update)
+    implementation(libs.play.app.update.ktx)
     // implementation(libs.kotlinx.coroutines.play.services)
     // implementation(platform(libs.firebase.bom))
     // implementation(libs.firebase.firestore)
