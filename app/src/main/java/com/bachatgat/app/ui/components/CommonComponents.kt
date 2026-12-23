@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AttachMoney
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Payments
@@ -110,6 +111,7 @@ import com.bachatgat.app.ui.theme.GoldenGlowAmber
 import com.bachatgat.app.ui.theme.GoldenGlowBright
 import com.bachatgat.app.ui.theme.GoldenGlowCore
 import com.bachatgat.app.ui.theme.PureWhiteSurface
+import com.bachatgat.app.ui.theme.RoyalMaroonAccent
 import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.theme.SoftGoldChampagne
 import com.bachatgat.app.ui.theme.SoftWarmOutline
@@ -414,14 +416,21 @@ fun BrandTopHeader(
         shadowElevation = 3.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // SmartBachat Plus Deep Navy -> Emerald -> Gold brand accent hairline
+            // संचय समृद्धी Prosperity Ribbon: Emerald -> Leaf Green -> Gold -> Saffron -> Maroon
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .height(4.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(FreshBluePrimary, FreshGreenAccent, FreshOrangeSecondary, FreshBluePrimary)
+                            colors = listOf(
+                                FreshBluePrimary,
+                                FreshGreenAccent,
+                                GoldenGlowCore,
+                                FreshSkyBlue,
+                                RoyalMaroonAccent,
+                                FreshBluePrimary
+                            )
                         )
                     )
             )
@@ -453,37 +462,43 @@ fun BrandTopHeader(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("app_brand_title")
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (groupCode.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = FreshBlueLightContainer
-                            ) {
-                                Text(
-                                    text = "[ ${strings.groupCodeBadgePrefix} $groupCode ]",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = FreshBlueDeepText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (!loggedInMemberLabel.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    if (groupCode.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = FreshBlueLightContainer
+                        ) {
                             Text(
-                                text = loggedInMemberLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = FreshGreenDeepText,
+                                text = "[ ${strings.groupCodeBadgePrefix} $groupCode ]",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = FreshBlueDeepText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
+                }
+            }
+            if (!loggedInMemberLabel.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = FreshGreenContainer,
+                    border = BorderStroke(0.8.dp, FreshGreenAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 7.dp)
+                ) {
+                    Text(
+                        text = loggedInMemberLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = FreshGreenDeepText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .testTag("header_logged_in_user_label")
+                    )
                 }
             }
             HorizontalDivider(color = SoftGoldBorder, thickness = 1.dp)
@@ -709,6 +724,7 @@ fun TransactionRowCard(
     transaction: TransactionEntity,
     memberName: String?,
     onClick: () -> Unit,
+    onEditClick: (() -> Unit)? = null,
     onDeleteClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -793,6 +809,20 @@ fun TransactionRowCard(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = amountColor
                 )
+            }
+
+            if (onEditClick != null) {
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier.testTag("edit_transaction_${transaction.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = strings.editTransaction,
+                        tint = FreshBluePrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             if (onDeleteClick != null) {

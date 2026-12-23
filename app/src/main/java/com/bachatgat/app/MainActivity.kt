@@ -2,7 +2,7 @@ package com.bachatgat.app
 
 import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,7 +35,7 @@ import com.bachatgat.app.ui.viewmodel.BachatGatViewModel
 import com.bachatgat.app.update.PlayInAppUpdateManager
 import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private lateinit var updateManager: PlayInAppUpdateManager
     private var minSupportedFromServer: Int = 1

@@ -162,35 +162,39 @@ fun AllActiveLoansScreen(
                         TableHeaderCell(strings.colInterestRate, 0.8f)
                     }
                     groupedByMember.forEachIndexed { memberIndex, (_, loans) ->
-                        loans.forEachIndexed { loanIdx, loan ->
-                            TableDataRow(index = memberIndex) {
-                                TableDataCell(
-                                    text = if (loanIdx == 0) "${memberIndex + 1}" else "",
-                                    weight = 0.55f,
-                                    bold = true
-                                )
-                                TableDataCell(
-                                    text = if (loanIdx == 0) loan.memberName else "",
-                                    weight = 2.1f,
-                                    align = TextAlign.Start
-                                )
-                                TableDataCell(
-                                    text = ReportGenerator.formatRupees(loan.remainingPrincipal),
-                                    weight = 1.0f,
-                                    color = FreshBlueDeepText,
-                                    bold = true
-                                )
-                                TableDataCell(
-                                    text = BachatGatViewModel.formatRate(loan.interestRatePercent),
-                                    weight = 0.8f,
-                                    color = if (loan.interestRatePercent > (uiState.activeGroup?.interestRatePercent ?: 1.0)) {
-                                        FreshOrangeDeepText
-                                    } else {
-                                        FreshGreenDeepText
-                                    },
-                                    bold = true
-                                )
-                            }
+                        val firstLoan = loans.first()
+                        val totalMemberLoan = loans.sumOf { it.remainingPrincipal }
+                        val ratesLabel = loans
+                            .map { it.interestRatePercent }
+                            .distinct()
+                            .sorted()
+                            .joinToString("/") { BachatGatViewModel.formatRate(it) }
+                        val hasHigherRate = loans.any {
+                            it.interestRatePercent > (uiState.activeGroup?.interestRatePercent ?: 1.0)
+                        }
+                        TableDataRow(index = memberIndex) {
+                            TableDataCell(
+                                text = "${memberIndex + 1}",
+                                weight = 0.55f,
+                                bold = true
+                            )
+                            TableDataCell(
+                                text = firstLoan.memberName,
+                                weight = 2.1f,
+                                align = TextAlign.Start
+                            )
+                            TableDataCell(
+                                text = ReportGenerator.formatRupees(totalMemberLoan),
+                                weight = 1.0f,
+                                color = FreshBlueDeepText,
+                                bold = true
+                            )
+                            TableDataCell(
+                                text = ratesLabel,
+                                weight = 0.8f,
+                                color = if (hasHigherRate) FreshOrangeDeepText else FreshGreenDeepText,
+                                bold = true
+                            )
                         }
                     }
                     TableFooterRow {

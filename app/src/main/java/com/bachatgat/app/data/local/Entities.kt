@@ -27,7 +27,10 @@ data class SavingGroupEntity(
     val secretaryName: String = "",
     val secretaryPhone: String = "",
     val startMonth: Int = 1,
-    val startYear: Int = 2026
+    val startYear: Int = 2026,
+    val maxLoanLimit: Double = 0.0,
+    val openingFinalized: Boolean = false,
+    val openingFinalizedAtMillis: Long = 0L
 )
 
 @Serializable
@@ -244,3 +247,18 @@ data class ExternalInvestmentEntity(
         const val STATUS_CLOSED = "CLOSED"
     }
 }
+
+@Serializable
+@Entity(
+    tableName = "deleted_member_logs",
+    indices = [Index(value = ["groupId"])]
+)
+data class DeletedMemberLogEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val groupId: String,
+    val memberId: String,
+    val memberName: String,
+    val reason: String,
+    val deletedByRole: String = "",
+    val deletedAtMillis: Long = System.currentTimeMillis()
+)

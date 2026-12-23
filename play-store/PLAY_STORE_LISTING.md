@@ -1,7 +1,7 @@
-# SmartBachat Plus — Google Play Store Listing & Compliance Kit
+# संचय समृद्धी — Google Play Store Listing & Compliance Kit
 
 > **Package Name (`applicationId`):** `com.padmakarshinde.smartbachatplus`
-> **Version:** `2.2.2` (`versionCode: 24`)
+> **Version:** `2.2.3` (`versionCode: 25`)
 > **Target SDK:** `36` | **Min SDK:** `24` (Android 7.0+)
 > **Release Bundle (from GitHub Actions):** `SmartBachatPlus-release.aab` (also at `app/build/outputs/bundle/release/app-release.aab`)
 > **Play Store Icon:** `play-store/play-store-icon-512x512.png` (`512x512`, 24-bit opaque PNG, no alpha)
@@ -15,7 +15,7 @@
 
 1. **Upload Keystore Signing (CRITICAL):**
    Use the **`SmartBachatPlus-release.aab`** artifact built and signed with your **Upload Keystore** via GitHub Actions (`.github/workflows/build-play-store-release.yml`). **Google Play Console rejects debug-signed AABs.**
-   - **No Firebase / No Google Sign-In:** Starting with `v2.2.0`, SmartBachat Plus uses direct **Group Code + Member/Officer Password** login with HTTPS sync to `https://bachatgat.savezpschools.in`, so no SHA-1 fingerprints or `google-services.json` are needed!
+   - **No Firebase / No Google Sign-In:** Starting with `v2.2.0`, संचय समृद्धी uses direct **Group Code + Member/Officer Password** login with HTTPS sync to `https://bachatgat.savezpschools.in`, so no SHA-1 fingerprints or `google-services.json` are needed!
 
 2. **Host Privacy Policy & Account Deletion Pages:**
    Use your HTTPS URLs on `https://bachatgat.savezpschools.in/privacy-policy.html` and `https://bachatgat.savezpschools.in/delete-account.html` (or GitHub Pages) in **Play Console → App content**.
@@ -27,9 +27,9 @@
 
 ## 1. Store Listing — English (en-US / en-IN)
 
-### App Name (16 / 30 characters)
+### App Name (13 / 30 characters)
 ```text
-SmartBachat Plus
+संचय समृद्धी
 ```
 
 ### Short Description (78 / 80 characters)
@@ -39,10 +39,10 @@ Digital savings and ledger bookkeeping app for Self Help Groups (Bachat Gat).
 
 ### Full Description (Copy-Paste Ready)
 ```text
-SmartBachat Plus is a structured digital bookkeeping and record-keeping application built for Self Help Groups (बचत गट / SHG) and community savings circles. It replaces paper registers with an organized ledger that group officers and members can review cleanly from their Android phones.
+संचय समृद्धी is a structured digital bookkeeping and record-keeping application built for Self Help Groups (बचत गट / SHG) and community savings circles. It replaces paper registers with an organized ledger that group officers and members can review cleanly from their Android phones.
 
 IMPORTANT DISCLAIMER:
-SmartBachat Plus is strictly a bookkeeping, accounting, and record-keeping utility for member-managed Self Help Groups. It does NOT provide personal loans, does NOT disburse money, does NOT facilitate financial transfers, and is NOT affiliated with any bank, NBFC, lender, or government agency. All savings, loan, interest, and investment figures displayed in the app are manually recorded by the group's authorized officers for internal tracking only.
+संचय समृद्धी is strictly a bookkeeping, accounting, and record-keeping utility for member-managed Self Help Groups. It does NOT provide personal loans, does NOT disburse money, does NOT facilitate financial transfers, and is NOT affiliated with any bank, NBFC, lender, or government agency. All savings, loan, interest, and investment figures displayed in the app are manually recorded by the group's authorized officers for internal tracking only.
 
 KEY FEATURES:
 • Multi-Group Access via Group Code: Each Self Help Group uses its own unique group code, displaying the group's own name and isolated ledger records.
@@ -68,9 +68,9 @@ Email: padmakarshinde043@gmail.com
 
 ## 2. Store Listing — Marathi (mr-IN)
 
-### App Name (16 / 30 characters)
+### App Name (13 / 30 characters)
 ```text
-SmartBachat Plus
+संचय समृद्धी
 ```
 
 ### Short Description (73 / 80 characters)
@@ -80,10 +80,10 @@ SmartBachat Plus
 
 ### Full Description (Copy-Paste Ready)
 ```text
-SmartBachat Plus हे बचत गटांसाठी (Self Help Groups) तयार केलेले सुरक्षित डिजिटल हिशोब व नोंदवही (Bookkeeping & Ledger) अ‍ॅप आहे. कागदी रजिस्टरऐवजी बचत गटाचे सर्व जमा-खर्च, सभासद पासबुक, अंतर्गत कर्ज, बाह्य कर्ज, बाह्य गुंतवणूक आणि मासिक अहवाल एकाच ठिकाणी स्पष्टपणे पाहण्यासाठी आणि नोंदवण्यासाठी हे अ‍ॅप उपयुक्त आहे.
+संचय समृद्धी हे बचत गटांसाठी (Self Help Groups) तयार केलेले सुरक्षित डिजिटल हिशोब व नोंदवही (Bookkeeping & Ledger) अ‍ॅप आहे. कागदी रजिस्टरऐवजी बचत गटाचे सर्व जमा-खर्च, सभासद पासबुक, अंतर्गत कर्ज, बाह्य कर्ज, बाह्य गुंतवणूक आणि मासिक अहवाल एकाच ठिकाणी स्पष्टपणे पाहण्यासाठी आणि नोंदवण्यासाठी हे अ‍ॅप उपयुक्त आहे.
 
 महत्त्वाची सूचना:
-SmartBachat Plus हे केवळ बचत गटांच्या अंतर्गत हिशोब नोंदीसाठी (Record-keeping) बनवलेले अ‍ॅप आहे. हे अ‍ॅप कोणत्याही प्रकारचे वैयक्तिक कर्ज देत नाही, पैसे वितरित करत नाही किंवा बँकिंग व्यवहार करत नाही. तसेच हे अ‍ॅप कोणत्याही बँक, वित्तीय संस्था किंवा शासकीय विभागाशी संलग्न नाही. अ‍ॅपमधील सर्व नोंदी संबंधित बचत गटाच्या अधिकृत पदाधिकाऱ्यांकडून स्वतः नोंदवल्या जातात.
+संचय समृद्धी हे केवळ बचत गटांच्या अंतर्गत हिशोब नोंदीसाठी (Record-keeping) बनवलेले अ‍ॅप आहे. हे अ‍ॅप कोणत्याही प्रकारचे वैयक्तिक कर्ज देत नाही, पैसे वितरित करत नाही किंवा बँकिंग व्यवहार करत नाही. तसेच हे अ‍ॅप कोणत्याही बँक, वित्तीय संस्था किंवा शासकीय विभागाशी संलग्न नाही. अ‍ॅपमधील सर्व नोंदी संबंधित बचत गटाच्या अधिकृत पदाधिकाऱ्यांकडून स्वतः नोंदवल्या जातात.
 
 प्रमुख वैशिष्ट्ये:
 • स्वतंत्र गट कोड प्रणाली: प्रत्येक बचत गटासाठी वेगळा गट कोड असल्याने लॉगिननंतर त्याच गटाचे नाव आणि स्वतंत्र हिशोब दिसतो.
@@ -110,7 +110,7 @@ SmartBachat Plus हे केवळ बचत गटांच्या अं�
 
 ### English (en-US)
 ```text
-SmartBachat Plus v2.2.0:
+संचय समृद्धी v2.2.0:
 • Direct Group Code + Member/Officer Password login on launch (no external Google Sign-In required).
 • Upgraded cloud synchronization over dedicated HTTPS server for faster, reliable multi-device updates.
 • Includes External Borrowings and External Investments ledgers, 24-member limit per group, and improved performance.
@@ -118,7 +118,7 @@ SmartBachat Plus v2.2.0:
 
 ### Marathi (mr-IN)
 ```text
-SmartBachat Plus आवृत्ती 2.2.0:
+संचय समृद्धी आवृत्ती 2.2.0:
 • आता थेट गट कोड, सभासद नाव आणि पासवर्डद्वारे त्वरित लॉगिन (Google Sign-In ची आवश्यकता नाही).
 • अधिक वेगवान आणि विश्वासार्ह क्लाउड सिंकसाठी समर्पित HTTPS सर्व्हर जोडला आहे.
 • बाह्य कर्ज, बाह्य गुंतवणूक, 24-सदस्य मर्यादा आणि संपूर्ण मासिक अहवाल सुधारणांसह.
@@ -168,7 +168,7 @@ SmartBachat Plus आवृत्ती 2.2.0:
 
 ### App Access Instructions (Paste into Play Console → App content → App access)
 ```text
-SmartBachat Plus uses Group Code + Member Name + Password login to access isolated Self Help Group (SHG) ledgers.
+संचय समृद्धी uses Group Code + Member Name + Password login to access isolated Self Help Group (SHG) ledgers.
 
 To review the app:
 1. On the Group Login screen, enter the demo Group Code: [INSERT_DEMO_GROUP_CODE]
@@ -180,7 +180,7 @@ Note: Before submitting, create a demo group in the Super Admin dashboard with s
 
 ### Screenshot Checklist (Upload manually to Play Console)
 Capture **4 to 8 portrait phone screenshots** (`1080 × 1920` or `1080 × 2400`, PNG/JPG):
-1. Group Code login screen (`SmartBachat Plus` branding)
+1. Group Code login screen (`संचय समृद्धी` branding)
 2. Main Home Dashboard showing `एकूण संचित निधी`, `एकूण सभासद खाते (X / 24)`, `बाह्य कर्ज`, `बाह्य गुंतवणूक`
 3. External Borrowings (`बाह्य कर्ज`) or External Investments (`बाह्य गुंतवणूक`) screen
 4. 23-column Master Register / Monthly Report screen

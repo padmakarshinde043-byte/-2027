@@ -105,6 +105,7 @@ fun SummaryScreen(
     onOpenMembersTab: () -> Unit,
     onExportPdf: () -> Unit,
     onSaveMonthlyBatch: (List<BatchMemberEntryInput>) -> Unit,
+    isSavingBatch: Boolean = false,
     onQuickBorrowFunds: () -> Unit,
     onQuickCollectSaving: () -> Unit,
     onQuickDisburseLoan: () -> Unit,
@@ -144,7 +145,9 @@ fun SummaryScreen(
         uiState.members.firstOrNull { it.id == inspectedMemberId }?.name
     }
     val heroBrush = remember {
-        Brush.linearGradient(colors = listOf(FreshBlueDeepText, FreshBluePrimary))
+        Brush.linearGradient(
+            colors = listOf(FreshBlueDeepText, FreshBluePrimary, FreshGreenAccent)
+        )
     }
 
     LazyColumn(
@@ -265,6 +268,7 @@ fun SummaryScreen(
                     monthLabel = dash.marathiMonthYearLabel,
                     rows = uiState.batchEntryRows,
                     isMonthEditable = uiState.isSelectedMonthEditable,
+                    isSaving = isSavingBatch,
                     onSaveBatch = onSaveMonthlyBatch
                 )
             }

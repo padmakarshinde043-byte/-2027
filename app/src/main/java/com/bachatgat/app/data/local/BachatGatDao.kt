@@ -34,8 +34,7 @@ interface BachatGatDao {
         ORDER BY CASE role
             WHEN 'PRESIDENT' THEN 0
             WHEN 'SECRETARY' THEN 1
-            WHEN 'TREASURER' THEN 2
-            ELSE 3
+            ELSE 2
         END ASC,
         joinedAt ASC,
         id ASC
@@ -49,8 +48,7 @@ interface BachatGatDao {
         ORDER BY CASE role
             WHEN 'PRESIDENT' THEN 0
             WHEN 'SECRETARY' THEN 1
-            WHEN 'TREASURER' THEN 2
-            ELSE 3
+            ELSE 2
         END ASC,
         joinedAt ASC,
         id ASC
@@ -150,6 +148,13 @@ interface BachatGatDao {
 
     @Query("DELETE FROM external_investments WHERE id = :id")
     suspend fun deleteExternalInvestmentById(id: String)
+
+    // Deleted Member Audit Logs
+    @Query("SELECT * FROM deleted_member_logs WHERE groupId = :groupId ORDER BY deletedAtMillis DESC")
+    fun observeDeletedMemberLogs(groupId: String): Flow<List<DeletedMemberLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDeletedMemberLog(log: DeletedMemberLogEntity)
 
     // Atomic Backup Restore
     @Query("DELETE FROM external_investments")

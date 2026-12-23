@@ -574,8 +574,8 @@ fun MasterRegisterScreen(
                         .background(
                             Brush.horizontalGradient(
                                 listOf(
-                                    FreshGreenContainer.copy(alpha = 0.55f),
-                                    SoftGoldChampagne.copy(alpha = 0.65f)
+                                    FreshBlueLightContainer.copy(alpha = 0.85f),
+                                    FreshOrangeContainer.copy(alpha = 0.65f)
                                 )
                             )
                         )

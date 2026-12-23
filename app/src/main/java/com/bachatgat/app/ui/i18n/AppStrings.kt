@@ -18,9 +18,9 @@ import com.bachatgat.app.data.model.TransactionType
  */
 @Immutable
 open class AppStrings {
-    open val appTitle: String = "SmartBachat Plus"
-    open val appDisplayName: String = "SmartBachat Plus"
-    open val organizationName: String = "SmartBachat Plus"
+    open val appTitle: String = "संचय समृद्धी"
+    open val appDisplayName: String = "संचय समृद्धी"
+    open val organizationName: String = "संचय समृद्धी"
     open val splashMotto: String = "फक्त बचत नाही, तर गटाच्या प्रगतीची नवी दिशा."
     open val defaultGroupName: String = "बचत गट"
 
@@ -420,7 +420,7 @@ open class AppStrings {
     open val monthlyRegularInterestLabel: String = "मासिक व्याज:"
 
     // गट सिंक व प्रवेश (कोणतेही तृतीय-पक्ष ब्रँड नाव पोस्ट-लॉगिन मध्ये नाही)
-    open val cloudSignInTitle: String = "SmartBachat Plus सुरक्षित प्रवेश"
+    open val cloudSignInTitle: String = "संचय समृद्धी सुरक्षित प्रवेश"
     open val cloudSignInSubtitle: String = "आपल्या बचत गटाचा सर्व हिशोब सुरक्षित क्लाऊड सर्व्हरवर जतन राहतो, जेणेकरून अध्यक्ष, सचिव व सर्व सभासदांना अचूक व ताजी माहिती दिसते."
     open val cloudFeatureBackup: String = "प्रत्येक बचत गटासाठी स्वतंत्र गट कोड आणि सुरक्षित डेटा संग्रहण."
     open val cloudFeatureQuotaSafe: String = "अ‍ॅप उघडताच गटाची ताजी माहिती आपोआप सिंक होते."

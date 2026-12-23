@@ -85,6 +85,7 @@ import com.bachatgat.app.ui.theme.FreshGreenContainer
 import com.bachatgat.app.ui.theme.FreshGreenDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeContainer
 import com.bachatgat.app.ui.theme.FreshOrangeDeepText
+import com.bachatgat.app.ui.theme.FreshOrangeSecondary
 import com.bachatgat.app.ui.theme.PureWhiteSurface
 import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.theme.WarmWhiteGoldenBg
@@ -127,6 +128,7 @@ fun SuperAdminScreen(
     ) -> Unit,
     onOpenGroup: (SavingGroupEntity) -> Unit,
     onDeleteGroup: (String) -> Unit,
+    onResetGroupOpening: (groupCode: String, clearEntries: Boolean) -> Unit = { _, _ -> },
     onBackAndLock: () -> Unit,
     remoteAppConfig: RemoteAppConfig = RemoteAppConfig(),
     onSaveRemoteAppConfig: (RemoteAppConfig) -> Unit = {},
@@ -155,6 +157,7 @@ fun SuperAdminScreen(
 
     var createdSuccessPair by remember { mutableStateOf<Pair<SavingGroupEntity, String>?>(null) }
     var deletingGroup by remember { mutableStateOf<SavingGroupEntity?>(null) }
+    var resettingOpeningGroup by remember { mutableStateOf<SavingGroupEntity?>(null) }
 
     var showRemoteConfigCard by remember { mutableStateOf(false) }
     var rcAnnEnabled by remember(remoteAppConfig) { mutableStateOf(remoteAppConfig.announcementEnabled) }
@@ -170,7 +173,7 @@ fun SuperAdminScreen(
 
     fun shareGroupCodeText(group: SavingGroupEntity, presPwdHint: String) {
         val text = buildString {
-            appendLine("*SmartBachat Plus - बचत गट नोंदणी*")
+            appendLine("*संचय समृद्धी - बचत गट नोंदणी*")
             appendLine("बचत गट: ${group.name}")
             appendLine("बचतगट कोड: ${group.id}")
             if (group.presidentName.isNotBlank()) {
@@ -867,6 +870,33 @@ fun SuperAdminScreen(
                                         Text("गट उघडा", maxLines = 1)
                                     }
                                 }
+                                OutlinedButton(
+                                    onClick = { resettingOpeningGroup = grp },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("admin_reset_opening_${grp.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = "वन-टाइम सेटअप रिसेट",
+                                        tint = FreshOrangeDeepText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (grp.openingFinalized) {
+                                            "वन-टाइम सेटअप रिसेट करा (फायनलाईज लॉक उघडा)"
+                                        } else {
+                                            "वन-टाइम सेटअप रिसेट करा (शून्यापासून सुरू)"
+                                        },
+                                        color = FreshOrangeDeepText,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -945,6 +975,55 @@ fun SuperAdminScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deletingGroup = null }) {
+                    Text(strings.cancelAction)
+                }
+            }
+        )
+    }
+
+    resettingOpeningGroup?.let { grp ->
+        var clearEntries by remember(grp.id) { mutableStateOf(true) }
+        AlertDialog(
+            onDismissRequest = { resettingOpeningGroup = null },
+            title = {
+                Text(
+                    text = "वन-टाइम सेटअप रिसेट करायचा का?",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = FreshOrangeDeepText
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${grp.name} (${grp.id}) या गटाचा वन-टाइम सेटअप अनलॉक / रिसेट केला जाईल जेणेकरून ते परत शून्यापासून सुरुवात करू शकतील.")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Switch(
+                            checked = clearEntries,
+                            onCheckedChange = { clearEntries = it }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "पूर्वीच्या ओपनिंग नोंदीही साफ करा",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetGroupOpening(grp.id, clearEntries)
+                        resettingOpeningGroup = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = FreshOrangeDeepText)
+                ) {
+                    Text("रिसेट करा")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { resettingOpeningGroup = null }) {
                     Text(strings.cancelAction)
                 }
             }

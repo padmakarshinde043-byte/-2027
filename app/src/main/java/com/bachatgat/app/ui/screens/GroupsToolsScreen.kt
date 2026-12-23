@@ -56,7 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bachatgat.app.R
 import com.bachatgat.app.data.export.ReportGenerator
+import com.bachatgat.app.data.local.MemberEntity
 import com.bachatgat.app.data.local.SavingGroupEntity
+import com.bachatgat.app.data.model.MemberRole
 import com.bachatgat.app.data.model.OfficerRole
 import com.bachatgat.app.ui.components.GoldenGlowLogoBadge
 import com.bachatgat.app.ui.components.pressScaleFeedback
@@ -80,6 +82,7 @@ import com.bachatgat.app.ui.theme.SoftGoldChampagne
 @Composable
 fun GroupsToolsScreen(
     activeGroup: SavingGroupEntity,
+    members: List<MemberEntity> = emptyList(),
     loggedInOfficer: OfficerRole?,
     hasPresidentPassword: Boolean,
     hasSecretaryPassword: Boolean,
@@ -90,6 +93,7 @@ fun GroupsToolsScreen(
     onManualCloudSyncClick: () -> Unit,
     onOpenOfficerAuth: (OfficerRole) -> Unit,
     onChangePasswordClick: () -> Unit,
+    onSetupPinBiometricClick: () -> Unit = {},
     onLogoutClick: () -> Unit,
     onEditGroupSettingsClick: () -> Unit,
     noticesCount: Int = 0,
@@ -353,37 +357,48 @@ fun GroupsToolsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Officer Role Status Tiles (tap to setup password or log in)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OfficerStatusCard(
-                            roleTitle = strings.rolePresident,
-                            isConfigured = hasPresidentPassword,
-                            isActive = loggedInOfficer == OfficerRole.PRESIDENT,
-                            onClick = { onOpenOfficerAuth(OfficerRole.PRESIDENT) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tools_president_auth_card")
-                        )
-                        OfficerStatusCard(
-                            roleTitle = strings.roleSecretary,
-                            isConfigured = hasSecretaryPassword,
-                            isActive = loggedInOfficer == OfficerRole.SECRETARY,
-                            onClick = { onOpenOfficerAuth(OfficerRole.SECRETARY) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tools_secretary_auth_card")
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
                     if (canEdit) {
+                        val presName = activeGroup.presidentName.ifBlank {
+                            members.firstOrNull { it.role == MemberRole.PRESIDENT.name }?.name.orEmpty()
+                        }.ifBlank { "नोंद नाही" }
+                        val secName = activeGroup.secretaryName.ifBlank {
+                            members.firstOrNull { it.role == MemberRole.SECRETARY.name }?.name.orEmpty()
+                        }.ifBlank { "नोंद नाही" }
+                        val currentRoleName = if (loggedInOfficer == OfficerRole.PRESIDENT) strings.rolePresident else strings.roleSecretary
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = FreshGreenContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "सध्याचे लॉगिन: $currentRoleName ✓",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = FreshGreenDeepText
+                                )
+                                Text(
+                                    text = "${strings.rolePresident}: $presName",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = FreshBlueDeepText
+                                )
+                                Text(
+                                    text = "${strings.roleSecretary}: $secName",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = FreshBlueDeepText
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val changePwdInteraction = remember { MutableInteractionSource() }
                             OutlinedButton(
@@ -401,9 +416,9 @@ fun GroupsToolsScreen(
                                     imageVector = Icons.Outlined.Key,
                                     contentDescription = strings.changePasswordAction,
                                     tint = FreshBluePrimary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = strings.changePasswordAction,
                                     maxLines = 1,
@@ -429,9 +444,9 @@ fun GroupsToolsScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.Logout,
                                     contentDescription = strings.logoutAction,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = strings.logoutAction,
                                     maxLines = 1,
@@ -439,7 +454,59 @@ fun GroupsToolsScreen(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedButton(
+                            onClick = onSetupPinBiometricClick,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, FreshGreenAccent.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("tools_setup_pin_biometric_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = "पिन व बायोमेट्रिक",
+                                tint = FreshGreenDeepText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "४ अंकी पिन / बायोमेट्रिक सेटिंग",
+                                color = FreshGreenDeepText,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     } else {
+                        // Officer Role Status Tiles (only shown when NOT logged in as officer)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OfficerStatusCard(
+                                roleTitle = strings.rolePresident,
+                                isConfigured = hasPresidentPassword,
+                                isActive = false,
+                                onClick = { onOpenOfficerAuth(OfficerRole.PRESIDENT) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tools_president_auth_card")
+                            )
+                            OfficerStatusCard(
+                                roleTitle = strings.roleSecretary,
+                                isConfigured = hasSecretaryPassword,
+                                isActive = false,
+                                onClick = { onOpenOfficerAuth(OfficerRole.SECRETARY) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tools_secretary_auth_card")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
                         val officerLoginInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = { onOpenOfficerAuth(OfficerRole.PRESIDENT) },
@@ -579,6 +646,17 @@ fun GroupsToolsScreen(
                         }
                     }
 
+                    if (activeGroup.maxLoanLimit > 0.0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        RuleInfoChip(
+                            label = "कमाल कर्ज मर्यादा",
+                            value = ReportGenerator.formatRupees(activeGroup.maxLoanLimit),
+                            bgColor = FreshBlueLightContainer,
+                            textColor = FreshBlueDeepText,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(14.dp))
 
                     val editSettingsInteraction = remember { MutableInteractionSource() }
@@ -624,7 +702,7 @@ fun GroupsToolsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "${strings.tileGroupRulesNotices} ($noticesCount)",
+                            text = if (noticesCount > 0) "${strings.tileGroupRulesNotices} ($noticesCount)" else strings.tileGroupRulesNotices,
                             color = FreshSkyDeepText,
                             fontWeight = FontWeight.Bold
                         )

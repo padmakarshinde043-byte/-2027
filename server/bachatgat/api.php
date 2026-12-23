@@ -1,6 +1,6 @@
 <?php
 /**
- * SmartBachat Plus — Self-Hosted REST API for HostKarle (DirectAdmin / PHP 8+ / MySQL)
+ * संचय समृद्धी — Self-Hosted REST API for HostKarle (DirectAdmin / PHP 8+ / MySQL)
  * Target URL: https://bachatgat.savezpschools.in/api.php
  *
  * Security features:
@@ -14,6 +14,15 @@
  */
 
 declare(strict_types=1);
+
+if (
+    !headers_sent() &&
+    extension_loaded('zlib') &&
+    !ini_get('zlib.output_compression') &&
+    str_contains((string)($_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''), 'gzip')
+) {
+    ob_start('ob_gzhandler');
+}
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -355,6 +364,9 @@ function mapGroupRow(array $r, bool $includeOfficerHashes = false): array
         'startMonth' => (int)$r['start_month'],
         'startYear' => (int)$r['start_year'],
         'syncVersion' => (int)$r['sync_version'],
+        'maxLoanLimit' => (float)($r['max_loan_limit'] ?? 0),
+        'openingFinalized' => ((int)($r['opening_finalized'] ?? 0)) === 1,
+        'openingFinalizedAtMillis' => (int)($r['opening_finalized_at_millis'] ?? 0),
         'hasPresidentPassword' => !empty($r['president_password_hash']),
         'hasSecretaryPassword' => !empty($r['secretary_password_hash']),
         'createdAt' => (int)$r['created_at_millis'],
@@ -370,13 +382,17 @@ function mapGroupRow(array $r, bool $includeOfficerHashes = false): array
 
 function mapMemberRow(array $r, bool $includeHash = false): array
 {
+    $role = strtoupper((string)$r['role']);
+    if ($role === 'TREASURER') {
+        $role = 'MEMBER';
+    }
     $out = [
         'id' => (string)$r['id'],
         'groupId' => (string)$r['group_id'],
         'name' => (string)$r['name'],
         'phone' => (string)$r['phone'],
         'email' => (string)$r['email'],
-        'role' => (string)$r['role'],
+        'role' => $role,
         'joinedAt' => (int)$r['joined_at_millis'],
     ];
     if ($includeHash) {
@@ -492,10 +508,50 @@ function bumpGroupVersion(PDO $pdo, string $groupCode): int
 
 // ---------- Entity Upsert Helpers ----------
 
+function ensureGroupExtraSchema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    $groupsTable = t('groups');
+    $colsToAdd = [
+        'max_loan_limit' => 'DOUBLE NOT NULL DEFAULT 0',
+        'opening_finalized' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'opening_finalized_at_millis' => 'BIGINT NOT NULL DEFAULT 0',
+    ];
+    foreach ($colsToAdd as $col => $def) {
+        $stmt = $pdo->query("SHOW COLUMNS FROM {$groupsTable} LIKE " . $pdo->quote($col));
+        if (!$stmt || !$stmt->fetch()) {
+            $pdo->exec("ALTER TABLE {$groupsTable} ADD COLUMN `{$col}` {$def}");
+        }
+    }
+
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS ' . t('deleted_members') . ' (
+            id VARCHAR(128) NOT NULL,
+            group_id VARCHAR(40) NOT NULL,
+            member_id VARCHAR(128) NOT NULL,
+            member_name VARCHAR(120) NOT NULL DEFAULT \'\',
+            reason VARCHAR(500) NOT NULL DEFAULT \'\',
+            deleted_by_role VARCHAR(40) NOT NULL DEFAULT \'\',
+            deleted_at_millis BIGINT NOT NULL,
+            PRIMARY KEY (id),
+            INDEX idx_deleted_group_time (group_id, deleted_at_millis)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
+    // Safe one-time normalization of legacy TREASURER role rows to MEMBER
+    $pdo->exec('UPDATE ' . t('members') . " SET role = 'MEMBER' WHERE role = 'TREASURER'");
+}
+
 function upsertGroup(PDO $pdo, string $code, array $g, ?int $forceVersion = null): void
 {
+    ensureGroupExtraSchema($pdo);
     $now = nowMillis();
-    $stmt = $pdo->prepare('SELECT id, created_at_millis, sync_version FROM ' . t('groups') . ' WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT id, created_at_millis, sync_version, opening_finalized, opening_finalized_at_millis FROM ' . t('groups') . ' WHERE id = ?');
     $stmt->execute([$code]);
     $existing = $stmt->fetch();
 
@@ -507,6 +563,7 @@ function upsertGroup(PDO $pdo, string $code, array $g, ?int $forceVersion = null
     $dueDay = sanitizeInt($g['dueDayOfMonth'] ?? 3, 1, 28, 3);
     $dailyFine = sanitizeNum($g['dailyFineAmount'] ?? 5, 0, 10000, 5);
     $bank = sanitizeStr($g['bankName'] ?? '', 120);
+    $maxLoanLimit = sanitizeNum($g['maxLoanLimit'] ?? 0, 0, 100000000, 0);
     $est = isset($g['establishmentDateMillis']) && is_numeric($g['establishmentDateMillis']) && (int)$g['establishmentDateMillis'] > 0
         ? (int)$g['establishmentDateMillis'] : null;
     $pName = sanitizeStr($g['presidentName'] ?? '', 100);
@@ -522,17 +579,21 @@ function upsertGroup(PDO $pdo, string $code, array $g, ?int $forceVersion = null
     if (!$existing) {
         $version = $forceVersion ?? 1;
         $created = sanitizeEpoch($g['createdAt'] ?? $now, $now);
+        $openingFinalized = !empty($g['openingFinalized']) ? 1 : 0;
+        $openingFinalizedAt = $openingFinalized === 1 ? sanitizeEpoch($g['openingFinalizedAtMillis'] ?? $now, $now) : 0;
         $pdo->prepare(
             'INSERT INTO ' . t('groups') . '
              (id, name, monthly_saving_amount, interest_rate_percent, secondary_interest_rate_percent, late_fee_amount,
-              due_day_of_month, daily_fine_amount, bank_name, establishment_date_millis,
+              due_day_of_month, daily_fine_amount, bank_name, max_loan_limit, establishment_date_millis,
               president_name, president_phone, secretary_name, secretary_phone, start_month, start_year,
+              opening_finalized, opening_finalized_at_millis,
               president_password_hash, secretary_password_hash, elevated_password_hash, sync_version, created_at_millis, updated_at_millis)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
             $code, $name, $monthly, $rate1, $rate2, $lateFee,
-            $dueDay, $dailyFine, $bank, $est,
+            $dueDay, $dailyFine, $bank, $maxLoanLimit, $est,
             $pName, $pPhone, $sName, $sPhone, $sMonth, $sYear,
+            $openingFinalized, $openingFinalizedAt,
             $pHash, $sHash, $eHash, $version, $created, $now,
         ]);
     } else {
@@ -540,7 +601,7 @@ function upsertGroup(PDO $pdo, string $code, array $g, ?int $forceVersion = null
         $pdo->prepare(
             'UPDATE ' . t('groups') . ' SET
                 name = ?, monthly_saving_amount = ?, interest_rate_percent = ?, secondary_interest_rate_percent = ?,
-                late_fee_amount = ?, due_day_of_month = ?, daily_fine_amount = ?, bank_name = ?,
+                late_fee_amount = ?, due_day_of_month = ?, daily_fine_amount = ?, bank_name = ?, max_loan_limit = ?,
                 establishment_date_millis = ?, president_name = ?, president_phone = ?, secretary_name = ?, secretary_phone = ?,
                 start_month = ?, start_year = ?,
                 president_password_hash = COALESCE(?, president_password_hash),
@@ -549,7 +610,7 @@ function upsertGroup(PDO $pdo, string $code, array $g, ?int $forceVersion = null
                 sync_version = ?, updated_at_millis = ?
              WHERE id = ?'
         )->execute([
-            $name, $monthly, $rate1, $rate2, $lateFee, $dueDay, $dailyFine, $bank,
+            $name, $monthly, $rate1, $rate2, $lateFee, $dueDay, $dailyFine, $bank, $maxLoanLimit,
             $est, $pName, $pPhone, $sName, $sPhone, $sMonth, $sYear,
             $pHash, $sHash, $eHash, $version, $now, $code,
         ]);
@@ -560,7 +621,7 @@ function upsertMember(PDO $pdo, string $groupCode, array $m): void
 {
     $id = sanitizeId($m['id'] ?? null) ?? respondError(400, 'Invalid member id');
     $role = strtoupper(sanitizeStr($m['role'] ?? 'MEMBER', 20));
-    if (!in_array($role, ['PRESIDENT', 'SECRETARY', 'TREASURER', 'MEMBER'], true)) {
+    if (!in_array($role, ['PRESIDENT', 'SECRETARY', 'MEMBER'], true)) {
         $role = 'MEMBER';
     }
     $hash = sanitizeHashOrNull($m['passwordHash'] ?? null);
@@ -780,8 +841,7 @@ function fetchFullSnapshot(PDO $pdo, string $groupCode, bool $includeHashes): ar
          ORDER BY CASE role
              WHEN \'PRESIDENT\' THEN 0
              WHEN \'SECRETARY\' THEN 1
-             WHEN \'TREASURER\' THEN 2
-             ELSE 3
+             ELSE 2
          END ASC, joined_at_millis ASC, id ASC'
     );
     $members->execute([$groupCode]);
@@ -841,7 +901,7 @@ function defaultAppConfig(): array
         'announcementEnabled' => false,
         'announcementTitle' => '',
         'announcementMessage' => '',
-        'latestVersionCode' => 24,
+        'latestVersionCode' => 25,
         'minSupportedVersionCode' => 1,
         'updateMessage' => '',
         'defaultMonthlySaving' => 1000.0,
@@ -885,7 +945,7 @@ function saveAppConfig(PDO $pdo, array $body): array
     $enabled = !empty($body['announcementEnabled']) ? 1 : 0;
     $title = sanitizeStr($body['announcementTitle'] ?? '', 160);
     $message = sanitizeStr($body['announcementMessage'] ?? '', 600);
-    $latestVer = sanitizeInt($body['latestVersionCode'] ?? 24, 1, 99999, 24);
+    $latestVer = sanitizeInt($body['latestVersionCode'] ?? 25, 1, 99999, 25);
     $minVer = sanitizeInt($body['minSupportedVersionCode'] ?? 1, 1, 99999, 1);
     if ($minVer > $latestVer) {
         $minVer = $latestVer;
@@ -945,7 +1005,7 @@ try {
             $groupCount = (int)($pdo->query('SELECT COUNT(*) FROM ' . t('groups'))->fetchColumn() ?: 0);
             respondJson(200, [
                 'ok' => true,
-                'service' => 'SmartBachat Plus HostKarle API',
+                'service' => 'संचय समृद्धी HostKarle API',
                 'baseUrl' => $config['base_url'] ?? 'https://bachatgat.savezpschools.in',
                 'groupsCount' => $groupCount,
                 'serverTimeMillis' => nowMillis(),
@@ -980,8 +1040,7 @@ try {
                  ORDER BY CASE role
                      WHEN \'PRESIDENT\' THEN 0
                      WHEN \'SECRETARY\' THEN 1
-                     WHEN \'TREASURER\' THEN 2
-                     ELSE 3
+                     ELSE 2
                  END ASC, joined_at_millis ASC, id ASC LIMIT 100'
             );
             $mStmt->execute([$code]);
@@ -1201,6 +1260,50 @@ try {
             $pdo->prepare('DELETE FROM ' . t('sessions') . ' WHERE group_id = ?')->execute([$code]);
             respondJson(200, ['ok' => true]);
 
+        case 'admin_reset_opening':
+            if ($method !== 'POST') {
+                respondError(405, 'Use POST.');
+            }
+            $session = requireSession($pdo);
+            requireSuperAdmin($session);
+            ensureGroupExtraSchema($pdo);
+            $body = readJsonBody();
+            $code = normalizeGroupCode($body['groupCode'] ?? null);
+            if ($code === null) {
+                respondError(400, 'Invalid group code.');
+            }
+            $clearEntries = !empty($body['clearOpeningEntries']);
+            $pdo->beginTransaction();
+            $pdo->prepare('UPDATE ' . t('groups') . ' SET opening_finalized = 0, opening_finalized_at_millis = 0, updated_at_millis = ? WHERE id = ?')
+                ->execute([nowMillis(), $code]);
+            if ($clearEntries) {
+                $pdo->prepare("DELETE FROM " . t('transactions') . " WHERE group_id = ? AND id LIKE 'opening_%'")->execute([$code]);
+                $pdo->prepare("DELETE FROM " . t('loan_accounts') . " WHERE group_id = ? AND id LIKE 'opening_%'")->execute([$code]);
+            }
+            $version = bumpGroupVersion($pdo, $code);
+            $pdo->commit();
+            respondJson(200, ['ok' => true, 'groupCode' => $code, 'version' => $version, 'cleared' => $clearEntries]);
+
+        case 'group_version':
+            $session = requireSession($pdo);
+            $rawCode = $_GET['group_code'] ?? $_GET['groupCode'] ?? null;
+            if ($rawCode === null && $method === 'POST') {
+                $body = readJsonBody();
+                $rawCode = $body['groupCode'] ?? $body['group_code'] ?? null;
+            }
+            $code = normalizeGroupCode(is_string($rawCode) ? $rawCode : null);
+            if ($code === null) {
+                respondError(400, 'Invalid group code.');
+            }
+            requireGroupRead($session, $code);
+            $stmt = $pdo->prepare('SELECT sync_version FROM ' . t('groups') . ' WHERE id = ? LIMIT 1');
+            $stmt->execute([$code]);
+            $remoteVersion = $stmt->fetchColumn();
+            if ($remoteVersion === false) {
+                respondJson(200, ['ok' => true, 'groupCode' => $code, 'version' => 0, 'serverTimeMillis' => nowMillis()]);
+            }
+            respondJson(200, ['ok' => true, 'groupCode' => $code, 'version' => (int)$remoteVersion, 'serverTimeMillis' => nowMillis()]);
+
         case 'pull_if_newer':
             if ($method !== 'POST') {
                 respondError(405, 'Use POST.');
@@ -1281,12 +1384,19 @@ try {
                 respondError(405, 'Use POST.');
             }
             $session = requireSession($pdo);
+            ensureGroupExtraSchema($pdo);
             $body = readJsonBody();
             $code = normalizeGroupCode($body['groupCode'] ?? null);
             if ($code === null) {
                 respondError(400, 'Invalid group code.');
             }
             requireOfficerWrite($session, $code);
+            $finStmt = $pdo->prepare('SELECT opening_finalized FROM ' . t('groups') . ' WHERE id = ? LIMIT 1');
+            $finStmt->execute([$code]);
+            $isFinalized = ((int)($finStmt->fetchColumn() ?: 0)) === 1;
+            if ($isFinalized && $session['role'] !== 'SUPER_ADMIN') {
+                respondError(403, 'One-time opening setup is finalized and locked.', 'OPENING_FINALIZED');
+            }
             $pdo->beginTransaction();
             if (isset($body['establishmentDateMillis']) && is_numeric($body['establishmentDateMillis']) && (int)$body['establishmentDateMillis'] > 0) {
                 $pdo->prepare('UPDATE ' . t('groups') . ' SET establishment_date_millis = ?, updated_at_millis = ? WHERE id = ?')
@@ -1309,6 +1419,55 @@ try {
             }
             foreach (($body['transactions'] ?? []) as $tx) {
                 if (is_array($tx)) upsertTransaction($pdo, $code, $tx);
+            }
+            $version = bumpGroupVersion($pdo, $code);
+            $pdo->commit();
+            respondJson(200, ['ok' => true, 'version' => $version]);
+
+        case 'finalize_opening':
+            if ($method !== 'POST') {
+                respondError(405, 'Use POST.');
+            }
+            $session = requireSession($pdo);
+            ensureGroupExtraSchema($pdo);
+            $body = readJsonBody();
+            $code = normalizeGroupCode($body['groupCode'] ?? null);
+            if ($code === null) {
+                respondError(400, 'Invalid group code.');
+            }
+            requireOfficerWrite($session, $code);
+            $now = nowMillis();
+            $pdo->prepare('UPDATE ' . t('groups') . ' SET opening_finalized = 1, opening_finalized_at_millis = ?, updated_at_millis = ? WHERE id = ?')
+                ->execute([$now, $now, $code]);
+            respondJson(200, ['ok' => true, 'version' => bumpGroupVersion($pdo, $code), 'openingFinalizedAtMillis' => $now]);
+
+        case 'save_transactions_bulk':
+            if ($method !== 'POST') {
+                respondError(405, 'Use POST.');
+            }
+            $session = requireSession($pdo);
+            $body = readJsonBody();
+            $code = normalizeGroupCode($body['groupCode'] ?? null);
+            if ($code === null) {
+                respondError(400, 'Invalid group code.');
+            }
+            requireOfficerWrite($session, $code);
+            $pdo->beginTransaction();
+            foreach (($body['deletedTransactionIds'] ?? []) as $delId) {
+                $sid = sanitizeId(is_string($delId) ? $delId : null);
+                if ($sid !== null) {
+                    $pdo->prepare('DELETE FROM ' . t('transactions') . ' WHERE id = ? AND group_id = ?')->execute([$sid, $code]);
+                }
+            }
+            foreach (($body['transactions'] ?? []) as $tx) {
+                if (is_array($tx)) {
+                    upsertTransaction($pdo, $code, $tx);
+                }
+            }
+            foreach (($body['loans'] ?? []) as $l) {
+                if (is_array($l)) {
+                    upsertLoanAccount($pdo, $code, $l);
+                }
             }
             $version = bumpGroupVersion($pdo, $code);
             $pdo->commit();
@@ -1414,6 +1573,23 @@ try {
                 'delete_external_borrowing' => 'external_borrowings',
                 'delete_external_investment' => 'external_investments',
             ];
+            if ($action === 'delete_member') {
+                ensureGroupExtraSchema($pdo);
+                $memberName = sanitizeStr($body['memberName'] ?? '', 120);
+                $reason = sanitizeStr($body['reason'] ?? '', 500);
+                if ($memberName === '') {
+                    $nmStmt = $pdo->prepare('SELECT name FROM ' . t('members') . ' WHERE id = ? AND group_id = ? LIMIT 1');
+                    $nmStmt->execute([$id, $code]);
+                    $memberName = sanitizeStr($nmStmt->fetchColumn() ?: '', 120);
+                }
+                $deletedBy = sanitizeStr(($session['officer_role'] ?? '') ?: ($session['role'] ?? ''), 40);
+                $logId = 'del_' . bin2hex(random_bytes(8));
+                $pdo->prepare(
+                    'INSERT INTO ' . t('deleted_members') . '
+                     (id, group_id, member_id, member_name, reason, deleted_by_role, deleted_at_millis)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)'
+                )->execute([$logId, $code, $id, $memberName, $reason, $deletedBy, nowMillis()]);
+            }
             $pdo->prepare('DELETE FROM ' . t($tableMap[$action]) . ' WHERE id = ? AND group_id = ?')->execute([$id, $code]);
             respondJson(200, ['ok' => true, 'version' => bumpGroupVersion($pdo, $code)]);
 

@@ -345,9 +345,7 @@ object MasterRegisterExporter {
                 drawNum(9, row.monthLoanDisbursed)
                 drawNum(10, row.monthSavingRefund)
                 drawNum(11, row.monthOutflowTotal)
-                if (row.remarks.isNotBlank()) {
-                    canvas.drawText(row.remarks.take(6), colX[12] + 2f, textY, cellLeftPaint)
-                }
+                // Col 12 (शेरा) intentionally left blank (निरंक) per user requirement
                 drawNum(13, row.cumTotalSaving)
                 drawNum(14, row.cumExtraSaving)
                 drawNum(15, row.cumSavingRefund)

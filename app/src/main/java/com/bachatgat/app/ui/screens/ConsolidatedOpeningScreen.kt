@@ -130,6 +130,7 @@ fun ConsolidatedOpeningScreen(
     initialInput: ConsolidatedGroupOpeningInput,
     onQuickAddMember: () -> Unit,
     onSaveConsolidated: (ConsolidatedGroupOpeningInput) -> Unit,
+    onFinalizeConsolidated: (ConsolidatedGroupOpeningInput) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -137,6 +138,7 @@ fun ConsolidatedOpeningScreen(
 
     val strings = LocalAppStrings.current
     val activeGroup = uiState.activeGroup ?: return
+    val isFinalized = activeGroup.openingFinalized
     val regularRate = activeGroup.interestRatePercent.takeIf { it > 0.0 } ?: 1.0
     val secondaryRate = activeGroup.secondaryInterestRatePercent.takeIf { it > 0.0 } ?: 2.0
 
@@ -190,6 +192,7 @@ fun ConsolidatedOpeningScreen(
     var activeDatePicker by remember { mutableStateOf<OpeningDatePickerTarget?>(null) }
     var showQuickFillDialog by remember { mutableStateOf(false) }
     var showConfirmSaveDialog by remember { mutableStateOf(false) }
+    var showConfirmFinalizeDialog by remember { mutableStateOf(false) }
 
     val currentInput = remember(
         establishmentDateMillis,
@@ -295,8 +298,35 @@ fun ConsolidatedOpeningScreen(
             }
         }
 
-        // Existing consolidated notice
-        if (initialInput.hasExistingOpeningData) {
+        // Finalized lock banner OR existing draft notice
+        if (isFinalized) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = FreshOrangeContainer,
+                    border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = "फायनलाईज झाले",
+                            tint = FreshOrangeDeepText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "वन-टाइम सेटअप फायनलाईज झालेला आहे. यामध्ये आता बदल करता येणार नाहीत. चुकीने फायनलाईज झाले असल्यास सुपर अ‍ॅडमिनकडून रिसेट करून घ्या.",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = FreshOrangeDeepText
+                        )
+                    }
+                }
+            }
+        } else if (initialInput.hasExistingOpeningData) {
             item {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -693,35 +723,66 @@ fun ConsolidatedOpeningScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    val saveConsolidatedInteraction = remember { MutableInteractionSource() }
-                    Button(
-                        onClick = { showConfirmSaveDialog = true },
-                        interactionSource = saveConsolidatedInteraction,
-                        enabled = !hasLoanRepaidError && uiState.members.isNotEmpty(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = FreshGreenAccent,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .pressScaleFeedback(
-                                saveConsolidatedInteraction,
-                                enabled = !hasLoanRepaidError && uiState.members.isNotEmpty()
-                            )
-                            .testTag("consolidated_save_all_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Save,
-                            contentDescription = strings.consolidatedSaveAllAction,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = strings.consolidatedSaveAllAction,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
-                        )
+                        val saveConsolidatedInteraction = remember { MutableInteractionSource() }
+                        OutlinedButton(
+                            onClick = { showConfirmSaveDialog = true },
+                            interactionSource = saveConsolidatedInteraction,
+                            enabled = !isFinalized && !hasLoanRepaidError && uiState.members.isNotEmpty(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.2.dp, if (isFinalized) SoftGoldBorder else FreshBluePrimary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .pressScaleFeedback(
+                                    saveConsolidatedInteraction,
+                                    enabled = !isFinalized && !hasLoanRepaidError && uiState.members.isNotEmpty()
+                                )
+                                .testTag("consolidated_save_all_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Save,
+                                contentDescription = "सेव (ड्राफ्ट)",
+                                tint = if (isFinalized) Color.Gray else FreshBluePrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "सेव (ड्राफ्ट)",
+                                color = if (isFinalized) Color.Gray else FreshBluePrimary,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                maxLines = 1
+                            )
+                        }
+
+                        Button(
+                            onClick = { showConfirmFinalizeDialog = true },
+                            enabled = !isFinalized && !hasLoanRepaidError && uiState.members.isNotEmpty(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FreshGreenAccent,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("consolidated_finalize_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = "फायनलाईज",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (isFinalized) "फायनलाईज झाले" else "फायनलाईज",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -918,6 +979,60 @@ fun ConsolidatedOpeningScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmSaveDialog = false }) {
+                    Text(strings.cancel, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    // Confirm Finalize (Permanent Lock) Dialog
+    if (showConfirmFinalizeDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfirmFinalizeDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.WarningAmber,
+                    contentDescription = "महत्वाची सूचना",
+                    tint = FreshOrangeDeepText,
+                    modifier = Modifier.size(30.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "माहिती फायनलाईज करायची का?",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = FreshOrangeDeepText
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "एकदा वन-टाइम सेटअप फायनलाईज केला की त्यामध्ये परत कोणताही बदल करता येणार नाही!",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = FreshOrangeDeepText
+                    )
+                    Text(
+                        text = "कृपया सर्व सभासदांची बचत, कर्ज, व्याज आणि बँक शिल्लक अचूक असल्याची खात्री करा. चुका असल्यास आत्ता फक्त 'सेव (ड्राफ्ट)' वापरा.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmFinalizeDialog = false
+                        onFinalizeConsolidated(currentInput)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = FreshOrangeDeepText),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("confirm_finalize_opening_button")
+                ) {
+                    Text("होय, फायनलाईज करा", fontWeight = FontWeight.ExtraBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmFinalizeDialog = false }) {
                     Text(strings.cancel, fontWeight = FontWeight.Bold)
                 }
             }

@@ -164,6 +164,14 @@ class HostKarleCloudSyncRepository(
         )
     }
 
+    suspend fun fetchGroupVersionOnly(groupId: String): Result<Long> {
+        val code = normalizeGroupCodeOrNull(groupId)
+            ?: return Result.failure(IllegalArgumentException("Invalid group code"))
+        return requestGet("group_version", mapOf("group_code" to code), authRequired = true) { obj ->
+            obj.long("version") ?: 0L
+        }
+    }
+
     suspend fun searchGroupPreviewByCode(groupCode: String): Result<GroupSearchPreview?> {
         val code = normalizeGroupCodeOrNull(groupCode) ?: return Result.success(null)
         return requestGet("search_group", mapOf("group_code" to code)) { obj ->
@@ -333,6 +341,45 @@ class HostKarleCloudSyncRepository(
         return requestPost("admin_delete_group", body, authRequired = true) { Unit }
     }
 
+    suspend fun resetConsolidatedOpeningForSuperAdmin(
+        groupCode: String,
+        clearOpeningEntries: Boolean = false
+    ): Result<Long> {
+        val body = buildJsonObject {
+            put("groupCode", normalizeGroupCodeOrNull(groupCode) ?: groupCode.trim().uppercase())
+            put("clearOpeningEntries", clearOpeningEntries)
+        }
+        return requestPost("admin_reset_opening", body, authRequired = true) { obj ->
+            obj.long("version") ?: 1L
+        }
+    }
+
+    suspend fun finalizeConsolidatedOpening(groupCode: String): Result<Long> {
+        val body = buildJsonObject {
+            put("groupCode", normalizeGroupCodeOrNull(groupCode) ?: groupCode.trim().uppercase())
+        }
+        return requestPost("finalize_opening", body, authRequired = true) { obj ->
+            obj.long("version") ?: 1L
+        }
+    }
+
+    suspend fun saveTransactionsBulk(
+        groupCode: String,
+        upserts: List<TransactionEntity>,
+        deleteIds: List<String>,
+        updatedLoans: List<LoanAccountEntity>
+    ): Result<Long> {
+        val body = buildJsonObject {
+            put("groupCode", normalizeGroupCodeOrNull(groupCode) ?: groupCode.trim().uppercase())
+            put("transactions", buildJsonArray { upserts.forEach { add(encodeTransaction(it)) } })
+            put("deletedTransactionIds", buildJsonArray { deleteIds.forEach { add(JsonPrimitive(it)) } })
+            put("loans", buildJsonArray { updatedLoans.forEach { add(encodeLoan(it)) } })
+        }
+        return requestPost("save_transactions_bulk", body, authRequired = true) { obj ->
+            obj.long("version") ?: 1L
+        }
+    }
+
     suspend fun pullIfCloudNewer(
         groupId: String,
         localLastSyncedVersion: Long,
@@ -483,8 +530,23 @@ class HostKarleCloudSyncRepository(
     suspend fun saveMember(m: MemberEntity, @Suppress("UNUSED_PARAMETER") groupFallback: SavingGroupEntity? = null) =
         upsertEntity("upsert_member", m.groupId, encodeMember(m))
 
-    suspend fun deleteMember(groupId: String, id: String, @Suppress("UNUSED_PARAMETER") groupFallback: SavingGroupEntity? = null) =
-        deleteEntity("delete_member", groupId, id)
+    suspend fun deleteMember(
+        groupId: String,
+        id: String,
+        @Suppress("UNUSED_PARAMETER") groupFallback: SavingGroupEntity? = null,
+        memberName: String = "",
+        reason: String = ""
+    ): Result<Long> =
+        requestPost(
+            "delete_member",
+            buildJsonObject {
+                put("groupCode", normalizeGroupCodeOrNull(groupId) ?: groupId.trim().uppercase())
+                put("id", id)
+                if (memberName.isNotBlank()) put("memberName", memberName.trim())
+                if (reason.isNotBlank()) put("reason", reason.trim())
+            },
+            authRequired = true
+        ) { it.long("version") ?: 1L }
 
     suspend fun saveTransaction(tx: TransactionEntity, @Suppress("UNUSED_PARAMETER") groupFallback: SavingGroupEntity? = null) =
         upsertEntity("upsert_transaction", tx.groupId, encodeTransaction(tx))
@@ -680,6 +742,9 @@ class HostKarleCloudSyncRepository(
         put("secretaryPhone", group.secretaryPhone)
         put("startMonth", group.startMonth)
         put("startYear", group.startYear)
+        put("maxLoanLimit", group.maxLoanLimit)
+        put("openingFinalized", group.openingFinalized)
+        put("openingFinalizedAtMillis", group.openingFinalizedAtMillis)
         put("createdAt", group.createdAt)
         presidentPasswordHash?.takeIf { it.isNotBlank() }?.let { put("presidentPasswordHash", it) }
         secretaryPasswordHash?.takeIf { it.isNotBlank() }?.let { put("secretaryPasswordHash", it) }
@@ -800,7 +865,10 @@ class HostKarleCloudSyncRepository(
         secretaryName = o.str("secretaryName").orEmpty(),
         secretaryPhone = o.str("secretaryPhone").orEmpty(),
         startMonth = o.int("startMonth") ?: 1,
-        startYear = o.int("startYear") ?: 2026
+        startYear = o.int("startYear") ?: 2026,
+        maxLoanLimit = o.double("maxLoanLimit") ?: 0.0,
+        openingFinalized = o.bool("openingFinalized") ?: false,
+        openingFinalizedAtMillis = o.long("openingFinalizedAtMillis") ?: 0L
     )
 
     private fun parseMember(o: JsonObject) = MemberEntity(
@@ -809,7 +877,7 @@ class HostKarleCloudSyncRepository(
         name = o.str("name").orEmpty(),
         phone = o.str("phone").orEmpty(),
         email = o.str("email").orEmpty(),
-        role = o.str("role") ?: "MEMBER",
+        role = (o.str("role") ?: "MEMBER").let { if (it.equals("TREASURER", ignoreCase = true)) "MEMBER" else it },
         joinedAt = o.long("joinedAt") ?: System.currentTimeMillis(),
         passwordHash = o.str("passwordHash").orEmpty()
     )

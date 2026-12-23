@@ -81,6 +81,7 @@ fun DisburseLoanDialog(
     activeGroup: SavingGroupEntity,
     members: List<MemberEntity>,
     availableBalance: Double,
+    memberActiveLoanBalances: Map<String, Double> = emptyMap(),
     isDateEditable: (Long) -> Boolean,
     onOpenBorrowFunds: (shortfall: Double) -> Unit,
     onDismiss: () -> Unit,
@@ -100,6 +101,11 @@ fun DisburseLoanDialog(
     val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
     val parsedRate = selectedRateText.toDoubleOrNull() ?: activeGroup.interestRatePercent
     val safeAvailable = availableBalance.coerceAtLeast(0.0)
+    val maxLimit = activeGroup.maxLoanLimit
+    val existingMemberLoan = memberActiveLoanBalances[selectedMemberId] ?: 0.0
+    val hasLoanLimit = maxLimit > 0.0
+    val remainingEligibleLimit = if (hasLoanLimit) (maxLimit - existingMemberLoan).coerceAtLeast(0.0) else Double.MAX_VALUE
+    val exceedsMaxLimit = hasLoanLimit && parsedAmount > remainingEligibleLimit + 0.009
     val isInsufficient = parsedAmount > safeAvailable + 0.009
     val shortfall = (parsedAmount - safeAvailable).coerceAtLeast(0.0)
     val dateLocked = !isDateEditable(dateMillis)
@@ -192,6 +198,34 @@ fun DisburseLoanDialog(
                         }
                     }
 
+                    if (hasLoanLimit) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (exceedsMaxLimit || remainingEligibleLimit <= 0.0) FreshOrangeContainer else FreshBlueLightContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                if (exceedsMaxLimit || remainingEligibleLimit <= 0.0) FreshOrangeSecondary.copy(alpha = 0.5f) else FreshBluePrimary.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "कमाल कर्ज मर्यादा: ${ReportGenerator.formatRupees(maxLimit)}  •  बाकी कर्ज: ${ReportGenerator.formatRupees(existingMemberLoan)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (exceedsMaxLimit || remainingEligibleLimit <= 0.0) FreshOrangeDeepText else FreshBlueDeepText
+                                )
+                                Text(
+                                    text = "देता येणारी कमाल रक्कम: ${ReportGenerator.formatRupees(remainingEligibleLimit)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (exceedsMaxLimit || remainingEligibleLimit <= 0.0) FreshOrangeDeepText else FreshGreenDeepText
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = amountText,
                         onValueChange = {
@@ -202,8 +236,9 @@ fun DisburseLoanDialog(
                         shape = RoundedCornerShape(12.dp),
                         colors = fintechTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = showError || isInsufficient,
+                        isError = showError || isInsufficient || exceedsMaxLimit,
                         supportingText = when {
+                            exceedsMaxLimit -> ({ Text("कर्ज मर्यादेपेक्षा जास्त रक्कम आहे (कमाल: ${ReportGenerator.formatRupees(remainingEligibleLimit)})") })
                             isInsufficient -> ({ Text(strings.insufficientBalanceError) })
                             showError -> ({ Text(strings.invalidAmountError) })
                             else -> null
@@ -349,7 +384,7 @@ fun DisburseLoanDialog(
         },
         confirmButton = {
             Button(
-                enabled = members.isNotEmpty() && !isInsufficient && !dateLocked,
+                enabled = members.isNotEmpty() && !isInsufficient && !exceedsMaxLimit && !dateLocked,
                 onClick = {
                     val amt = amountText.toDoubleOrNull()
                     val rate = selectedRateText.toDoubleOrNull() ?: activeGroup.interestRatePercent

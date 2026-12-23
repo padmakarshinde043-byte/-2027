@@ -1,4 +1,4 @@
-# SmartBachat Plus (v2.2.0) — GitHub वरून AAB आणि Play Store फाईल्स बनवण्याची मार्गदर्शिका
+# संचय समृद्धी (v2.2.3) — GitHub वरून AAB आणि Play Store फाईल्स बनवण्याची मार्गदर्शिका
 
 या प्रोजेक्टमध्ये **`.github/workflows/build-play-store-release.yml`** हा तयार **GitHub Actions** वर्कफ्लो आहे. तुम्ही प्रोजेक्ट GitHub वर Push केल्यावर GitHub आपोआप `.aab`, `.apk` आणि सर्व Play Store फाईल्स एकाच ZIP पॅकेजमध्ये तयार करून देतो.
 
@@ -41,9 +41,9 @@
    - `PLAY_STORE_LISTING.md`
 
 ## पायरी 5: Google Play Console वर Update अपलोड करा
-1. Google Play Console उघडून तुमचे **SmartBachat Plus** अ‍ॅप निवडा.
+1. Google Play Console उघडून तुमचे **संचय समृद्धी** अ‍ॅप निवडा.
 2. **Testing / Production → Create new release** वर जा.
-3. फक्त **`SmartBachatPlus-release.aab`** (Version Code `22`, Version Name `2.2.0`) अपलोड करा.
+3. फक्त **`SmartBachatPlus-release.aab`** (Version Code `25`, Version Name `2.2.3`) अपलोड करा.
 4. Release notes लिहून **Save → Review release → Start rollout / Send for review** करा.
 
 *(टीप: Privacy Policy आणि Delete Account ची सर्व्हरवरील पाने `https://bachatgat.savezpschools.in/privacy-policy.html` आणि `https://bachatgat.savezpschools.in/delete-account.html` येथेही किंवा GitHub Pages वर वापरता येतात.)*

@@ -183,6 +183,7 @@ fun TransactionsScreen(
                         transaction = tx,
                         memberName = tx.memberId?.let { memberNames[it] },
                         onClick = { if (txEditable) onEditTransaction(tx) },
+                        onEditClick = if (txEditable) ({ onEditTransaction(tx) }) else null,
                         onDeleteClick = if (txEditable) ({ onDeleteTransaction(tx) }) else null
                     )
                 }

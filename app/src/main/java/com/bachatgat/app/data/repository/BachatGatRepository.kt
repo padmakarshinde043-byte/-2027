@@ -3,6 +3,7 @@ package com.bachatgat.app.data.repository
 import com.bachatgat.app.data.export.BackupPayload
 import com.bachatgat.app.data.export.BackupSerializer
 import com.bachatgat.app.data.local.BachatGatDao
+import com.bachatgat.app.data.local.DeletedMemberLogEntity
 import com.bachatgat.app.data.local.ExternalBorrowingEntity
 import com.bachatgat.app.data.local.ExternalInvestmentEntity
 import com.bachatgat.app.data.local.GroupNoticeEntity
@@ -52,6 +53,13 @@ class BachatGatRepository(private val dao: BachatGatDao) {
 
     suspend fun deleteMember(memberId: String) {
         dao.deleteMemberById(memberId)
+    }
+
+    fun observeDeletedMemberLogs(groupId: String): Flow<List<DeletedMemberLogEntity>> =
+        dao.observeDeletedMemberLogs(groupId)
+
+    suspend fun saveDeletedMemberLog(log: DeletedMemberLogEntity) {
+        dao.upsertDeletedMemberLog(log)
     }
 
     suspend fun saveTransaction(transaction: TransactionEntity) {

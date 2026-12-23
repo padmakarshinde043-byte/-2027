@@ -109,7 +109,10 @@ import com.bachatgat.app.ui.theme.FreshGreenContainer
 import com.bachatgat.app.ui.theme.FreshGreenDeepText
 import com.bachatgat.app.ui.theme.FreshOrangeContainer
 import com.bachatgat.app.ui.theme.FreshOrangeDeepText
+import com.bachatgat.app.ui.theme.FreshOrangeSecondary
+import com.bachatgat.app.ui.theme.GoldenGlowCore
 import com.bachatgat.app.ui.theme.PureWhiteSurface
+import com.bachatgat.app.ui.theme.RoyalMaroonAccent
 import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.theme.SoftGoldChampagne
 import com.bachatgat.app.ui.theme.WarmGoldAccent
@@ -248,7 +251,7 @@ fun GroupLoginScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. SmartBachat Plus Hero with Logo (spins ONLY while busy for silky-smooth idle performance)
+                // 1. संचय समृद्धी Hero Card with Golden-Glow Logo & Prosperity Ribbon
                 item(key = "login_hero") {
                     Card(
                         shape = RoundedCornerShape(20.dp),
@@ -263,10 +266,30 @@ fun GroupLoginScreen(
                                     Brush.verticalGradient(
                                         colors = listOf(FreshBlueDeepText, FreshBluePrimary)
                                     )
-                                )
-                                .padding(horizontal = 18.dp, vertical = 18.dp),
+                                ),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                GoldenGlowCore,
+                                                FreshOrangeSecondary,
+                                                RoyalMaroonAccent,
+                                                GoldenGlowCore
+                                            )
+                                        )
+                                    )
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
                             AnimatedBusyLogo(
                                 isBusy = isBusy,
                                 contentDescription = strings.appDisplayName,
@@ -308,10 +331,11 @@ fun GroupLoginScreen(
                                 Text(
                                     text = strings.splashMotto,
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color(0xFFFEF3C7),
+                                    color = FreshOrangeContainer,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                                 )
+                            }
                             }
                         }
                     }

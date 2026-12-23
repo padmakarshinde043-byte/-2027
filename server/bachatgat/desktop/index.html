@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>संचय समृद्धी — डेस्कटॉप वेब ॲप</title>
+  <style>
+    :root {
+      --emerald-900: #064024;
+      --emerald-700: #0B5D36;
+      --emerald-600: #0E7A46;
+      --emerald-100: #E6F4EC;
+      --emerald-50: #F2F9F5;
+      --gold-600: #B45309;
+      --gold-500: #D97706;
+      --gold-100: #FEF3C7;
+      --gold-border: #E8C984;
+      --saffron-600: #EA580C;
+      --maroon-700: #7C1D2E;
+      --maroon-100: #FCE9EC;
+      --bg: #F6F8F5;
+      --surface: #FFFFFF;
+      --ink: #122119;
+      --ink-muted: #52665B;
+      --border: #CBD5CE;
+      --danger: #B91C1C;
+      --danger-bg: #FEE2E2;
+      --radius: 14px;
+      --shadow: 0 4px 18px rgba(6, 64, 36, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Noto Sans Devanagari", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    button, input, select, textarea { font-family: inherit; }
+    button { cursor: pointer; }
+    .hidden { display: none !important; }
+
+    /* Auth Screen */
+    .auth-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top left, #E6F4EC 0%, #FDF8EB 48%, #F6F8F5 100%);
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--gold-border);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 18px 42px rgba(6, 64, 36, 0.14);
+    }
+    .brand-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .brand-badge {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--emerald-700), var(--emerald-900));
+      border: 2px solid var(--gold-500);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #FDE68A;
+      font-size: 24px;
+      font-weight: 800;
+      box-shadow: 0 0 18px rgba(217, 119, 6, 0.35);
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 22px; font-weight: 800; color: var(--maroon-700); line-height: 1.2; }
+    .brand-sub { font-size: 13px; color: var(--ink-muted); margin-top: 2px; }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 13px; font-weight: 700; color: var(--emerald-900); margin-bottom: 5px; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+      color: var(--ink);
+      background: #FFF;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--emerald-600);
+      box-shadow: 0 0 0 3px rgba(14, 122, 70, 0.14);
+    }
+
+    .row-flex { display: flex; gap: 10px; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      min-height: 42px;
+      transition: transform .08s, opacity .15s, background .15s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, var(--emerald-600), var(--emerald-900)); color: #FFF; }
+    .btn-gold { background: linear-gradient(135deg, var(--gold-500), var(--saffron-600)); color: #FFF; }
+    .btn-outline { background: #FFF; color: var(--emerald-700); border: 1px solid var(--emerald-700); }
+    .btn-danger { background: var(--danger); color: #FFF; }
+    .btn-sm { min-height: 34px; padding: 6px 10px; font-size: 12.5px; border-radius: 8px; }
+    .btn-block { width: 100%; }
+
+    .alert {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .alert-err { background: var(--danger-bg); color: var(--danger); border: 1px solid #FCA5A5; }
+    .alert-ok { background: var(--emerald-100); color: var(--emerald-900); border: 1px solid #86EFAC; }
+    .alert-warn { background: var(--gold-100); color: var(--gold-600); border: 1px solid var(--gold-border); }
+
+    /* App Shell */
+    .shell { display: grid; grid-template-columns: 256px 1fr; min-height: 100vh; }
+    .sidebar {
+      background: linear-gradient(180deg, var(--emerald-900) 0%, #083921 100%);
+      color: #FFF;
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .side-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 6px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.14);
+      margin-bottom: 14px;
+    }
+    .side-logo {
+      width: 40px; height: 40px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--gold-500), var(--saffron-600));
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; color: #FFF; font-size: 18px;
+      box-shadow: 0 0 12px rgba(217, 119, 6, 0.45);
+      flex-shrink: 0;
+    }
+    .side-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: rgba(255,255,255,0.86);
+      padding: 11px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: background .15s, color .15s;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.1); color: #FFF; }
+    .nav-btn.active { background: var(--gold-500); color: #1B1204; font-weight: 800; }
+
+    .main-area { display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .group-meta h1 { font-size: 18px; font-weight: 800; color: var(--emerald-900); }
+    .group-meta p { font-size: 12.5px; color: var(--ink-muted); margin-top: 1px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--emerald-100);
+      color: var(--emerald-900);
+      border: 1px solid #9AD5B4;
+    }
+    .pill-gold { background: var(--gold-100); color: var(--gold-600); border-color: var(--gold-border); }
+
+    .content { padding: 20px 22px 48px; max-width: 1320px; width: 100%; margin: 0 auto; }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title { font-size: 16px; font-weight: 800; color: var(--emerald-900); }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--emerald-700);
+      border-radius: var(--radius);
+      padding: 15px 16px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-card.gold { border-left-color: var(--gold-500); }
+    .kpi-card.maroon { border-left-color: var(--maroon-700); }
+    .kpi-card.saffron { border-left-color: var(--saffron-600); }
+    .kpi-label { font-size: 12px; font-weight: 700; color: var(--ink-muted); }
+    .kpi-val { font-size: 22px; font-weight: 800; color: var(--ink); margin-top: 4px; }
+
+    /* Tables */
+    .table-wrap {
+      overflow: auto;
+      max-height: 62vh;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: var(--emerald-900);
+      color: #FFF;
+      font-weight: 700;
+      padding: 10px 10px;
+      text-align: left;
+      border-bottom: 2px solid var(--gold-500);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #CBD5CE;
+      vertical-align: middle;
+    }
+    tbody tr:nth-child(even) { background: #F0F6F2; }
+    tbody tr:nth-child(odd) { background: #FFFFFF; }
+    tbody tr:hover { background: #E3F1E8; }
+
+    .num-col { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cell-input {
+      width: 112px;
+      padding: 6px 8px;
+      border: 1px solid #9EB3A6;
+      border-radius: 7px;
+      text-align: right;
+      font-size: 13.5px;
+      font-weight: 600;
+      background: #FFF;
+    }
+    .cell-input:focus { border-color: var(--emerald-600); outline: none; box-shadow: 0 0 0 2px rgba(14,122,70,0.16); }
+    .cell-locked {
+      background: #F1F5F2;
+      color: #365043;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-weight: 700;
+      border: 1px dashed #B0C2B6;
+      display: inline-block;
+      min-width: 96px;
+      text-align: right;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(10, 26, 18, 0.55);
+      display: flex; align-items: center; justify-content: center;
+      padding: 18px; z-index: 100;
+    }
+    .modal {
+      width: 100%; max-width: 480px;
+      background: var(--surface);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 24px 48px rgba(0,0,0,0.28);
+      border: 1px solid var(--gold-border);
+      max-height: 92vh; overflow-y: auto;
+    }
+    .modal h2 { font-size: 18px; color: var(--emerald-900); margin-bottom: 14px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
+    .toast {
+      position: fixed; bottom: 22px; right: 22px;
+      background: var(--emerald-900); color: #FFF;
+      padding: 12px 18px; border-radius: 12px;
+      border-left: 4px solid var(--gold-500);
+      font-weight: 700; font-size: 13.5px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.22);
+      z-index: 200;
+    }
+
+    @media (max-width: 960px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: relative; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .side-brand { border: none; padding: 0; margin: 0 10px 0 0; }
+      .side-nav { flex-direction: row; flex-wrap: wrap; }
+      .nav-btn { width: auto; padding: 8px 10px; font-size: 13px; }
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .grid-4, .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Login View -->
+  <div id="authView" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand-head">
+        <div class="brand-badge">सं</div>
+        <div>
+          <div class="brand-title">संचय समृद्धी</div>
+          <div class="brand-sub">डेस्कटॉप वेब ॲप • एकत्र येऊया, समृद्ध होऊया</div>
+        </div>
+      </div>
+
+      <div id="authError" class="alert alert-err hidden"></div>
+
+      <div class="field">
+        <label for="groupCodeInput">गट कोड (उदा. BG12345A)</label>
+        <div class="row-flex">
+          <input id="groupCodeInput" type="text" placeholder="BG12345A" autocomplete="off" />
+          <button id="searchGroupBtn" class="btn btn-outline" type="button">शोधा</button>
+        </div>
+      </div>
+
+      <div id="groupFoundBox" class="hidden">
+        <div id="groupFoundMeta" class="alert alert-ok"></div>
+
+        <div class="field">
+          <label for="loginMode">लॉगिन प्रकार</label>
+          <select id="loginMode">
+            <option value="PRESIDENT">अध्यक्ष (संपूर्ण अधिकार)</option>
+            <option value="SECRETARY">सचिव (संपूर्ण अधिकार)</option>
+            <option value="MEMBER">सदस्य (फक्त पाहण्यासाठी)</option>
+          </select>
+        </div>
+
+        <div id="memberSelectWrap" class="field hidden">
+          <label for="memberSelect">सदस्य निवडा</label>
+          <select id="memberSelect"></select>
+        </div>
+
+        <div class="field">
+          <label for="loginPassword">पासवर्ड</label>
+          <input id="loginPassword" type="password" placeholder="तुमचा पासवर्ड टाका" />
+        </div>
+
+        <button id="loginBtn" class="btn btn-primary btn-block" type="button">लॉगिन करा</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appView" class="shell hidden">
+    <aside class="sidebar">
+      <div class="side-brand">
+        <div class="side-logo">सं</div>
+        <div>
+          <div style="font-weight:800;font-size:15px;">संचय समृद्धी</div>
+          <div style="font-size:11px;color:#FDE68A;">डेस्कटॉप पॅनेल</div>
+        </div>
+      </div>
+      <nav class="side-nav" id="sideNav">
+        <button class="nav-btn active" data-tab="dashboard">📊 डॅशबोर्ड</button>
+        <button class="nav-btn" data-tab="batch">📝 माहिती भरा (बॅच)</button>
+        <button class="nav-btn" data-tab="members">👥 सदस्य यादी</button>
+        <button class="nav-btn" data-tab="loans">💰 सक्रिय कर्जे</button>
+        <button class="nav-btn" data-tab="ledger">📒 व्यवहार खातेवही</button>
+        <button class="nav-btn" data-tab="rules">⚙️ गट नियम</button>
+      </nav>
+      <div style="border-top:1px solid rgba(255,255,255,0.14);padding-top:12px;margin-top:12px;">
+        <button id="syncBtn" class="btn btn-gold btn-sm btn-block" style="margin-bottom:8px;">🔄 सिंक / रीफ्रेश</button>
+        <button id="logoutBtn" class="btn btn-outline btn-sm btn-block" style="background:transparent;color:#FFF;border-color:rgba(255,255,255,0.4);">लॉगआउट</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="group-meta">
+          <h1 id="topGroupName">संचय समृद्धी</h1>
+          <p id="topGroupSub">—</p>
+        </div>
+        <div class="row-flex" style="flex-wrap:wrap;">
+          <span id="topSyncBadge" class="pill">v0</span>
+          <span id="topRoleBadge" class="pill pill-gold">—</span>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Dashboard Tab -->
+        <section id="tab-dashboard">
+          <div class="grid-4" style="margin-bottom:16px;">
+            <div class="kpi-card"><div class="kpi-label">एकूण बचत निधी</div><div id="kpiSaving" class="kpi-val">₹0</div></div>
+            <div class="kpi-card gold"><div class="kpi-label">उपलब्ध शिल्लक</div><div id="kpiBalance" class="kpi-val">₹0</div></div>
+            <div class="kpi-card maroon"><div class="kpi-label">एकूण बाकी कर्ज</div><div id="kpiLoanOut" class="kpi-val">₹0</div></div>
+            <div class="kpi-card saffron"><div class="kpi-label">सक्रिय सदस्य</div><div id="kpiMembers" class="kpi-val">0</div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">सक्रिय कर्ज सारांश (प्रत्येक सदस्याची एकत्रित बाकी)</div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>सदस्याचे नाव</th><th class="num-col">कर्ज संख्या</th><th class="num-col">एकूण बाकी मुद्दल</th><th>व्याज दर</th></tr>
+                </thead>
+                <tbody id="dashLoansBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Batch Entry Tab -->
+        <section id="tab-batch" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">मासिक माहिती भरा (बॅच नोंद)</div>
+                <div style="font-size:12.5px;color:var(--ink-muted);margin-top:2px;">बचत रकाना लॉक आहे • फक्त बदल केल्यास सेव्ह बटन सक्रिय होईल</div>
+              </div>
+              <div class="row-flex">
+                <input id="batchMonthInput" type="month" style="padding:8px 10px;border:1px solid var(--border);border-radius:9px;font-weight:700;" />
+                <button id="saveBatchBtn" class="btn btn-primary" disabled>सर्व माहिती एकदाच जतन करा</button>
+              </div>
+            </div>
+            <div id="batchAlert" class="alert alert-warn hidden"></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>क्र.</th>
+                    <th>सदस्याचे नाव</th>
+                    <th class="num-col">बचत (🔒 लॉक)</th>
+                    <th class="num-col">कर्जहप्ता मुद्दल</th>
+                    <th class="num-col">कर्ज व्याज</th>
+                    <th class="num-col">विलंब दंड</th>
+                  </tr>
+                </thead>
+                <tbody id="batchBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Members Tab -->
+        <section id="tab-members" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">सदस्य यादी</div>
+              <button id="addMemberBtn" class="btn btn-primary btn-sm">+ नवीन सदस्य जोडा</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>क्र.</th><th>नाव</th><th>पद</th><th>मोबाईल</th><th class="num-col">एकूण बचत</th><th>क्रिया</th></tr>
+                </thead>
+                <tbody id="membersBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Active Loans Tab -->
+        <section id="tab-loans" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">सक्रिय कर्जे (सदस्यनिहाय एकत्रित)</div>
+              <span id="loanLimitPill" class="pill pill-gold hidden"></span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>सदस्य</th><th class="num-col">घेतलेले एकूण कर्ज</th><th class="num-col">बाकी मुद्दल</th><th>व्याज दर</th></tr>
+                </thead>
+                <tbody id="loansBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Ledger Tab -->
+        <section id="tab-ledger" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">व्यवहार खातेवही</div>
+              <input id="ledgerSearch" type="text" placeholder="नाव, प्रकार किंवा टीप शोधा..." style="padding:8px 12px;border:1px solid var(--border);border-radius:9px;min-width:240px;" />
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>तारीख</th><th>सदस्य</th><th>प्रकार</th><th class="num-col">रक्कम</th><th>टीप</th><th>संपादित करा</th></tr>
+                </thead>
+                <tbody id="ledgerBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Group Rules Tab -->
+        <section id="tab-rules" class="hidden">
+          <div class="card" style="max-width:760px;">
+            <div class="card-head">
+              <div class="card-title">बचत गटाचे नियम व मर्यादा</div>
+              <span id="openingStatusPill" class="pill hidden"></span>
+            </div>
+            <div class="grid-2">
+              <div class="field"><label>गटाचे नाव</label><input id="ruleName" type="text" /></div>
+              <div class="field"><label>बँकेचे नाव</label><input id="ruleBank" type="text" /></div>
+              <div class="field"><label>मासिक बचत (₹)</label><input id="ruleSaving" type="number" step="1" min="0" /></div>
+              <div class="field"><label>कमाल कर्ज मर्यादा प्रति सदस्य (₹, 0 = अमर्याद)</label><input id="ruleMaxLoan" type="number" step="100" min="0" /></div>
+              <div class="field"><label>साधारण व्याज दर (%)</label><input id="ruleRate1" type="number" step="0.1" min="0" max="25" /></div>
+              <div class="field"><label>अतिरिक्त व्याज दर (%)</label><input id="ruleRate2" type="number" step="0.1" min="0" max="25" /></div>
+              <div class="field"><label>बचत देय तारीख (1–28)</label><input id="ruleDueDay" type="number" min="1" max="28" /></div>
+              <div class="field"><label>दैनिक विलंब दंड (₹)</label><input id="ruleDailyFine" type="number" step="1" min="0" /></div>
+              <div class="field"><label>मासिक विलंब शुल्क (₹)</label><input id="ruleLateFee" type="number" step="1" min="0" /></div>
+            </div>
+            <button id="saveRulesBtn" class="btn btn-primary" style="margin-top:8px;">नियम जतन करा</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Member Add/Edit Modal -->
+  <div id="memberModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 id="memberModalTitle">सदस्य जोडा</h2>
+      <div class="field"><label>पूर्ण नाव</label><input id="mName" type="text" /></div>
+      <div class="field"><label>मोबाईल क्रमांक</label><input id="mPhone" type="tel" /></div>
+      <div class="field"><label>ईमेल (ऐच्छिक)</label><input id="mEmail" type="email" /></div>
+      <div class="field">
+        <label>पद</label>
+        <select id="mRole">
+          <option value="MEMBER">सदस्य</option>
+          <option value="PRESIDENT">अध्यक्ष</option>
+          <option value="SECRETARY">सचिव</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button id="mCancelBtn" class="btn btn-outline" type="button">रद्द करा</button>
+        <button id="mSaveBtn" class="btn btn-primary" type="button">जतन करा</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Member With Mandatory Reason Modal -->
+  <div id="deleteMemberModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 style="color:var(--danger);">सदस्य डिलीट करायचा का?</h2>
+      <p id="delMemberLabel" style="font-size:14px;font-weight:700;margin-bottom:12px;"></p>
+      <div class="field">
+        <label>डिलीट करण्याचे लेखी कारण (किमान ३ अक्षरे आवश्यक)</label>
+        <textarea id="delMemberReason" rows="3" placeholder="उदा. सदस्याने गट सोडला आहे..."></textarea>
+      </div>
+      <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;">
+        <input id="delMemberConfirm" type="checkbox" style="margin-top:3px;width:16px;height:16px;" />
+        <span>होय, मला हा सदस्य कायमचा डिलीट करायचा आहे व याची नोंद ठेवण्याची माझी संमती आहे.</span>
+      </label>
+      <div class="modal-actions">
+        <button id="delCancelBtn" class="btn btn-outline" type="button">रद्द करा</button>
+        <button id="delConfirmBtn" class="btn btn-danger" type="button" disabled>डिलीट करा</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Transaction Modal -->
+  <div id="txModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2>व्यवहार संपादित करा</h2>
+      <div class="field"><label>रक्कम (₹)</label><input id="txAmount" type="number" step="0.01" min="0.01" /></div>
+      <div class="field"><label>टीप</label><input id="txNote" type="text" /></div>
+      <div class="modal-actions">
+        <button id="txCancelBtn" class="btn btn-outline" type="button">रद्द करा</button>
+        <button id="txSaveBtn" class="btn btn-primary" type="button">अद्ययावत करा</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const API_BASE = '../api.php';
+    const STORAGE_KEY = 'sanchay_samruddhi_desktop_session_v1';
+
+    const state = {
+      token: null,
+      groupCode: null,
+      role: null, // OFFICER | MEMBER | SUPER_ADMIN
+      officerRole: null,
+      memberId: null,
+      userLabel: '',
+      version: 0,
+      group: null,
+      members: [],
+      transactions: [],
+      loanAccounts: [],
+      batchDirty: false,
+      isSavingBatch: false,
+      editingMemberId: null,
+      deletingMemberId: null,
+      editingTxId: null,
+      previewMembers: []
+    };
+
+    const $ = id => document.getElementById(id);
+
+    const TYPE_LABELS = {
+      MONTHLY_SAVING: 'मासिक बचत',
+      EXTRA_SAVING: 'जास्तीची बचत',
+      SAVING_REFUND: 'बचत परत',
+      LOAN_DISBURSED: 'कर्ज वाटप',
+      LOAN_REPAYMENT: 'कर्ज परतफेड (मुद्दल)',
+      LOAN_INTEREST: 'कर्ज व्याज',
+      LATE_FEE: 'विलंब दंड',
+      BANK_DEPOSIT: 'बँक ठेव',
+      BANK_WITHDRAWAL: 'बँक काढणी',
+      BANK_LOAN_REPAYMENT: 'बँक कर्ज परतफेड',
+      BANK_INTEREST_RECEIVED: 'बँक व्याज मिळाले',
+      BANK_INTEREST_PAID: 'बँक व्याज भरले',
+      OTHER_EXPENSE: 'इतर खर्च',
+      OTHER_INCOME: 'इतर उत्पन्न',
+      EXTERNAL_BORROWING: 'बाह्य कर्ज',
+      EXTERNAL_INVESTMENT_DISBURSED: 'बाह्य गुंतवणूक',
+      EXTERNAL_INVESTMENT_PRINCIPAL_RETURN: 'गुंतवणूक मुद्दल परत',
+      EXTERNAL_INVESTMENT_INTEREST: 'गुंतवणूक व्याज'
+    };
+
+    const ROLE_LABELS = {
+      PRESIDENT: 'अध्यक्ष',
+      SECRETARY: 'सचिव',
+      MEMBER: 'सदस्य',
+      TREASURER: 'सदस्य'
+    };
+
+    function fmtMoney(n) {
+      const num = Number(n || 0);
+      return '₹' + num.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function canEdit() {
+      return state.role === 'OFFICER' || state.role === 'SUPER_ADMIN';
+    }
+
+    async function api(action, opts = {}) {
+      const method = opts.method || (opts.body ? 'POST' : 'GET');
+      const params = new URLSearchParams({ action, ...(opts.params || {}) });
+      const headers = { 'Accept': 'application/json' };
+      if (opts.body) headers['Content-Type'] = 'application/json';
+      if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+      const res = await fetch(`${API_BASE}?${params.toString()}`, {
+        method,
+        headers,
+        body: opts.body ? JSON.stringify(opts.body) : undefined
+      });
+      const json = await res.json().catch(() => ({ ok: false, message: 'सर्व्हर प्रतिसाद अवैध आहे.' }));
+      if (!res.ok || json.ok === false) {
+        const err = new Error(json.message || 'विनंती अयशस्वी झाली.');
+        err.status = res.status;
+        throw err;
+      }
+      return json;
+    }
+
+    function saveSession() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        token: state.token,
+        groupCode: state.groupCode,
+        role: state.role,
+        officerRole: state.officerRole,
+        memberId: state.memberId,
+        userLabel: state.userLabel
+      }));
+    }
+
+    function clearSession() {
+      localStorage.removeItem(STORAGE_KEY);
+      state.token = null;
+      state.groupCode = null;
+      state.role = null;
+      state.officerRole = null;
+      state.memberId = null;
+      state.group = null;
+    }
+
+    // ---------- Auth ----------
+    $('searchGroupBtn').addEventListener('click', async () => {
+      const code = $('groupCodeInput').value.trim().toUpperCase();
+      $('authError').classList.add('hidden');
+      if (!code) {
+        $('authError').textContent = 'कृपया गट कोड टाका.';
+        $('authError').classList.remove('hidden');
+        return;
+      }
+      try {
+        const data = await api('search_group', { params: { group_code: code } });
+        if (!data.found) {
+          $('groupFoundBox').classList.add('hidden');
+          $('authError').textContent = 'या कोडचा बचत गट सापडला नाही.';
+          $('authError').classList.remove('hidden');
+          return;
+        }
+        state.groupCode = code;
+        state.previewMembers = data.members || [];
+        $('groupFoundMeta').textContent = `गट सापडला: ${data.group.name} (${code}) • ${state.previewMembers.length} सदस्य`;
+        $('memberSelect').innerHTML = state.previewMembers.map(m =>
+          `<option value="${esc(m.id)}">${esc(m.name)} (${ROLE_LABELS[m.role] || 'सदस्य'})</option>`
+        ).join('');
+        $('groupFoundBox').classList.remove('hidden');
+      } catch (e) {
+        $('authError').textContent = e.message;
+        $('authError').classList.remove('hidden');
+      }
+    });
+
+    $('loginMode').addEventListener('change', () => {
+      $('memberSelectWrap').classList.toggle('hidden', $('loginMode').value !== 'MEMBER');
+    });
+
+    $('loginBtn').addEventListener('click', async () => {
+      $('authError').classList.add('hidden');
+      const mode = $('loginMode').value;
+      const password = $('loginPassword').value;
+      if (!password) {
+        $('authError').textContent = 'कृपया पासवर्ड टाका.';
+        $('authError').classList.remove('hidden');
+        return;
+      }
+      try {
+        let res;
+        if (mode === 'MEMBER') {
+          const memberId = $('memberSelect').value;
+          res = await api('member_login', {
+            body: { groupCode: state.groupCode, memberId, password }
+          });
+          state.userLabel = `${res.member.name} (${ROLE_LABELS[res.member.role] || 'सदस्य'})`;
+        } else {
+          res = await api('officer_login', {
+            body: { groupCode: state.groupCode, officerRole: mode, password }
+          });
+          state.userLabel = mode === 'PRESIDENT' ? 'अध्यक्ष' : 'सचिव';
+        }
+        state.token = res.session.token;
+        state.role = res.session.role;
+        state.officerRole = res.session.officerRole;
+        state.memberId = res.session.memberId;
+        saveSession();
+        $('loginPassword').value = '';
+        await enterApp();
+      } catch (e) {
+        $('authError').textContent = e.message;
+        $('authError').classList.remove('hidden');
+      }
+    });
+
+    $('logoutBtn').addEventListener('click', async () => {
+      try { await api('logout', { method: 'POST' }); } catch (_) {}
+      clearSession();
+      $('appView').classList.add('hidden');
+      $('authView').classList.remove('hidden');
+    });
+
+    // ---------- Data Sync ----------
+    async function pullSnapshot(force = false) {
+      if (!force && state.version > 0) {
+        const ver = await api('group_version', { params: { group_code: state.groupCode } });
+        if ((ver.version || 0) <= state.version) {
+          $('topSyncBadge').textContent = `v${state.version} ✓`;
+          return false;
+        }
+      }
+      const data = await api('pull_if_newer', {
+        body: { groupCode: state.groupCode, localVersion: force ? 0 : state.version }
+      });
+      if (data.status === 'UPDATED_DATA') {
+        state.version = data.version || 0;
+        state.group = data.group;
+        state.members = (data.members || []).map(m => ({ ...m, role: m.role === 'TREASURER' ? 'MEMBER' : m.role }));
+        state.transactions = data.transactions || [];
+        state.loanAccounts = data.loanAccounts || [];
+        renderAll();
+        return true;
+      }
+      return false;
+    }
+
+    $('syncBtn').addEventListener('click', async () => {
+      try {
+        const updated = await pullSnapshot(false);
+        showToast(updated ? 'ताजी माहिती अद्ययावत झाली.' : 'सर्व माहिती अद्ययावत आहे.');
+      } catch (e) {
+        showToast('सिंक त्रुटी: ' + e.message);
+      }
+    });
+
+    async function enterApp() {
+      $('authView').classList.add('hidden');
+      $('appView').classList.remove('hidden');
+      const now = new Date();
+      $('batchMonthInput').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      state.version = 0;
+      await pullSnapshot(true);
+    }
+
+    // ---------- Navigation ----------
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('main > section').forEach(sec => {
+          sec.classList.toggle('hidden', sec.id !== `tab-${tab}`);
+        });
+      });
+    });
+
+    // ---------- Rendering ----------
+    function aggregateActiveLoans() {
+      const memberName = id => state.members.find(m => m.id === id)?.name || 'सदस्य';
+      const byMember = new Map();
+      for (const l of state.loanAccounts) {
+        if (l.status !== 'ACTIVE' || Number(l.remainingPrincipal) <= 0.01) continue;
+        if (!byMember.has(l.memberId)) {
+          byMember.set(l.memberId, {
+            memberId: l.memberId,
+            name: memberName(l.memberId),
+            count: 0,
+            principal: 0,
+            remaining: 0,
+            rates: new Set()
+          });
+        }
+        const agg = byMember.get(l.memberId);
+        agg.count += 1;
+        agg.principal += Number(l.principalAmount || 0);
+        agg.remaining += Number(l.remainingPrincipal || 0);
+        agg.rates.add(`${Number(l.interestRatePercent || 0)}%`);
+      }
+      return Array.from(byMember.values()).sort((a, b) => b.remaining - a.remaining);
+    }
+
+    function computeKpis() {
+      let savings = 0, cashIn = 0, cashOut = 0;
+      for (const tx of state.transactions) {
+        const amt = Number(tx.amount || 0);
+        switch (tx.type) {
+          case 'MONTHLY_SAVING':
+          case 'EXTRA_SAVING':
+            savings += amt; cashIn += amt; break;
+          case 'SAVING_REFUND':
+            savings -= amt; cashOut += amt; break;
+          case 'LOAN_REPAYMENT':
+          case 'LOAN_INTEREST':
+          case 'LATE_FEE':
+          case 'BANK_INTEREST_RECEIVED':
+          case 'OTHER_INCOME':
+          case 'EXTERNAL_BORROWING':
+          case 'EXTERNAL_INVESTMENT_PRINCIPAL_RETURN':
+          case 'EXTERNAL_INVESTMENT_INTEREST':
+            cashIn += amt; break;
+          case 'LOAN_DISBURSED':
+          case 'BANK_LOAN_REPAYMENT':
+          case 'BANK_INTEREST_PAID':
+          case 'OTHER_EXPENSE':
+          case 'EXTERNAL_INVESTMENT_DISBURSED':
+            cashOut += amt; break;
+        }
+      }
+      const loanOut = state.loanAccounts
+        .filter(l => l.status === 'ACTIVE')
+        .reduce((s, l) => s + Number(l.remainingPrincipal || 0), 0);
+      return { savings: Math.max(0, savings), balance: cashIn - cashOut, loanOut };
+    }
+
+    function renderAll() {
+      if (!state.group) return;
+      $('topGroupName').textContent = state.group.name;
+      $('topGroupSub').textContent = `कोड: ${state.group.id} • मासिक बचत: ${fmtMoney(state.group.monthlySavingAmount)}`;
+      $('topSyncBadge').textContent = `v${state.version} ✓`;
+      const roleText = state.officerRole ? (state.officerRole === 'PRESIDENT' ? 'अध्यक्ष लॉगिन' : 'सचिव लॉगिन') : state.userLabel;
+      $('topRoleBadge').textContent = roleText || (canEdit() ? 'पदाधिकारी' : 'सदस्य');
+
+      // KPIs
+      const k = computeKpis();
+      $('kpiSaving').textContent = fmtMoney(k.savings);
+      $('kpiBalance').textContent = fmtMoney(k.balance);
+      $('kpiLoanOut').textContent = fmtMoney(k.loanOut);
+      $('kpiMembers').textContent = String(state.members.length);
+
+      // Aggregated active loans
+      const loans = aggregateActiveLoans();
+      $('dashLoansBody').innerHTML = loans.length
+        ? loans.map(l => `<tr>
+            <td><strong>${esc(l.name)}</strong></td>
+            <td class="num-col">${l.count}</td>
+            <td class="num-col"><strong>${fmtMoney(l.remaining)}</strong></td>
+            <td>${esc(Array.from(l.rates).join(', '))}</td>
+          </tr>`).join('')
+        : '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:18px;">सध्या कोणतेही सक्रिय कर्ज नाही.</td></tr>';
+
+      $('loansBody').innerHTML = loans.length
+        ? loans.map(l => `<tr>
+            <td><strong>${esc(l.name)}</strong></td>
+            <td class="num-col">${fmtMoney(l.principal)}</td>
+            <td class="num-col"><strong>${fmtMoney(l.remaining)}</strong></td>
+            <td>${esc(Array.from(l.rates).join(', '))}</td>
+          </tr>`).join('')
+        : '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:18px;">सध्या कोणतेही सक्रिय कर्ज नाही.</td></tr>';
+
+      const maxLoan = Number(state.group.maxLoanLimit || 0);
+      if (maxLoan > 0) {
+        $('loanLimitPill').textContent = `कमाल कर्ज मर्यादा: ${fmtMoney(maxLoan)}`;
+        $('loanLimitPill').classList.remove('hidden');
+      } else {
+        $('loanLimitPill').classList.add('hidden');
+      }
+
+      // Members
+      $('addMemberBtn').classList.toggle('hidden', !canEdit());
+      const savingByMember = {};
+      for (const tx of state.transactions) {
+        if (!tx.memberId) continue;
+        if (tx.type === 'MONTHLY_SAVING' || tx.type === 'EXTRA_SAVING') {
+          savingByMember[tx.memberId] = (savingByMember[tx.memberId] || 0) + Number(tx.amount || 0);
+        } else if (tx.type === 'SAVING_REFUND') {
+          savingByMember[tx.memberId] = (savingByMember[tx.memberId] || 0) - Number(tx.amount || 0);
+        }
+      }
+      $('membersBody').innerHTML = state.members.map((m, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><strong>${esc(m.name)}</strong></td>
+          <td><span class="pill ${m.role !== 'MEMBER' ? 'pill-gold' : ''}">${ROLE_LABELS[m.role] || 'सदस्य'}</span></td>
+          <td>${esc(m.phone || '—')}</td>
+          <td class="num-col"><strong>${fmtMoney(Math.max(0, savingByMember[m.id] || 0))}</strong></td>
+          <td>
+            ${canEdit() ? `
+              <button class="btn btn-outline btn-sm" onclick="openEditMember('${esc(m.id)}')">बदला</button>
+              <button class="btn btn-danger btn-sm" onclick="openDeleteMember('${esc(m.id)}')">डिलीट</button>
+            ` : '—'}
+          </td>
+        </tr>`).join('');
+
+      // Batch entry
+      renderBatchTable();
+
+      // Ledger
+      renderLedger();
+
+      // Rules
+      $('ruleName').value = state.group.name || '';
+      $('ruleBank').value = state.group.bankName || '';
+      $('ruleSaving').value = state.group.monthlySavingAmount ?? 1000;
+      $('ruleMaxLoan').value = state.group.maxLoanLimit ?? 0;
+      $('ruleRate1').value = state.group.interestRatePercent ?? 1;
+      $('ruleRate2').value = state.group.secondaryInterestRatePercent ?? 2;
+      $('ruleDueDay').value = state.group.dueDayOfMonth ?? 3;
+      $('ruleDailyFine').value = state.group.dailyFineAmount ?? 5;
+      $('ruleLateFee').value = state.group.lateFeeAmount ?? 50;
+      const ruleDisabled = !canEdit();
+      document.querySelectorAll('#tab-rules input').forEach(i => i.disabled = ruleDisabled);
+      $('saveRulesBtn').classList.toggle('hidden', ruleDisabled);
+      if (state.group.openingFinalized) {
+        $('openingStatusPill').textContent = '🔒 वन-टाइम सेटअप फायनलाईज';
+        $('openingStatusPill').classList.remove('hidden');
+      } else {
+        $('openingStatusPill').classList.add('hidden');
+      }
+    }
+
+    function renderBatchTable() {
+      const ym = $('batchMonthInput').value;
+      const editable = canEdit();
+      $('batchAlert').classList.toggle('hidden', editable);
+      if (!editable) $('batchAlert').textContent = 'माहिती बदलण्यासाठी अध्यक्ष किंवा सचिव लॉगिन आवश्यक आहे.';
+      state.batchDirty = false;
+      $('saveBatchBtn').disabled = true;
+
+      const byMemberType = (mId, type) => state.transactions
+        .filter(tx => tx.memberId === mId && tx.type === type && (tx.billingYearMonth || '') === ym)
+        .reduce((s, tx) => s + Number(tx.amount || 0), 0);
+
+      $('batchBody').innerHTML = state.members.map((m, idx) => {
+        const sav = byMemberType(m.id, 'MONTHLY_SAVING');
+        const rep = byMemberType(m.id, 'LOAN_REPAYMENT');
+        const intr = byMemberType(m.id, 'LOAN_INTEREST');
+        const fine = byMemberType(m.id, 'LATE_FEE');
+        const val = n => n > 0 ? String(n) : '';
+        return `<tr data-member-id="${esc(m.id)}">
+          <td>${idx + 1}</td>
+          <td><strong>${esc(m.name)}</strong></td>
+          <td class="num-col"><span class="cell-locked" title="लॉक केलेला बचत रकाना">🔒 ${sav > 0 ? fmtMoney(sav) : '—'}</span></td>
+          <td class="num-col"><input class="cell-input batch-input" data-field="principal" type="number" min="0" step="1" placeholder="" value="${esc(val(rep))}" ${editable ? '' : 'disabled'} /></td>
+          <td class="num-col"><input class="cell-input batch-input" data-field="interest" type="number" min="0" step="1" placeholder="" value="${esc(val(intr))}" ${editable ? '' : 'disabled'} /></td>
+          <td class="num-col"><input class="cell-input batch-input" data-field="fine" type="number" min="0" step="1" placeholder="" value="${esc(val(fine))}" ${editable ? '' : 'disabled'} /></td>
+        </tr>`;
+      }).join('');
+
+      document.querySelectorAll('.batch-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          state.batchDirty = true;
+          $('saveBatchBtn').disabled = !canEdit() || state.isSavingBatch;
+        });
+      });
+    }
+
+    $('batchMonthInput').addEventListener('change', renderBatchTable);
+
+    $('saveBatchBtn').addEventListener('click', async () => {
+      if (!canEdit() || !state.batchDirty || state.isSavingBatch) return;
+      state.isSavingBatch = true;
+      $('saveBatchBtn').disabled = true;
+      $('saveBatchBtn').textContent = 'जतन होत आहे...';
+
+      try {
+        const ym = $('batchMonthInput').value;
+        const [yStr, mStr] = ym.split('-');
+        const dateMs = new Date(Number(yStr), Number(mStr) - 1, Math.min(28, Number(state.group.dueDayOfMonth || 3))).getTime();
+        const upserts = [];
+        const deleteIds = [];
+        const loansToUpdate = [];
+
+        document.querySelectorAll('#batchBody tr[data-member-id]').forEach(tr => {
+          const mId = tr.dataset.memberId;
+          const pVal = Number(tr.querySelector('[data-field="principal"]').value || 0);
+          const iVal = Number(tr.querySelector('[data-field="interest"]').value || 0);
+          const fVal = Number(tr.querySelector('[data-field="fine"]').value || 0);
+
+          const activeLoan = state.loanAccounts.find(l => l.memberId === mId && l.status === 'ACTIVE');
+          const syncType = (type, suffix, newAmt, note, loanId) => {
+            const existing = state.transactions.filter(t =>
+              t.memberId === mId && t.type === type && (t.billingYearMonth || '') === ym
+            );
+            const oldSum = existing.reduce((s, t) => s + Number(t.amount || 0), 0);
+            if (newAmt > 0) {
+              const primary = existing[0];
+              if (!primary || Number(primary.amount) !== newAmt || existing.length > 1) {
+                upserts.push({
+                  id: primary ? primary.id : `batch_${ym}_${mId}_${suffix}`,
+                  groupId: state.groupCode,
+                  memberId: mId,
+                  type,
+                  amount: newAmt,
+                  dateMillis: primary ? primary.dateMillis : dateMs,
+                  note,
+                  loanId: loanId || (primary ? primary.loanId : null),
+                  billingYearMonth: ym,
+                  createdAt: primary ? primary.createdAt : Date.now()
+                });
+                existing.slice(1).forEach(d => deleteIds.push(d.id));
+              }
+            } else if (existing.length > 0) {
+              existing.forEach(d => deleteIds.push(d.id));
+            }
+            return oldSum;
+          };
+
+          const oldP = syncType('LOAN_REPAYMENT', 'REPAY', pVal, `${ym} कर्जहप्ता मुद्दल`, activeLoan?.id);
+          if (activeLoan && pVal !== oldP) {
+            const rem = Math.max(0, Math.min(Number(activeLoan.principalAmount), Number(activeLoan.remainingPrincipal) - (pVal - oldP)));
+            loansToUpdate.push({
+              ...activeLoan,
+              remainingPrincipal: rem <= 0.01 ? 0 : rem,
+              status: rem <= 0.01 ? 'CLOSED' : 'ACTIVE'
+            });
+          }
+          syncType('LOAN_INTEREST', 'INTEREST', iVal, `${ym} कर्ज व्याज`, activeLoan?.id);
+          syncType('LATE_FEE', 'FINE', fVal, `${ym} विलंब दंड`, null);
+        });
+
+        if (upserts.length || deleteIds.length || loansToUpdate.length) {
+          const res = await api('save_transactions_bulk', {
+            body: { groupCode: state.groupCode, transactions: upserts, deletedTransactionIds: deleteIds, loans: loansToUpdate }
+          });
+          state.version = res.version || state.version;
+          await pullSnapshot(true);
+          showToast('बॅच माहिती एकदाच यशस्वीरित्या जतन झाली!');
+        } else {
+          showToast('कोणताही बदल आढळला नाही.');
+        }
+        state.batchDirty = false;
+      } catch (e) {
+        showToast('जतन त्रुटी: ' + e.message);
+        $('saveBatchBtn').disabled = false;
+      } finally {
+        state.isSavingBatch = false;
+        $('saveBatchBtn').textContent = 'सर्व माहिती एकदाच जतन करा';
+      }
+    });
+
+    function renderLedger() {
+      const q = ($('ledgerSearch').value || '').trim().toLowerCase();
+      const memberName = id => state.members.find(m => m.id === id)?.name || 'गट व्यवहार';
+      const rows = state.transactions.filter(tx => {
+        if (!q) return true;
+        const mName = memberName(tx.memberId).toLowerCase();
+        const tLabel = (TYPE_LABELS[tx.type] || tx.type).toLowerCase();
+        const note = (tx.note || '').toLowerCase();
+        return mName.includes(q) || tLabel.includes(q) || note.includes(q);
+      }).slice(0, 300);
+
+      $('ledgerBody').innerHTML = rows.length
+        ? rows.map(tx => {
+            const dt = new Date(Number(tx.dateMillis || 0)).toLocaleDateString('mr-IN');
+            return `<tr>
+              <td>${esc(dt)}</td>
+              <td>${esc(memberName(tx.memberId))}</td>
+              <td>${esc(TYPE_LABELS[tx.type] || tx.type)}</td>
+              <td class="num-col"><strong>${fmtMoney(tx.amount)}</strong></td>
+              <td>${esc(tx.note || '')}</td>
+              <td>${canEdit() ? `<button class="btn btn-outline btn-sm" onclick="openEditTx('${esc(tx.id)}')">✏️ बदला</button>` : '—'}</td>
+            </tr>`;
+          }).join('')
+        : '<tr><td colspan="6" style="text-align:center;color:var(--ink-muted);padding:18px;">नोंदी आढळल्या नाहीत.</td></tr>';
+    }
+    $('ledgerSearch').addEventListener('input', renderLedger);
+
+    // ---------- Member CRUD ----------
+    $('addMemberBtn').addEventListener('click', () => {
+      state.editingMemberId = null;
+      $('memberModalTitle').textContent = 'नवीन सदस्य जोडा';
+      $('mName').value = ''; $('mPhone').value = ''; $('mEmail').value = ''; $('mRole').value = 'MEMBER';
+      $('memberModal').classList.remove('hidden');
+    });
+
+    window.openEditMember = id => {
+      const m = state.members.find(x => x.id === id);
+      if (!m) return;
+      state.editingMemberId = id;
+      $('memberModalTitle').textContent = 'सदस्य माहिती बदला';
+      $('mName').value = m.name || '';
+      $('mPhone').value = m.phone || '';
+      $('mEmail').value = m.email || '';
+      $('mRole').value = m.role === 'TREASURER' ? 'MEMBER' : (m.role || 'MEMBER');
+      $('memberModal').classList.remove('hidden');
+    };
+
+    $('mCancelBtn').addEventListener('click', () => $('memberModal').classList.add('hidden'));
+    $('mSaveBtn').addEventListener('click', async () => {
+      const name = $('mName').value.trim();
+      if (!name) return showToast('कृपया सदस्याचे नाव टाका.');
+      const existing = state.editingMemberId ? state.members.find(x => x.id === state.editingMemberId) : null;
+      const item = {
+        id: state.editingMemberId || ('mem_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        groupId: state.groupCode,
+        name,
+        phone: $('mPhone').value.trim(),
+        email: $('mEmail').value.trim(),
+        role: $('mRole').value,
+        joinedAt: existing ? existing.joinedAt : Date.now()
+      };
+      try {
+        await api('upsert_member', { body: { groupCode: state.groupCode, item } });
+        $('memberModal').classList.add('hidden');
+        await pullSnapshot(true);
+        showToast('सदस्य माहिती जतन झाली.');
+      } catch (e) {
+        showToast('त्रुटी: ' + e.message);
+      }
+    });
+
+    function syncDeleteBtnState() {
+      $('delConfirmBtn').disabled = !($('delMemberReason').value.trim().length >= 3 && $('delMemberConfirm').checked);
+    }
+    $('delMemberReason').addEventListener('input', syncDeleteBtnState);
+    $('delMemberConfirm').addEventListener('change', syncDeleteBtnState);
+
+    window.openDeleteMember = id => {
+      const m = state.members.find(x => x.id === id);
+      if (!m) return;
+      state.deletingMemberId = id;
+      $('delMemberLabel').textContent = `सदस्य: ${m.name}`;
+      $('delMemberReason').value = '';
+      $('delMemberConfirm').checked = false;
+      syncDeleteBtnState();
+      $('deleteMemberModal').classList.remove('hidden');
+    };
+
+    $('delCancelBtn').addEventListener('click', () => $('deleteMemberModal').classList.add('hidden'));
+    $('delConfirmBtn').addEventListener('click', async () => {
+      const m = state.members.find(x => x.id === state.deletingMemberId);
+      const reason = $('delMemberReason').value.trim();
+      if (!m || reason.length < 3 || !$('delMemberConfirm').checked) return;
+      try {
+        await api('delete_member', {
+          body: { groupCode: state.groupCode, id: m.id, memberName: m.name, reason }
+        });
+        $('deleteMemberModal').classList.add('hidden');
+        await pullSnapshot(true);
+        showToast('सदस्य डिलीट करून कारण नोंदवले गेले आहे.');
+      } catch (e) {
+        showToast('त्रुटी: ' + e.message);
+      }
+    });
+
+    // ---------- Transaction Edit ----------
+    window.openEditTx = id => {
+      const tx = state.transactions.find(x => x.id === id);
+      if (!tx) return;
+      state.editingTxId = id;
+      $('txAmount').value = tx.amount;
+      $('txNote').value = tx.note || '';
+      $('txModal').classList.remove('hidden');
+    };
+    $('txCancelBtn').addEventListener('click', () => $('txModal').classList.add('hidden'));
+    $('txSaveBtn').addEventListener('click', async () => {
+      const tx = state.transactions.find(x => x.id === state.editingTxId);
+      const amt = Number($('txAmount').value || 0);
+      if (!tx || amt <= 0) return showToast('वैध रक्कम टाका.');
+      try {
+        await api('upsert_transaction', {
+          body: { groupCode: state.groupCode, item: { ...tx, amount: amt, note: $('txNote').value.trim() } }
+        });
+        $('txModal').classList.add('hidden');
+        await pullSnapshot(true);
+        showToast('व्यवहार अद्ययावत झाला.');
+      } catch (e) {
+        showToast('त्रुटी: ' + e.message);
+      }
+    });
+
+    // ---------- Group Rules Save ----------
+    $('saveRulesBtn').addEventListener('click', async () => {
+      if (!canEdit() || !state.group) return;
+      const updated = {
+        ...state.group,
+        name: $('ruleName').value.trim() || state.group.name,
+        bankName: $('ruleBank').value.trim(),
+        monthlySavingAmount: Number($('ruleSaving').value || 0),
+        maxLoanLimit: Number($('ruleMaxLoan').value || 0),
+        interestRatePercent: Number($('ruleRate1').value || 1),
+        secondaryInterestRatePercent: Number($('ruleRate2').value || 2),
+        dueDayOfMonth: Number($('ruleDueDay').value || 3),
+        dailyFineAmount: Number($('ruleDailyFine').value || 5),
+        lateFeeAmount: Number($('ruleLateFee').value || 50)
+      };
+      try {
+        await api('save_group', { body: { group: updated } });
+        await pullSnapshot(true);
+        showToast('गटाचे नियम यशस्वीरित्या जतन झाले.');
+      } catch (e) {
+        showToast('त्रुटी: ' + e.message);
+      }
+    });
+
+    // ---------- Boot ----------
+    (async function boot() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return;
+      try {
+        const s = JSON.parse(saved);
+        if (s.token && s.groupCode) {
+          Object.assign(state, s);
+          await enterApp();
+        }
+      } catch (_) {
+        clearSession();
+      }
+    })();
+  </script>
+</body>
+</html>

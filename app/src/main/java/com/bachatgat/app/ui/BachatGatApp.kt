@@ -121,6 +121,8 @@ import com.bachatgat.app.data.model.PendingEmiRow
 import com.bachatgat.app.data.model.PendingSavingRow
 import com.bachatgat.app.ui.components.BrandTopHeader
 import com.bachatgat.app.ui.components.GoldenGlowLogoBadge
+import com.bachatgat.app.ui.components.OfficerPinUnlockDialog
+import com.bachatgat.app.ui.components.OfficerSetPinDialog
 import com.bachatgat.app.ui.i18n.LocalAppStrings
 import com.bachatgat.app.ui.i18n.MarathiBankingStrings
 import com.bachatgat.app.ui.screens.AboutUsScreen
@@ -133,6 +135,7 @@ import com.bachatgat.app.ui.screens.CollectSavingDialog
 import com.bachatgat.app.ui.screens.ConfirmDeleteDialog
 import com.bachatgat.app.ui.screens.ConsolidatedOpeningScreen
 import com.bachatgat.app.ui.screens.ContactUsScreen
+import com.bachatgat.app.ui.screens.DeleteMemberWithReasonDialog
 import com.bachatgat.app.ui.screens.DisburseLoanDialog
 import com.bachatgat.app.ui.screens.ExternalBorrowingsScreen
 import com.bachatgat.app.ui.screens.ExternalInvestmentsScreen
@@ -165,7 +168,9 @@ import com.bachatgat.app.ui.theme.FreshGreenAccent
 import com.bachatgat.app.ui.theme.FreshOrangeSecondary
 import com.bachatgat.app.ui.theme.FreshSkyBlue
 import com.bachatgat.app.ui.theme.FreshSkyContainer
+import com.bachatgat.app.ui.theme.GoldenGlowCore
 import com.bachatgat.app.ui.theme.PureWhiteSurface
+import com.bachatgat.app.ui.theme.RoyalMaroonAccent
 import com.bachatgat.app.ui.theme.SoftGoldBorder
 import com.bachatgat.app.ui.theme.SoftGoldChampagne
 import com.bachatgat.app.ui.theme.WarmGoldAccent
@@ -198,6 +203,7 @@ fun BachatGatApp(
     onCompleteFlexibleUpdate: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isSavingBatch by viewModel.isSavingBatch.collectAsStateWithLifecycle()
     val remoteAppConfig by viewModel.remoteAppConfig.collectAsStateWithLifecycle()
     val dismissedAnnouncementTs by viewModel.dismissedAnnouncementTs.collectAsStateWithLifecycle()
     val strings = MarathiBankingStrings
@@ -212,6 +218,10 @@ fun BachatGatApp(
 
     // Modal states
     var showOfficerAuthDialog by remember { mutableStateOf(false) }
+    var showOfficerPinUnlockDialog by remember { mutableStateOf(false) }
+    var showSetPinDialog by remember { mutableStateOf(false) }
+    var pinUnlockBiometricEnabled by remember { mutableStateOf(false) }
+    var setPinInitialBiometric by remember { mutableStateOf(false) }
     var authDialogInitialRole by remember { mutableStateOf(OfficerRole.PRESIDENT) }
     var showOfficerAccountDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
@@ -241,7 +251,20 @@ fun BachatGatApp(
     fun openOfficerAuth(role: OfficerRole = OfficerRole.PRESIDENT, switchToEnterMode: Boolean = false) {
         authDialogInitialRole = role
         pendingEnterModeAfterLogin = switchToEnterMode
-        showOfficerAuthDialog = true
+        val groupId = uiState.activeGroup?.id
+        if (!groupId.isNullOrBlank()) {
+            appScope.launch {
+                val hasPin = viewModel.hasOfficerQuickPin(groupId, role)
+                if (hasPin) {
+                    pinUnlockBiometricEnabled = viewModel.isOfficerBiometricEnabled(groupId, role)
+                    showOfficerPinUnlockDialog = true
+                } else {
+                    showOfficerAuthDialog = true
+                }
+            }
+        } else {
+            showOfficerAuthDialog = true
+        }
     }
 
     // Reset to View Info mode automatically if officer logs out
@@ -344,7 +367,7 @@ fun BachatGatApp(
         val groupCodePart = uiState.activeGroupCode.takeIf { it.isNotBlank() }?.let {
             "\nबचतगट कोड: $it"
         }.orEmpty()
-        val msg = "*SmartBachat Plus* — बचत गटाच्या संपूर्ण डिजिटल हिशोबाचे अ‍ॅप!$groupCodePart\nसंपर्क व नवीन गट नोंदणीसाठी: padmakarshinde043@gmail.com"
+        val msg = "*संचय समृद्धी* — बचत गटाच्या संपूर्ण डिजिटल हिशोबाचे अ‍ॅप!$groupCodePart\nसंपर्क व नवीन गट नोंदणीसाठी: padmakarshinde043@gmail.com"
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, msg)
@@ -425,6 +448,7 @@ fun BachatGatApp(
                         },
                         onOpenGroup = viewModel::openGroupFromSuperAdmin,
                         onDeleteGroup = viewModel::deleteGroupFromSuperAdmin,
+                        onResetGroupOpening = viewModel::resetGroupOpeningAsSuperAdmin,
                         onBackAndLock = viewModel::lockSuperAdminPanel,
                         remoteAppConfig = remoteAppConfig,
                         onSaveRemoteAppConfig = { cfg -> viewModel.saveRemoteAppConfig(cfg) }
@@ -679,7 +703,18 @@ fun BachatGatApp(
                                                         showMemberDialog = true
                                                     },
                                                     onSaveConsolidated = { input ->
-                                                        viewModel.saveConsolidatedOpeningData(input) {
+                                                        viewModel.saveConsolidatedOpeningData(
+                                                            input = input,
+                                                            finalizeAfterSave = false
+                                                        ) {
+                                                            activeDetailPage = null
+                                                        }
+                                                    },
+                                                    onFinalizeConsolidated = { input ->
+                                                        viewModel.saveConsolidatedOpeningData(
+                                                            input = input,
+                                                            finalizeAfterSave = true
+                                                        ) {
                                                             activeDetailPage = null
                                                         }
                                                     },
@@ -906,6 +941,7 @@ fun BachatGatApp(
                                                     entries = entries
                                                 )
                                             },
+                                            isSavingBatch = isSavingBatch,
                                             onQuickBorrowFunds = {
                                                 borrowPrefillAmount = 0.0
                                                 showBorrowFundsDialog = true
@@ -1016,6 +1052,7 @@ fun BachatGatApp(
 
                                         currentTab == MainTab.TOOLS -> GroupsToolsScreen(
                                             activeGroup = activeGroup,
+                                            members = uiState.members,
                                             loggedInOfficer = uiState.loggedInOfficer,
                                             hasPresidentPassword = uiState.hasPresidentPassword,
                                             hasSecretaryPassword = uiState.hasSecretaryPassword,
@@ -1032,6 +1069,15 @@ fun BachatGatApp(
                                                 }
                                             },
                                             onChangePasswordClick = { showChangePasswordDialog = true },
+                                            onSetupPinBiometricClick = {
+                                                val officer = uiState.loggedInOfficer
+                                                if (officer != null) {
+                                                    appScope.launch {
+                                                        setPinInitialBiometric = viewModel.isOfficerBiometricEnabled(activeGroup.id, officer)
+                                                        showSetPinDialog = true
+                                                    }
+                                                }
+                                            },
                                             onLogoutClick = viewModel::logoutOfficer,
                                             onEditGroupSettingsClick = {
                                                 if (uiState.canEdit) {
@@ -1092,9 +1138,15 @@ fun BachatGatApp(
                         },
                         onLogin = { role, pwd ->
                             val result = viewModel.loginOfficer(role, pwd)
-                            if (result is OfficerAuthResult.Success && pendingEnterModeAfterLogin) {
-                                dashboardMode = DashboardMode.ENTER_DATA
-                                pendingEnterModeAfterLogin = false
+                            if (result is OfficerAuthResult.Success) {
+                                if (pendingEnterModeAfterLogin) {
+                                    dashboardMode = DashboardMode.ENTER_DATA
+                                    pendingEnterModeAfterLogin = false
+                                }
+                                if (!viewModel.hasOfficerQuickPin(activeGroup.id, role)) {
+                                    setPinInitialBiometric = false
+                                    showSetPinDialog = true
+                                }
                             }
                             result
                         },
@@ -1105,7 +1157,52 @@ fun BachatGatApp(
                     )
                 }
 
+                if (showOfficerPinUnlockDialog) {
+                    OfficerPinUnlockDialog(
+                        officerRole = authDialogInitialRole,
+                        biometricEnabled = pinUnlockBiometricEnabled,
+                        onVerifyPin = { pin ->
+                            val ok = viewModel.verifyOfficerQuickPin(activeGroup.id, authDialogInitialRole, pin)
+                            if (ok) {
+                                showOfficerPinUnlockDialog = false
+                                if (pendingEnterModeAfterLogin) {
+                                    dashboardMode = DashboardMode.ENTER_DATA
+                                    pendingEnterModeAfterLogin = false
+                                }
+                            }
+                            ok
+                        },
+                        onBiometricSuccess = {
+                            viewModel.unlockOfficerWithBiometric(authDialogInitialRole)
+                            showOfficerPinUnlockDialog = false
+                            if (pendingEnterModeAfterLogin) {
+                                dashboardMode = DashboardMode.ENTER_DATA
+                                pendingEnterModeAfterLogin = false
+                            }
+                        },
+                        onUsePasswordInstead = {
+                            showOfficerPinUnlockDialog = false
+                            showOfficerAuthDialog = true
+                        },
+                        onDismiss = {
+                            pendingEnterModeAfterLogin = false
+                            showOfficerPinUnlockDialog = false
+                        }
+                    )
+                }
+
                 val currentOfficer = uiState.loggedInOfficer
+                if (showSetPinDialog && currentOfficer != null) {
+                    OfficerSetPinDialog(
+                        officerRole = currentOfficer,
+                        initialBiometricEnabled = setPinInitialBiometric,
+                        onSavePin = { pin, biometricEnabled ->
+                            viewModel.saveOfficerQuickPin(pin, biometricEnabled)
+                            showSetPinDialog = false
+                        },
+                        onDismiss = { showSetPinDialog = false }
+                    )
+                }
                 if (showOfficerAccountDialog && currentOfficer != null) {
                     OfficerAccountDialog(
                         loggedInOfficer = currentOfficer,
@@ -1128,7 +1225,7 @@ fun BachatGatApp(
                     GroupFormDialog(
                         initialGroup = activeGroup,
                         onDismiss = { showGroupSettingsDialog = false },
-                        onSave = { name, monthlySaving, interestRate, secondaryInterestRate, dueDay, dailyFine, lateFee, bankName ->
+                        onSave = { name, monthlySaving, interestRate, secondaryInterestRate, dueDay, dailyFine, lateFee, bankName, maxLoanLimit ->
                             viewModel.updateGroupSettings(
                                 name = name,
                                 monthlySaving = monthlySaving,
@@ -1137,7 +1234,8 @@ fun BachatGatApp(
                                 dueDayOfMonth = dueDay,
                                 dailyFineAmount = dailyFine,
                                 lateFee = lateFee,
-                                bankName = bankName
+                                bankName = bankName,
+                                maxLoanLimit = maxLoanLimit
                             )
                             showGroupSettingsDialog = false
                         }
@@ -1145,10 +1243,16 @@ fun BachatGatApp(
                 }
 
                 if (showDisburseLoanDialog) {
+                    val memberActiveLoanBalances = remember(uiState.monthlyDashboard.allActiveLoans) {
+                        uiState.monthlyDashboard.allActiveLoans
+                            .groupBy { it.memberId }
+                            .mapValues { (_, list) -> list.sumOf { it.remainingPrincipal } }
+                    }
                     DisburseLoanDialog(
                         activeGroup = activeGroup,
                         members = uiState.members,
                         availableBalance = uiState.monthlyDashboard.availableBalance,
+                        memberActiveLoanBalances = memberActiveLoanBalances,
                         isDateEditable = { millis ->
                             uiState.isYearMonthEditable(BachatGatViewModel.yearMonthFromMillis(millis))
                         },
@@ -1324,10 +1428,10 @@ fun BachatGatApp(
                 }
 
                 deletingMember?.let { member ->
-                    ConfirmDeleteDialog(
-                        message = strings.confirmDeleteMemberMessage,
-                        onConfirm = {
-                            viewModel.deleteMember(member.memberId)
+                    DeleteMemberWithReasonDialog(
+                        memberName = member.name,
+                        onConfirmDelete = { reason ->
+                            viewModel.deleteMember(member.memberId, reason)
                             deletingMember = null
                         },
                         onDismiss = { deletingMember = null }
@@ -1487,13 +1591,13 @@ internal fun AppLaunchSplashOverlay(
 
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = FreshBlueLightContainer.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, FreshSkyBlue.copy(alpha = 0.3f))
+                    color = SoftGoldChampagne,
+                    border = BorderStroke(1.dp, GoldenGlowCore.copy(alpha = 0.55f))
                 ) {
                     Text(
                         text = strings.splashMotto,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = RoyalMaroonAccent,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     )
                 }
@@ -1501,14 +1605,14 @@ internal fun AppLaunchSplashOverlay(
 
             Spacer(modifier = Modifier.height(34.dp))
 
-            // Sleek animated 4-color fresh ribbon (Sky Blue, Blue, Saffron Orange, Green)
+            // Sleek animated 4-color संचय समृद्धी ribbon (Emerald, Leaf Green, Gold, Saffron/Maroon)
             Row(
                 modifier = Modifier
-                    .width(180.dp)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .width(192.dp)
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(5.dp))
                     .background(SoftGoldChampagne),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 val p = barProgress.value
                 Box(
@@ -1516,28 +1620,28 @@ internal fun AppLaunchSplashOverlay(
                         .weight(1f)
                         .fillMaxHeight()
                         .alpha((p * 4f).coerceIn(0f, 1f))
-                        .background(FreshSkyBlue)
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .alpha(((p - 0.2f) * 4f).coerceIn(0f, 1f))
                         .background(FreshBluePrimary)
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .alpha(((p - 0.2f) * 4f).coerceIn(0f, 1f))
+                        .background(FreshGreenAccent)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                         .alpha(((p - 0.4f) * 4f).coerceIn(0f, 1f))
-                        .background(FreshOrangeSecondary)
+                        .background(GoldenGlowCore)
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .alpha(((p - 0.6f) * 4f).coerceIn(0f, 1f))
-                        .background(FreshGreenAccent)
+                        .background(RoyalMaroonAccent)
                 )
             }
         }

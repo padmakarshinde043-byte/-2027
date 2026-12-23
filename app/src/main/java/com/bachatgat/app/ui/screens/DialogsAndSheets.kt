@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -93,7 +94,8 @@ fun GroupFormDialog(
         dueDayOfMonth: Int,
         dailyFineAmount: Double,
         lateFee: Double,
-        bankName: String
+        bankName: String,
+        maxLoanLimit: Double
     ) -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -124,6 +126,10 @@ fun GroupFormDialog(
         })
     }
     var bankName by remember(initialGroup) { mutableStateOf(initialGroup?.bankName.orEmpty()) }
+    var maxLoanLimit by remember(initialGroup) {
+        val v = initialGroup?.maxLoanLimit ?: 0.0
+        mutableStateOf(if (v <= 0.0) "" else if (v % 1.0 == 0.0) v.toLong().toString() else v.toString())
+    }
     var showError by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -238,6 +244,22 @@ fun GroupFormDialog(
                         .fillMaxWidth()
                         .testTag("group_bank_name_input")
                 )
+
+                OutlinedTextField(
+                    value = maxLoanLimit,
+                    onValueChange = { raw ->
+                        maxLoanLimit = raw.filter { it.isDigit() || it == '.' }.take(10)
+                    },
+                    label = { Text("कमाल कर्ज मर्यादा (₹) (० = अमर्यादित)") },
+                    supportingText = { Text("सदस्याचे सध्याचे बाकी कर्ज या मर्यादेतून वजा करून उर्वरित कर्ज देता येईल.") },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("group_max_loan_limit_input")
+                )
             }
         },
         confirmButton = {
@@ -255,7 +277,8 @@ fun GroupFormDialog(
                             (dueDay.toIntOrNull() ?: 3).coerceIn(1, 28),
                             parsedDailyFine,
                             initialGroup?.lateFeeAmount ?: parsedDailyFine,
-                            bankName
+                            bankName,
+                            (maxLoanLimit.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
                         )
                     }
                 },
@@ -292,7 +315,10 @@ fun MemberFormDialog(
     var name by remember(initialMember) { mutableStateOf(initialMember?.name.orEmpty()) }
     var phone by remember(initialMember) { mutableStateOf(initialMember?.phone.orEmpty()) }
     var email by remember(initialMember) { mutableStateOf(initialMember?.email.orEmpty()) }
-    var role by remember(initialMember) { mutableStateOf(initialMember?.role ?: MemberRole.MEMBER) }
+    var role by remember(initialMember) {
+        val initRole = initialMember?.role ?: MemberRole.MEMBER
+        mutableStateOf(if (initRole == MemberRole.TREASURER) MemberRole.MEMBER else initRole)
+    }
     var showError by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -367,7 +393,7 @@ fun MemberFormDialog(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MemberRole.entries.forEach { item ->
+                    MemberRole.entries.filter { it != MemberRole.TREASURER }.forEach { item ->
                         val isRoleSelected = role == item
                         FilterChip(
                             selected = isRoleSelected,
@@ -426,6 +452,109 @@ fun MemberFormDialog(
                     .testTag("member_save_button")
             ) {
                 Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(strings.cancel)
+            }
+        }
+    )
+}
+
+@Composable
+fun DeleteMemberWithReasonDialog(
+    memberName: String,
+    onConfirmDelete: (reason: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var reason by remember { mutableStateOf("") }
+    var permissionChecked by remember { mutableStateOf(false) }
+    val canDelete = reason.trim().length >= 3 && permissionChecked
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = PureWhiteSurface,
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = strings.delete,
+                tint = FreshOrangeDeepText,
+                modifier = Modifier.size(28.dp)
+            )
+        },
+        title = {
+            Text(
+                text = "सदस्य डिलीट करायचा का?",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = FreshOrangeDeepText
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "'$memberName' या सदस्याला गटातून काढून टाकण्यापूर्वी कृपया लेखी कारण नोंदवा व खालील संमती द्या.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it.take(240) },
+                    label = { Text("डिलीट करण्याचे कारण (अनिवार्य) *") },
+                    placeholder = { Text("उदा. स्वेच्छेने गट सोडला / बदली झाली") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fintechTextFieldColors(),
+                    isError = reason.isNotEmpty() && reason.trim().length < 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("delete_member_reason_input")
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = FreshOrangeContainer.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, FreshOrangeSecondary.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { permissionChecked = !permissionChecked }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = permissionChecked,
+                            onCheckedChange = { permissionChecked = it },
+                            modifier = Modifier.testTag("delete_member_permission_checkbox")
+                        )
+                        Text(
+                            text = "होय, मी जबाबदारीने या सदस्याला डिलीट करण्याची परवानगी देत आहे.",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = FreshOrangeDeepText
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = canDelete,
+                onClick = { onConfirmDelete(reason.trim()) },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FreshOrangeDeepText),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("confirm_delete_member_button")
+            ) {
+                Text("डिलीट करा", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

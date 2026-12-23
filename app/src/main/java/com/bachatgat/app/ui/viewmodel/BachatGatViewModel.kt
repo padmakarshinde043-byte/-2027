@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.bachatgat.app.R
 import com.bachatgat.app.data.export.MasterRegisterExporter
 import com.bachatgat.app.data.export.ReportGenerator
+import com.bachatgat.app.data.local.DeletedMemberLogEntity
 import com.bachatgat.app.data.local.ExternalBorrowingEntity
 import com.bachatgat.app.data.local.ExternalInvestmentEntity
 import com.bachatgat.app.data.local.GroupNoticeEntity
@@ -134,7 +135,7 @@ data class BachatGatUiState(
         get() = loggedInOfficer == OfficerRole.PRESIDENT || loggedInOfficer == OfficerRole.SECRETARY
 
     val canEditExistingMembers: Boolean
-        get() = isElevatedSession
+        get() = canEdit
 
     fun isYearMonthEditable(yearMonthKey: String): Boolean =
         isElevatedSession || currentYearMonthKey.isBlank() || yearMonthKey >= currentYearMonthKey
@@ -179,6 +180,8 @@ class BachatGatViewModel(
     private val _isSuperAdminUnlocked = MutableStateFlow(false)
     private val _adminRegisteredGroups = MutableStateFlow<List<SavingGroupEntity>>(emptyList())
     private val _isAdminBusy = MutableStateFlow(false)
+    private val _isSavingBatch = MutableStateFlow(false)
+    val isSavingBatch: StateFlow<Boolean> = _isSavingBatch.asStateFlow()
     private val _remoteAppConfig = MutableStateFlow(RemoteAppConfig())
     val remoteAppConfig: StateFlow<RemoteAppConfig> = _remoteAppConfig.asStateFlow()
     private val _dismissedAnnouncementTs = MutableStateFlow(0L)
@@ -680,8 +683,17 @@ class BachatGatViewModel(
                 return
             }
 
-            // Step B: Pull latest version from HostKarle
+            // Step B: Lightweight group_version check (~80 bytes) before pulling full snapshot
             val forcePull = localVersion == 0L && !hasRealLocalData
+            if (!forcePull && localVersion > 0L) {
+                val versionRes = cloudSync.fetchGroupVersionOnly(targetGroupId)
+                val remoteVersion = versionRes.getOrNull()
+                if (remoteVersion != null && remoteVersion <= localVersion) {
+                    preferences.updateSharedGroupSyncState(targetGroupId, remoteVersion)
+                    if (userInitiated) _messages.emit(MarathiBankingStrings.cloudUpToDateMsg)
+                    return
+                }
+            }
 
             val pullResult = cloudSync.pullIfCloudNewer(
                 groupId = targetGroupId,
@@ -1409,6 +1421,43 @@ class BachatGatViewModel(
         }
     }
 
+    fun resetGroupOpeningAsSuperAdmin(groupCode: String, clearOpeningEntries: Boolean) {
+        if (!_isSuperAdminUnlocked.value) return
+        viewModelScope.launch {
+            _isAdminBusy.value = true
+            cloudSync.resetConsolidatedOpeningForSuperAdmin(
+                groupCode = groupCode,
+                clearOpeningEntries = clearOpeningEntries
+            )
+                .onSuccess { newVersion ->
+                    val active = uiState.value.activeGroup
+                    if (active != null && active.id.equals(groupCode, ignoreCase = true)) {
+                        repository.saveGroup(
+                            active.copy(
+                                openingFinalized = false,
+                                openingFinalizedAtMillis = 0L
+                            )
+                        )
+                        if (clearOpeningEntries) {
+                            uiState.value.allGroupTransactions
+                                .filter { ConsolidatedOpeningIds.isOpeningId(it.id) }
+                                .forEach { repository.deleteTransaction(it.id) }
+                            uiState.value.loanAccounts
+                                .filter { ConsolidatedOpeningIds.isOpeningId(it.id) }
+                                .forEach { repository.deleteLoanAccount(it.id) }
+                        }
+                        preferences.updateSharedGroupSyncState(active.id, newVersion)
+                    }
+                    loadAdminRegisteredGroups()
+                    _messages.emit("वन-टाइम सेटअप यशस्वीरित्या रिसेट केला गेला.")
+                }
+                .onFailure { err ->
+                    _messages.emit(HostKarleCloudSyncRepository.formatSyncError(err))
+                }
+            _isAdminBusy.value = false
+        }
+    }
+
     // --- Month Navigation & Inspection ---
 
     fun selectPreviousMonth() {
@@ -1745,6 +1794,59 @@ class BachatGatViewModel(
         }
     }
 
+    suspend fun hasOfficerQuickPin(groupId: String, role: OfficerRole): Boolean =
+        !preferences.getOfficerPinHash(groupId, role).isNullOrBlank()
+
+    suspend fun isOfficerBiometricEnabled(groupId: String, role: OfficerRole): Boolean =
+        preferences.isOfficerBiometricEnabled(groupId, role)
+
+    fun saveOfficerQuickPin(pin: String, biometricEnabled: Boolean) {
+        val groupId = uiState.value.activeGroup?.id ?: return
+        val role = _loggedInOfficer.value ?: return
+        val cleanPin = pin.filter { it.isDigit() }
+        if (cleanPin.length != 4) return
+        viewModelScope.launch {
+            val hash = withContext(Dispatchers.Default) {
+                val chars = cleanPin.toCharArray()
+                try {
+                    PasswordHasher.hashPassword(chars)
+                } finally {
+                    chars.fill('\u0000')
+                }
+            }
+            preferences.setOfficerPin(groupId, role, hash, biometricEnabled)
+            _messages.emit("४ अंकी पिन यशस्वीरित्या जतन झाला!")
+        }
+    }
+
+    suspend fun verifyOfficerQuickPin(groupId: String, role: OfficerRole, pin: String): Boolean {
+        val storedHash = preferences.getOfficerPinHash(groupId, role) ?: return false
+        val cleanPin = pin.filter { it.isDigit() }
+        if (cleanPin.length != 4) return false
+        val ok = withContext(Dispatchers.Default) {
+            val chars = cleanPin.toCharArray()
+            try {
+                PasswordHasher.verifyPassword(chars, storedHash)
+            } finally {
+                chars.fill('\u0000')
+            }
+        }
+        if (ok) {
+            _loggedInOfficer.value = role
+            _isElevatedSession.value = false
+            _messages.emit(MarathiBankingStrings.loginSuccessMessage)
+        }
+        return ok
+    }
+
+    fun unlockOfficerWithBiometric(role: OfficerRole) {
+        _loggedInOfficer.value = role
+        _isElevatedSession.value = false
+        viewModelScope.launch {
+            _messages.emit(MarathiBankingStrings.loginSuccessMessage)
+        }
+    }
+
     private fun requireOfficerAuthorized(): Boolean {
         if (_loggedInOfficer.value != null) return true
         viewModelScope.launch {
@@ -1924,6 +2026,19 @@ class BachatGatViewModel(
         if (amount <= 0.0) return
         val ymKey = yearMonthFromMillis(dateMillis)
         if (!requireMonthEditable(ymKey)) return
+        val maxLimit = activeGroup.maxLoanLimit
+        if (maxLimit > 0.0) {
+            val existingActive = uiState.value.monthlyDashboard.allActiveLoans
+                .filter { it.memberId == memberId }
+                .sumOf { it.remainingPrincipal }
+            if (existingActive + amount > maxLimit + 0.009) {
+                val eligible = (maxLimit - existingActive).coerceAtLeast(0.0).toInt()
+                viewModelScope.launch {
+                    _messages.emit("कर्ज मर्यादा ओलांडली! या सदस्याला कमाल ₹$eligible पर्यंत कर्ज देता येईल.")
+                }
+                return
+            }
+        }
         if (!requireSufficientBalance(amount)) return
         val safeRate = interestRatePercent.coerceIn(0.0, 25.0)
         viewModelScope.launch {
@@ -2173,7 +2288,8 @@ class BachatGatViewModel(
         dueDayOfMonth: Int,
         dailyFineAmount: Double,
         lateFee: Double,
-        bankName: String
+        bankName: String,
+        maxLoanLimit: Double? = null
     ) {
         if (!requireOfficerAuthorized()) return
         val current = uiState.value.activeGroup ?: return
@@ -2187,7 +2303,8 @@ class BachatGatViewModel(
                 dueDayOfMonth = dueDayOfMonth.coerceIn(1, 28),
                 dailyFineAmount = dailyFineAmount.coerceAtLeast(0.0),
                 lateFeeAmount = lateFee.coerceAtLeast(0.0),
-                bankName = bankName.trim()
+                bankName = bankName.trim(),
+                maxLoanLimit = (maxLoanLimit ?: current.maxLoanLimit).coerceAtLeast(0.0)
             )
             repository.saveGroup(updated)
             preferences.setHasPendingLocalSync(true)
@@ -2205,16 +2322,11 @@ class BachatGatViewModel(
         role: MemberRole
     ) {
         if (!requireOfficerAuthorized()) return
-        if (existingId != null && !_isElevatedSession.value) {
-            viewModelScope.launch {
-                _messages.emit(MarathiBankingStrings.memberEditLockedMessage)
-            }
-            return
-        }
         val activeGroup = uiState.value.activeGroup ?: return
         val groupId = activeGroup.id
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
+        val normalizedRole = if (role == MemberRole.TREASURER) MemberRole.MEMBER else role
         if (existingId == null && uiState.value.members.size >= MAX_MEMBERS_PER_GROUP) {
             viewModelScope.launch {
                 _messages.emit(MarathiBankingStrings.maxMembersLimitError)
@@ -2233,7 +2345,7 @@ class BachatGatViewModel(
                 name = trimmed,
                 phone = phone.trim(),
                 email = email.trim().take(160),
-                role = role.name,
+                role = normalizedRole.name,
                 joinedAt = resolvedJoinedAt,
                 passwordHash = resolvedPasswordHash
             )
@@ -2569,16 +2681,35 @@ class BachatGatViewModel(
         }
     }
 
-    fun deleteMember(memberId: String) {
+    fun deleteMember(memberId: String, reason: String = "") {
         if (!requireOfficerAuthorized()) return
         val activeGroup = uiState.value.activeGroup ?: return
         val groupId = activeGroup.id
+        val memberName = uiState.value.members.firstOrNull { it.id == memberId }?.name.orEmpty()
+        val deletedByRole = _loggedInOfficer.value?.name.orEmpty()
+        val cleanReason = reason.trim().take(500)
         viewModelScope.launch {
+            repository.saveDeletedMemberLog(
+                DeletedMemberLogEntity(
+                    groupId = groupId,
+                    memberId = memberId,
+                    memberName = memberName,
+                    reason = cleanReason,
+                    deletedByRole = deletedByRole
+                )
+            )
             repository.deleteMember(memberId)
             preferences.setHasPendingLocalSync(true)
-            cloudSync.deleteMember(groupId, memberId, activeGroup)
+            cloudSync.deleteMember(
+                groupId = groupId,
+                id = memberId,
+                groupFallback = activeGroup,
+                memberName = memberName,
+                reason = cleanReason
+            )
                 .onSuccess { markLocalCloudWriteSuccess() }
                 .onFailure { handleBackgroundSyncFailure(it) }
+            _messages.emit("सदस्य डिलीट करून कारण नोंदवले गेले आहे.")
         }
     }
 
@@ -2641,204 +2772,180 @@ class BachatGatViewModel(
         entries: List<BatchMemberEntryInput>
     ) {
         if (!requireOfficerAuthorized()) return
+        if (_isSavingBatch.value) return
         val activeGroup = uiState.value.activeGroup ?: return
         if (!requireMonthEditable(billingYearMonth)) return
         if (entries.isEmpty()) return
 
+        _isSavingBatch.value = true
         val allTx = uiState.value.allGroupTransactions
         val monthLabel = formatMarathiMonthYearFromKey(billingYearMonth)
         val entryDateMillis = resolveDateMillisForMonth(billingYearMonth, activeGroup.dueDayOfMonth)
 
         viewModelScope.launch {
-            var anyChanged = false
-            var firstErr: Throwable? = null
-            for (row in entries) {
-                val memberMonthTx = allTx.filter { tx ->
-                    tx.memberId == row.memberId &&
-                        (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) == billingYearMonth
-                }
+            try {
+                val upserts = mutableListOf<TransactionEntity>()
+                val deleteIds = mutableListOf<String>()
+                val updatedLoans = mutableListOf<LoanAccountEntity>()
 
-                // 1. Monthly Saving
-                val existingSavings = memberMonthTx.filter {
-                    parseTransactionType(it.type) == TransactionType.MONTHLY_SAVING
-                }
-                val newSaving = row.savingAmount.coerceAtLeast(0.0)
-                if (newSaving > 0.0) {
-                    val primary = existingSavings.firstOrNull()
-                    if (primary == null || primary.amount != newSaving || existingSavings.size > 1) {
-                        val updated = primary?.copy(amount = newSaving) ?: TransactionEntity(
-                            id = UUID.randomUUID().toString(),
-                            groupId = activeGroup.id,
-                            memberId = row.memberId,
-                            type = TransactionType.MONTHLY_SAVING.name,
-                            amount = newSaving,
-                            dateMillis = entryDateMillis,
-                            note = "$monthLabel बचत जमा",
-                            billingYearMonth = billingYearMonth
-                        )
-                        repository.saveTransaction(updated)
-                        cloudSync.saveTransaction(updated, null).onFailure { if (firstErr == null) firstErr = it }
-                        existingSavings.drop(1).forEach { dup ->
-                            repository.deleteTransaction(dup.id)
-                            cloudSync.deleteTransaction(activeGroup.id, dup.id, null).onFailure { if (firstErr == null) firstErr = it }
+                for (row in entries) {
+                    val memberMonthTx = allTx.filter { tx ->
+                        tx.memberId == row.memberId &&
+                            (tx.billingYearMonth ?: yearMonthFromMillis(tx.dateMillis)) == billingYearMonth
+                    }
+
+                    // 1. Monthly Saving (deterministic ID prevents duplicates)
+                    val existingSavings = memberMonthTx.filter {
+                        parseTransactionType(it.type) == TransactionType.MONTHLY_SAVING
+                    }
+                    val newSaving = row.savingAmount.coerceAtLeast(0.0)
+                    if (newSaving > 0.0) {
+                        val primary = existingSavings.firstOrNull()
+                        if (primary == null || primary.amount != newSaving || existingSavings.size > 1) {
+                            val updated = primary?.copy(amount = newSaving) ?: TransactionEntity(
+                                id = "batch_${billingYearMonth}_${row.memberId}_SAVING",
+                                groupId = activeGroup.id,
+                                memberId = row.memberId,
+                                type = TransactionType.MONTHLY_SAVING.name,
+                                amount = newSaving,
+                                dateMillis = entryDateMillis,
+                                note = "$monthLabel बचत जमा",
+                                billingYearMonth = billingYearMonth
+                            )
+                            upserts += updated
+                            existingSavings.drop(1).forEach { deleteIds += it.id }
                         }
-                        anyChanged = true
+                    } else if (existingSavings.isNotEmpty()) {
+                        existingSavings.forEach { deleteIds += it.id }
                     }
-                } else if (existingSavings.isNotEmpty()) {
-                    existingSavings.forEach { old ->
-                        repository.deleteTransaction(old.id)
-                        cloudSync.deleteTransaction(activeGroup.id, old.id, null).onFailure { if (firstErr == null) firstErr = it }
+
+                    // 2. Loan Repayment (Principal) + LoanAccount remainingPrincipal delta sync
+                    val existingRepays = memberMonthTx.filter {
+                        parseTransactionType(it.type) == TransactionType.LOAN_REPAYMENT
                     }
-                    anyChanged = true
-                }
+                    val oldPrincipalSum = existingRepays.sumOf { it.amount }
+                    val newPrincipal = row.principalPaid.coerceAtLeast(0.0)
+                    val targetLoanId = row.activeLoanId ?: existingRepays.firstOrNull()?.loanId
+                    val targetLoan = targetLoanId?.let { repository.getLoanAccountById(it) }
 
-                // 2. Loan Repayment (Principal) + LoanAccount remainingPrincipal delta sync
-                val existingRepays = memberMonthTx.filter {
-                    parseTransactionType(it.type) == TransactionType.LOAN_REPAYMENT
-                }
-                val oldPrincipalSum = existingRepays.sumOf { it.amount }
-                val newPrincipal = row.principalPaid.coerceAtLeast(0.0)
-                val targetLoanId = row.activeLoanId ?: existingRepays.firstOrNull()?.loanId
-                val targetLoan = targetLoanId?.let { repository.getLoanAccountById(it) }
-
-                if (newPrincipal > 0.0) {
-                    val primary = existingRepays.firstOrNull()
-                    if (primary == null || primary.amount != newPrincipal || existingRepays.size > 1) {
-                        val updated = primary?.copy(
-                            amount = newPrincipal,
-                            loanId = targetLoanId ?: primary.loanId
-                        ) ?: TransactionEntity(
-                            id = UUID.randomUUID().toString(),
-                            groupId = activeGroup.id,
-                            memberId = row.memberId,
-                            type = TransactionType.LOAN_REPAYMENT.name,
-                            amount = newPrincipal,
-                            dateMillis = entryDateMillis,
-                            note = "$monthLabel कर्जहप्ता मुद्दल",
-                            loanId = targetLoanId,
-                            interestRatePercent = targetLoan?.interestRatePercent,
-                            billingYearMonth = billingYearMonth
-                        )
-                        repository.saveTransaction(updated)
-                        cloudSync.saveTransaction(updated, null).onFailure { if (firstErr == null) firstErr = it }
-                        existingRepays.drop(1).forEach { dup ->
-                            repository.deleteTransaction(dup.id)
-                            cloudSync.deleteTransaction(activeGroup.id, dup.id, null).onFailure { if (firstErr == null) firstErr = it }
+                    if (newPrincipal > 0.0) {
+                        val primary = existingRepays.firstOrNull()
+                        if (primary == null || primary.amount != newPrincipal || existingRepays.size > 1) {
+                            val updated = primary?.copy(
+                                amount = newPrincipal,
+                                loanId = targetLoanId ?: primary.loanId
+                            ) ?: TransactionEntity(
+                                id = "batch_${billingYearMonth}_${row.memberId}_REPAY",
+                                groupId = activeGroup.id,
+                                memberId = row.memberId,
+                                type = TransactionType.LOAN_REPAYMENT.name,
+                                amount = newPrincipal,
+                                dateMillis = entryDateMillis,
+                                note = "$monthLabel कर्जहप्ता मुद्दल",
+                                loanId = targetLoanId,
+                                interestRatePercent = targetLoan?.interestRatePercent,
+                                billingYearMonth = billingYearMonth
+                            )
+                            upserts += updated
+                            existingRepays.drop(1).forEach { deleteIds += it.id }
                         }
-                        anyChanged = true
+                    } else if (existingRepays.isNotEmpty()) {
+                        existingRepays.forEach { deleteIds += it.id }
                     }
-                } else if (existingRepays.isNotEmpty()) {
-                    existingRepays.forEach { old ->
-                        repository.deleteTransaction(old.id)
-                        cloudSync.deleteTransaction(activeGroup.id, old.id, null).onFailure { if (firstErr == null) firstErr = it }
+
+                    if (targetLoan != null && newPrincipal != oldPrincipalSum) {
+                        val delta = newPrincipal - oldPrincipalSum
+                        val nextRem = (targetLoan.remainingPrincipal - delta)
+                            .coerceIn(0.0, targetLoan.principalAmount)
+                        val nextStatus = if (nextRem <= 0.01) {
+                            LoanAccountEntity.STATUS_CLOSED
+                        } else {
+                            LoanAccountEntity.STATUS_ACTIVE
+                        }
+                        updatedLoans += targetLoan.copy(
+                            remainingPrincipal = if (nextRem <= 0.01) 0.0 else nextRem,
+                            status = nextStatus
+                        )
                     }
-                    anyChanged = true
+
+                    // 3. Loan Interest
+                    val existingInterests = memberMonthTx.filter {
+                        parseTransactionType(it.type) == TransactionType.LOAN_INTEREST
+                    }
+                    val newInterest = row.interestPaid.coerceAtLeast(0.0)
+                    if (newInterest > 0.0) {
+                        val primary = existingInterests.firstOrNull()
+                        if (primary == null || primary.amount != newInterest || existingInterests.size > 1) {
+                            val updated = primary?.copy(
+                                amount = newInterest,
+                                loanId = targetLoanId ?: primary.loanId
+                            ) ?: TransactionEntity(
+                                id = "batch_${billingYearMonth}_${row.memberId}_INTEREST",
+                                groupId = activeGroup.id,
+                                memberId = row.memberId,
+                                type = TransactionType.LOAN_INTEREST.name,
+                                amount = newInterest,
+                                dateMillis = entryDateMillis,
+                                note = "$monthLabel कर्ज व्याज",
+                                loanId = targetLoanId,
+                                interestRatePercent = targetLoan?.interestRatePercent,
+                                billingYearMonth = billingYearMonth
+                            )
+                            upserts += updated
+                            existingInterests.drop(1).forEach { deleteIds += it.id }
+                        }
+                    } else if (existingInterests.isNotEmpty()) {
+                        existingInterests.forEach { deleteIds += it.id }
+                    }
+
+                    // 4. Fine (Late Fee)
+                    val existingFines = memberMonthTx.filter {
+                        parseTransactionType(it.type) == TransactionType.LATE_FEE
+                    }
+                    val newFine = row.finePaid.coerceAtLeast(0.0)
+                    if (newFine > 0.0) {
+                        val primary = existingFines.firstOrNull()
+                        if (primary == null || primary.amount != newFine || existingFines.size > 1) {
+                            val updated = primary?.copy(amount = newFine) ?: TransactionEntity(
+                                id = "batch_${billingYearMonth}_${row.memberId}_FINE",
+                                groupId = activeGroup.id,
+                                memberId = row.memberId,
+                                type = TransactionType.LATE_FEE.name,
+                                amount = newFine,
+                                dateMillis = entryDateMillis,
+                                note = "$monthLabel विलंब दंड",
+                                billingYearMonth = billingYearMonth
+                            )
+                            upserts += updated
+                            existingFines.drop(1).forEach { deleteIds += it.id }
+                        }
+                    } else if (existingFines.isNotEmpty()) {
+                        existingFines.forEach { deleteIds += it.id }
+                    }
                 }
 
-                if (targetLoan != null && newPrincipal != oldPrincipalSum) {
-                    val delta = newPrincipal - oldPrincipalSum
-                    val nextRem = (targetLoan.remainingPrincipal - delta)
-                        .coerceIn(0.0, targetLoan.principalAmount)
-                    val nextStatus = if (nextRem <= 0.01) {
-                        LoanAccountEntity.STATUS_CLOSED
-                    } else {
-                        LoanAccountEntity.STATUS_ACTIVE
-                    }
-                    val updatedLoan = targetLoan.copy(
-                        remainingPrincipal = if (nextRem <= 0.01) 0.0 else nextRem,
-                        status = nextStatus
+                val anyChanged = upserts.isNotEmpty() || deleteIds.isNotEmpty() || updatedLoans.isNotEmpty()
+                if (anyChanged) {
+                    // Apply locally first (instant UI refresh)
+                    deleteIds.forEach { repository.deleteTransaction(it) }
+                    upserts.forEach { repository.saveTransaction(it) }
+                    updatedLoans.forEach { repository.saveLoanAccount(it) }
+
+                    preferences.setHasPendingLocalSync(true)
+                    // Single atomic bulk API call instead of dozens of individual requests
+                    cloudSync.saveTransactionsBulk(
+                        groupCode = activeGroup.id,
+                        upserts = upserts,
+                        deleteIds = deleteIds,
+                        updatedLoans = updatedLoans
                     )
-                    repository.saveLoanAccount(updatedLoan)
-                    cloudSync.saveLoanAccount(updatedLoan, null).onFailure { if (firstErr == null) firstErr = it }
-                    anyChanged = true
+                        .onSuccess { markLocalCloudWriteSuccess() }
+                        .onFailure { handleBackgroundSyncFailure(it) }
                 }
-
-                // 3. Loan Interest
-                val existingInterests = memberMonthTx.filter {
-                    parseTransactionType(it.type) == TransactionType.LOAN_INTEREST
-                }
-                val newInterest = row.interestPaid.coerceAtLeast(0.0)
-                if (newInterest > 0.0) {
-                    val primary = existingInterests.firstOrNull()
-                    if (primary == null || primary.amount != newInterest || existingInterests.size > 1) {
-                        val updated = primary?.copy(
-                            amount = newInterest,
-                            loanId = targetLoanId ?: primary.loanId
-                        ) ?: TransactionEntity(
-                            id = UUID.randomUUID().toString(),
-                            groupId = activeGroup.id,
-                            memberId = row.memberId,
-                            type = TransactionType.LOAN_INTEREST.name,
-                            amount = newInterest,
-                            dateMillis = entryDateMillis,
-                            note = "$monthLabel कर्ज व्याज",
-                            loanId = targetLoanId,
-                            interestRatePercent = targetLoan?.interestRatePercent,
-                            billingYearMonth = billingYearMonth
-                        )
-                        repository.saveTransaction(updated)
-                        cloudSync.saveTransaction(updated, null).onFailure { if (firstErr == null) firstErr = it }
-                        existingInterests.drop(1).forEach { dup ->
-                            repository.deleteTransaction(dup.id)
-                            cloudSync.deleteTransaction(activeGroup.id, dup.id, null).onFailure { if (firstErr == null) firstErr = it }
-                        }
-                        anyChanged = true
-                    }
-                } else if (existingInterests.isNotEmpty()) {
-                    existingInterests.forEach { old ->
-                        repository.deleteTransaction(old.id)
-                        cloudSync.deleteTransaction(activeGroup.id, old.id, null).onFailure { if (firstErr == null) firstErr = it }
-                    }
-                    anyChanged = true
-                }
-
-                // 4. Fine (Late Fee)
-                val existingFines = memberMonthTx.filter {
-                    parseTransactionType(it.type) == TransactionType.LATE_FEE
-                }
-                val newFine = row.finePaid.coerceAtLeast(0.0)
-                if (newFine > 0.0) {
-                    val primary = existingFines.firstOrNull()
-                    if (primary == null || primary.amount != newFine || existingFines.size > 1) {
-                        val updated = primary?.copy(amount = newFine) ?: TransactionEntity(
-                            id = UUID.randomUUID().toString(),
-                            groupId = activeGroup.id,
-                            memberId = row.memberId,
-                            type = TransactionType.LATE_FEE.name,
-                            amount = newFine,
-                            dateMillis = entryDateMillis,
-                            note = "$monthLabel विलंब दंड",
-                            billingYearMonth = billingYearMonth
-                        )
-                        repository.saveTransaction(updated)
-                        cloudSync.saveTransaction(updated, null).onFailure { if (firstErr == null) firstErr = it }
-                        existingFines.drop(1).forEach { dup ->
-                            repository.deleteTransaction(dup.id)
-                            cloudSync.deleteTransaction(activeGroup.id, dup.id, null).onFailure { if (firstErr == null) firstErr = it }
-                        }
-                        anyChanged = true
-                    }
-                } else if (existingFines.isNotEmpty()) {
-                    existingFines.forEach { old ->
-                        repository.deleteTransaction(old.id)
-                        cloudSync.deleteTransaction(activeGroup.id, old.id, null).onFailure { if (firstErr == null) firstErr = it }
-                    }
-                    anyChanged = true
-                }
+                _messages.emit(MarathiBankingStrings.batchSavedSuccessMsg)
+            } finally {
+                _isSavingBatch.value = false
             }
-
-            if (anyChanged) {
-                preferences.setHasPendingLocalSync(true)
-                val finalRes = if (firstErr == null) {
-                    cloudSync.bumpSyncVersion(activeGroup, preferences.getEstablishmentDateMillis())
-                } else {
-                    Result.failure(firstErr!!)
-                }
-                finalRes
-                    .onSuccess { markLocalCloudWriteSuccess() }
-                    .onFailure { handleBackgroundSyncFailure(it) }
-            }
-            _messages.emit(MarathiBankingStrings.batchSavedSuccessMsg)
         }
     }
 
@@ -3021,11 +3128,18 @@ class BachatGatViewModel(
 
     fun saveConsolidatedOpeningData(
         input: ConsolidatedGroupOpeningInput,
+        finalizeAfterSave: Boolean = false,
         onSaved: () -> Unit = {}
     ) {
         if (!requireOfficerAuthorized()) return
         val state = uiState.value
         val activeGroup = state.activeGroup ?: return
+        if (activeGroup.openingFinalized) {
+            viewModelScope.launch {
+                _messages.emit("वन-टाइम सेटअप फायनलाईज झाला आहे. रिसेट करण्यासाठी सुपर ॲडमिनशी संपर्क साधा.")
+            }
+            return
+        }
 
         val invalidLoanRow = input.memberRows.any {
             it.totalLoanRepaid > it.totalLoanTaken + 0.009
@@ -3279,7 +3393,22 @@ class BachatGatViewModel(
                     .onFailure { handleBackgroundSyncFailure(it) }
             }
 
-            _messages.emit(MarathiBankingStrings.consolidatedSavedSuccess)
+            if (finalizeAfterSave) {
+                val now = System.currentTimeMillis()
+                repository.saveGroup(
+                    activeGroup.copy(
+                        openingFinalized = true,
+                        openingFinalizedAtMillis = now
+                    )
+                )
+                preferences.setHasPendingLocalSync(true)
+                cloudSync.finalizeConsolidatedOpening(activeGroup.id)
+                    .onSuccess { markLocalCloudWriteSuccess() }
+                    .onFailure { handleBackgroundSyncFailure(it) }
+                _messages.emit("वन-टाइम सेटअप फायनलाईज व लॉक झाला आहे.")
+            } else {
+                _messages.emit(MarathiBankingStrings.consolidatedSavedSuccess)
+            }
             onSaved()
         }
     }
@@ -4195,8 +4324,8 @@ class BachatGatViewModel(
         private const val MAX_FAILED_ATTEMPTS = 5
         private const val LOCKOUT_DURATION_MS = 30_000L
         private const val MANUAL_SYNC_COOLDOWN_MS = 5_000L
-        private const val APP_OPEN_SYNC_MIN_INTERVAL_MS = 15_000L
-        private const val PERIODIC_LOCAL_PUSH_INTERVAL_MS = 60_000L
+        private const val APP_OPEN_SYNC_MIN_INTERVAL_MS = 180_000L
+        private const val PERIODIC_LOCAL_PUSH_INTERVAL_MS = 120_000L
 
         private val MARATHI_MONTHS = listOf(
             "जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून",
@@ -4236,14 +4365,15 @@ class BachatGatViewModel(
         fun parseTransactionType(raw: String): TransactionType =
             runCatching { TransactionType.valueOf(raw) }.getOrDefault(TransactionType.MONTHLY_SAVING)
 
-        fun parseMemberRole(raw: String): MemberRole =
-            runCatching { MemberRole.valueOf(raw) }.getOrDefault(MemberRole.MEMBER)
+        fun parseMemberRole(raw: String): MemberRole {
+            if (raw.equals("TREASURER", ignoreCase = true)) return MemberRole.MEMBER
+            return runCatching { MemberRole.valueOf(raw) }.getOrDefault(MemberRole.MEMBER)
+        }
 
         fun memberRolePriority(rawRole: String): Int = when (parseMemberRole(rawRole)) {
             MemberRole.PRESIDENT -> 0
             MemberRole.SECRETARY -> 1
-            MemberRole.TREASURER -> 2
-            MemberRole.MEMBER -> 3
+            MemberRole.TREASURER, MemberRole.MEMBER -> 2
         }
 
         fun sortMembersCanonically(members: List<MemberEntity>): List<MemberEntity> =

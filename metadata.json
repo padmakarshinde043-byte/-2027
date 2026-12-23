@@ -1,6 +1,6 @@
 {
-  "name": "SmartBachat Plus",
-  "description": "SmartBachat Plus — Multi-Group Self Help Group (बचत गट) manager with Group Code login, Member/Officer accounts, savings, 1%/2% loans, bank ledger, PDF/Excel/WhatsApp reports, and cloud sync.",
+  "name": "संचय समृद्धी",
+  "description": "संचय समृद्धी — Multi-Group Self Help Group (बचत गट) manager with Group Code login, Member/Officer accounts, savings, 1%/2% loans, bank ledger, PDF/Excel/WhatsApp reports, and cloud sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

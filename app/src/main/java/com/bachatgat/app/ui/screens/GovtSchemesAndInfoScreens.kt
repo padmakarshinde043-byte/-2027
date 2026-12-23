@@ -409,7 +409,7 @@ fun ContactUsScreen(
                     onClick = {
                         val intent = Intent(Intent.ACTION_SENDTO).apply {
                             data = "mailto:padmakarshinde043@gmail.com".toUri()
-                            putExtra(Intent.EXTRA_SUBJECT, "SmartBachat Plus - बचत गट मदत")
+                            putExtra(Intent.EXTRA_SUBJECT, "संचय समृद्धी - बचत गट मदत")
                         }
                         runCatching { context.startActivity(intent) }
                     },

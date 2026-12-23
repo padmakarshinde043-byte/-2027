@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LoanRequestEntity::class,
         GroupNoticeEntity::class,
         ExternalBorrowingEntity::class,
-        ExternalInvestmentEntity::class
+        ExternalInvestmentEntity::class,
+        DeletedMemberLogEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class BachatGatDatabase : RoomDatabase() {
@@ -162,6 +163,30 @@ abstract class BachatGatDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE saving_groups ADD COLUMN maxLoanLimit REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE saving_groups ADD COLUMN openingFinalized INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE saving_groups ADD COLUMN openingFinalizedAtMillis INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS deleted_member_logs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        groupId TEXT NOT NULL,
+                        memberId TEXT NOT NULL,
+                        memberName TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        deletedByRole TEXT NOT NULL,
+                        deletedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_deleted_member_logs_groupId ON deleted_member_logs(groupId)")
+                // Safely convert any legacy TREASURER role rows to MEMBER without losing data
+                db.execSQL("UPDATE members SET role = 'MEMBER' WHERE role = 'TREASURER'")
+            }
+        }
+
         fun getInstance(context: Context): BachatGatDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -169,7 +194,7 @@ abstract class BachatGatDatabase : RoomDatabase() {
                     BachatGatDatabase::class.java,
                     "bachat_gat_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

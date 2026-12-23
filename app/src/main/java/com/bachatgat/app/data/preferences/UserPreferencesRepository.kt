@@ -56,6 +56,10 @@ class UserPreferencesRepository(private val context: Context) {
         val HK_SESSION_EXPIRES_MILLIS = longPreferencesKey("hk_session_expires_millis")
         val REMOTE_APP_CONFIG_JSON = stringPreferencesKey("remote_app_config_json")
         val DISMISSED_ANNOUNCEMENT_TS = longPreferencesKey("dismissed_announcement_ts")
+        val OFFICER_PIN_HASH = stringPreferencesKey("officer_pin_hash")
+        val OFFICER_PIN_GROUP_ID = stringPreferencesKey("officer_pin_group_id")
+        val OFFICER_PIN_ROLE = stringPreferencesKey("officer_pin_role")
+        val OFFICER_BIOMETRIC_ENABLED = booleanPreferencesKey("officer_biometric_enabled")
     }
 
     val selectedGroupId: Flow<String?> = context.userPreferencesDataStore.data.map { prefs ->
@@ -337,6 +341,44 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setDismissedAnnouncementTimestamp(ts: Long) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[Keys.DISMISSED_ANNOUNCEMENT_TS] = ts
+        }
+    }
+
+    suspend fun getOfficerPinHash(groupId: String, role: OfficerRole): String? {
+        val prefs = context.userPreferencesDataStore.data.first()
+        if (prefs[Keys.OFFICER_PIN_GROUP_ID] != groupId) return null
+        if (prefs[Keys.OFFICER_PIN_ROLE] != role.name) return null
+        return prefs[Keys.OFFICER_PIN_HASH]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setOfficerPin(groupId: String, role: OfficerRole, pinHash: String, biometricEnabled: Boolean) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.OFFICER_PIN_GROUP_ID] = groupId
+            prefs[Keys.OFFICER_PIN_ROLE] = role.name
+            prefs[Keys.OFFICER_PIN_HASH] = pinHash
+            prefs[Keys.OFFICER_BIOMETRIC_ENABLED] = biometricEnabled
+        }
+    }
+
+    suspend fun clearOfficerPin() {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs.remove(Keys.OFFICER_PIN_GROUP_ID)
+            prefs.remove(Keys.OFFICER_PIN_ROLE)
+            prefs.remove(Keys.OFFICER_PIN_HASH)
+            prefs.remove(Keys.OFFICER_BIOMETRIC_ENABLED)
+        }
+    }
+
+    suspend fun isOfficerBiometricEnabled(groupId: String, role: OfficerRole): Boolean {
+        val prefs = context.userPreferencesDataStore.data.first()
+        return prefs[Keys.OFFICER_PIN_GROUP_ID] == groupId &&
+            prefs[Keys.OFFICER_PIN_ROLE] == role.name &&
+            (prefs[Keys.OFFICER_BIOMETRIC_ENABLED] ?: false)
+    }
+
+    suspend fun setOfficerBiometricEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.OFFICER_BIOMETRIC_ENABLED] = enabled
         }
     }
 
