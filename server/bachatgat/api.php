@@ -879,7 +879,7 @@ function ensureAppConfigTable(PDO $pdo): void
             announcement_enabled TINYINT(1) NOT NULL DEFAULT 0,
             announcement_title VARCHAR(160) NOT NULL DEFAULT \'\',
             announcement_message VARCHAR(600) NOT NULL DEFAULT \'\',
-            latest_version_code INT NOT NULL DEFAULT 24,
+            latest_version_code INT NOT NULL DEFAULT 26,
             min_supported_version_code INT NOT NULL DEFAULT 1,
             update_message VARCHAR(240) NOT NULL DEFAULT \'\',
             default_monthly_saving DOUBLE NOT NULL DEFAULT 1000,
@@ -901,7 +901,7 @@ function defaultAppConfig(): array
         'announcementEnabled' => false,
         'announcementTitle' => '',
         'announcementMessage' => '',
-        'latestVersionCode' => 25,
+        'latestVersionCode' => 26,
         'minSupportedVersionCode' => 1,
         'updateMessage' => '',
         'defaultMonthlySaving' => 1000.0,
@@ -945,7 +945,7 @@ function saveAppConfig(PDO $pdo, array $body): array
     $enabled = !empty($body['announcementEnabled']) ? 1 : 0;
     $title = sanitizeStr($body['announcementTitle'] ?? '', 160);
     $message = sanitizeStr($body['announcementMessage'] ?? '', 600);
-    $latestVer = sanitizeInt($body['latestVersionCode'] ?? 25, 1, 99999, 25);
+    $latestVer = sanitizeInt($body['latestVersionCode'] ?? 26, 1, 99999, 26);
     $minVer = sanitizeInt($body['minSupportedVersionCode'] ?? 1, 1, 99999, 1);
     if ($minVer > $latestVer) {
         $minVer = $latestVer;
